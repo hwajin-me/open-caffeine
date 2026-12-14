@@ -95,3 +95,83 @@ extension SleepHelperCoreTests {
         XCTAssertFalse(control.calls.contains("sleepIfLidIsClosed"))
     }
 }
+
+// MARK: - Updates and a deleted app
+
+extension SleepHelperCoreTests {
+    /// Sleep is back at once even then; only the shut lid waits longer.
+    func testAnUpdateGivesTheNewAppTimeToTakeOver() {
+        core.connectionOpened()
+        _ = core.request(true, by: 1)
+        core.expectRelaunch(of: 1)
+        core.connectionClosed(1)
+        XCTAssertFalse(control.disabled)
+        XCTAssertFalse(control.hasMarker)
+        XCTAssertEqual(scheduled.map(\.delay), [60])
+        core.connectionOpened()
+        XCTAssertTrue(core.request(true, by: 2))
+        runScheduled()
+        XCTAssertFalse(control.calls.contains("sleepIfLidIsClosed"))
+    }
+
+    func testAnUpdateThatNeverComesBackEndsInSleep() {
+        core.connectionOpened()
+        _ = core.request(true, by: 1)
+        core.expectRelaunch(of: 1)
+        core.connectionClosed(1)
+        runScheduled()
+        XCTAssertEqual(control.calls.last, "sleepIfLidIsClosed")
+        XCTAssertEqual(idleCalls, 1)
+    }
+
+    func testAnUpdateThatDidNotHappenChangesNothing() {
+        core.connectionOpened()
+        core.expectRelaunch(of: 1)
+        _ = core.request(true, by: 1)
+        core.connectionClosed(1)
+        XCTAssertEqual(scheduled.map(\.delay), [3])
+    }
+
+    /// Deleted while running: the app itself still lives and keeps its connection.
+    func testADeletedAppLosesItsHold() {
+        core.connectionOpened()
+        _ = core.request(true, by: 1)
+        core.appWasDeleted()
+        XCTAssertFalse(control.disabled)
+        XCTAssertFalse(core.request(true, by: 1), "nobody could undo it")
+        XCTAssertEqual(idleCalls, 0)
+        runScheduled()
+        XCTAssertEqual(control.calls.last, "sleepIfLidIsClosed")
+        XCTAssertEqual(idleCalls, 1, "leaves although the app is still connected")
+    }
+
+    func testADeletedAppWithoutAHoldJustEndsTheHelper() {
+        core.connectionOpened()
+        core.appWasDeleted()
+        XCTAssertEqual(control.calls, [])
+        XCTAssertEqual(idleCalls, 1)
+    }
+
+    func testTheHelperStaysUntilSleepIsBackAfterTheAppWasDeleted() {
+        core.connectionOpened()
+        _ = core.request(true, by: 1)
+        control.restoreWorks = false
+        core.appWasDeleted()
+        runScheduled()
+        XCTAssertEqual(idleCalls, 0)
+        control.restoreWorks = true
+        runScheduled()
+        runScheduled()
+        XCTAssertEqual(idleCalls, 1)
+        XCTAssertFalse(control.disabled)
+    }
+
+    func testTheAppIsDeletedOnlyWhenMissingTwice() throws {
+        let helper = URL(filePath: "/Applications/Open Caffeine.app/Contents/MacOS/OpenCaffeineHelper")
+        var watch = try XCTUnwrap(AppBundleWatch(executable: helper))
+        XCTAssertEqual(watch.bundle.path, "/Applications/Open Caffeine.app")
+        let seen = [true, false, true, false, false].map { watch.isGone(exists: $0) }
+        XCTAssertEqual(seen, [false, false, false, false, true])
+        XCTAssertNil(AppBundleWatch(executable: URL(filePath: "/usr/local/bin/OpenCaffeineHelper")))
+    }
+}

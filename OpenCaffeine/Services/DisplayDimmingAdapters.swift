@@ -1,9 +1,10 @@
 import AppKit
 import os.log
+import ServiceManagement
 
 // Live, OS-touching implementations behind `DisplayDimmer` and `BrightnessDimmer`:
 // thin shells, excluded from the coverage gate. Hardware brightness is in
-// Shared/Brightness/DisplayServicesBrightness.swift, where the guard can use it too.
+// Shared/Brightness/DisplayServicesBrightness.swift, where the agent can use it too.
 
 extension IdleTime {
     /// What people do with a mouse, trackpad, tablet or keyboard: buttons, movement,
@@ -72,48 +73,39 @@ final class BlackScreenCover: ScreenCovering {
     }
 }
 
-/// Runs OpenCaffeineBrightnessGuard with a pipe as its standard input. If this process
-/// dies in any way, macOS closes the pipe and the guard restores the brightness.
-final class BrightnessGuardProcess: BrightnessGuarding {
+/// The brightness guard's registration with launchd. Being per user it needs no approval,
+/// but the user can turn it off in System Settings › General › Login Items.
+struct BrightnessAgentRegistration: AgentRegistering {
     private static let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
-    private let journal: URL
-    private var process: Process?
-    private var lifeline: FileHandle?
+    private let service = SMAppService.agent(plistName: BrightnessAgent.plistName)
 
-    init(journal: URL) {
-        self.journal = journal
-    }
-
-    func start(owner: String) -> Bool {
-        if let process, process.isRunning { return true }
-        guard let tool = Bundle.main.url(forAuxiliaryExecutable: "OpenCaffeineBrightnessGuard") else { return false }
-        let pipe = Pipe()
-        let writing = pipe.fileHandleForWriting
-        // No other child may hold the pipe open, and a dead guard must not take the app along.
-        _ = fcntl(writing.fileDescriptor, F_SETFD, FD_CLOEXEC)
-        _ = fcntl(writing.fileDescriptor, F_SETNOSIGPIPE, 1)
-        let process = Process()
-        process.executableURL = tool
-        process.arguments = [journal.path, owner]
-        process.standardInput = pipe
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            Self.log.error("Could not start the guard: \(String(describing: error), privacy: .public)")
-            return false
+    var status: BrightnessAgentStatus {
+        switch service.status {
+        case .enabled: .enabled
+        case .requiresApproval: .disabledByUser
+        default: .notRegistered
         }
-        self.process = process
-        lifeline = writing
-        return true
     }
 
-    func dismiss() {
-        try? lifeline?.write(contentsOf: Data([1]))
-        try? lifeline?.close()
-        lifeline = nil
-        process = nil
+    func register() throws { try service.register() }
+
+    func unregister(_ completion: @escaping () -> Void) {
+        service.unregister { error in
+            if let error { Self.log.error("Unregistering: \(String(describing: error), privacy: .public)") }
+            DispatchQueue.main.async(execute: completion)
+        }
+    }
+
+    func unregisterNow() throws {
+        if status != .notRegistered { try service.unregister() }
+    }
+
+    /// `nil` for builds without a team: they can't tell the agent from an impostor.
+    static func connect() -> NSXPCConnection? {
+        guard let requirement = PeerTrust.requirement(forPeer: BrightnessAgent.label) else { return nil }
+        let connection = NSXPCConnection(machServiceName: BrightnessAgent.label)
+        connection.setCodeSigningRequirement(requirement)
+        return connection
     }
 }
 

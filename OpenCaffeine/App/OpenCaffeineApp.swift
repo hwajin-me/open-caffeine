@@ -1,6 +1,15 @@
 import SwiftUI
 
 @main
+enum Main {
+    static func main() {
+        if let mode = CommandLineMode(arguments: CommandLine.arguments) {
+            exit(MainActor.assumeIsolated { SystemRemoval.run(mode) })
+        }
+        OpenCaffeineApp.main()
+    }
+}
+
 struct OpenCaffeineApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 

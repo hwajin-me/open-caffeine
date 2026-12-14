@@ -17,8 +17,8 @@ protocol BrightnessControlling {
     func setBrightness(_ level: Float, of display: ControllableDisplay)
 }
 
-/// How darkened displays get their brightness back: shared by the app and the guard
-/// that takes over when the app dies.
+/// How darkened displays get their brightness back: shared by the app and the agent
+/// that takes over when the app can't.
 enum BrightnessRestoration {
     /// At or below this a display counts as dark already, so it is never an original level.
     static let dark: Float = 0.02
@@ -74,28 +74,6 @@ enum BrightnessRestoration {
             candidate.hardware == entry.hardware
                 && !entries.contains { $0.id == candidate.id }
                 && control.brightness(of: candidate).map { $0 <= dark } == true
-        }
-    }
-}
-
-/// What the guard process does once the app is gone without saying goodbye.
-struct BrightnessGuard {
-    let journal: BrightnessJournalStoring
-    let control: BrightnessControlling
-    /// The launch of the app this guard belongs to.
-    let owner: String
-    let wait: (TimeInterval) -> Void
-
-    /// Restores right away, then checks and retries for about a minute. What is left
-    /// after that (a disconnected display) waits for the app's next launch.
-    func appDidVanish() {
-        for (attempt, delay) in ([0] + BrightnessRestoration.delays).enumerated() {
-            wait(delay)
-            guard let current = journal.load(), current.owner == owner else { return }
-            let left = BrightnessRestoration.pass(current.displays, on: control, attempt: attempt)
-            if left != current.displays {
-                try? journal.save(BrightnessJournal(owner: owner, displays: left))
-            }
         }
     }
 }

@@ -183,4 +183,18 @@ final class PMSetSleepControlTests: XCTestCase {
         control.sleepIfLidIsClosed()
         XCTAssertEqual(commands, [])
     }
+
+    /// The folder belongs to root, so nobody else could clean it up.
+    func testTheMarkersFolderGoesWithIt() throws {
+        let marker = folder.appendingPathComponent("Open Caffeine/helper-disabled-sleep")
+        XCTAssertTrue(control.writeMarker())
+        control.removeMarker()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.deletingLastPathComponent().path))
+        XCTAssertTrue(control.writeMarker(), "and comes back when needed")
+
+        let other = marker.deletingLastPathComponent().appendingPathComponent("not ours")
+        try Data().write(to: other)
+        control.removeMarker()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
+    }
 }

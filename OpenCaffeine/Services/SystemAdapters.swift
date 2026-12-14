@@ -12,6 +12,27 @@ import UserNotifications
 // excluded from the coverage gate (see Scripts/coverage-gate.sh). The testable
 // logic lives in the corresponding `*Providing` / `*Controlling` types.
 
+// MARK: - Files and the current boot
+
+/// The files the app writes itself. `RemovalFiles` deletes the folder.
+enum AppFiles {
+    private static let folder = URL.applicationSupportDirectory
+        .appending(path: Bundle.main.bundleIdentifier ?? "com.opencaffeine.OpenCaffeine")
+    static let brightnessJournal = folder.appending(path: BrightnessJournalFile.name)
+    static let sessionToResume = folder.appending(path: "resume-session.json")
+}
+
+extension SessionResumeStore {
+    static func live() -> SessionResumeStore {
+        var id = [CChar](repeating: 0, count: 64)
+        var size = id.count
+        sysctlbyname("kern.bootsessionuuid", &id, &size, nil, 0)
+        return SessionResumeStore(
+            url: AppFiles.sessionToResume, boot: String(cString: id), clock: CaffeineSession.realTime
+        )
+    }
+}
+
 // MARK: - Sleep assertion (IOKit power management)
 
 struct IOKitPowerAssertionAPI: PowerAssertionAPI {
@@ -36,6 +57,13 @@ struct IOKitPowerAssertionAPI: PowerAssertionAPI {
 /// which arrives after `run()` returns, so it is logged rather than thrown.
 struct PMSetDisplaySleeper: DisplaySleeping {
     private static let log = Logger(subsystem: "com.opencaffeine", category: "display")
+
+    func wakeDisplays() {
+        var assertion = IOPMAssertionID(0)
+        IOPMAssertionDeclareUserActivity(
+            "Open Caffeine: a display was connected" as CFString, kIOPMUserActiveLocal, &assertion
+        )
+    }
 
     func sleepDisplayNow() throws {
         let pmset = Process()
@@ -137,7 +165,13 @@ final class SystemNotifier: NSObject, UserNotifying, UNUserNotificationCenterDel
 // MARK: - Login item (ServiceManagement)
 
 extension SMAppService: LoginItemControlling {
-    var isRegistered: Bool { status == .enabled }
+    var state: LoginItemState {
+        switch status {
+        case .enabled: .enabled
+        case .requiresApproval: .waitingForApproval
+        default: .notRegistered
+        }
+    }
 }
 
 // MARK: - Global hot key (KeyboardShortcuts)

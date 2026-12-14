@@ -2,18 +2,18 @@
 import XCTest
 
 final class DisplayDimmerTests: XCTestCase {
-    private let time = ManualTime()
-    private let displays = FakeDisplays(["a": 0.8, "b": 0.4])
-    private let cover = FakeCover()
-    private let guardian = FakeGuardian()
-    private let journal = FakeJournal()
-    private let assertion = MockSleepAssertion()
-    private var conditions = DimConditions(enabled: true, sessionActive: true, delay: 300)
+    let time = ManualTime()
+    let displays = FakeDisplays(["a": 0.8, "b": 0.4])
+    let cover = FakeCover()
+    let journal = FakeJournal()
+    lazy var guardian = FakeGuardian(displays, journal: journal, time: time)
+    let assertion = MockSleepAssertion()
+    var conditions = DimConditions(enabled: true, sessionActive: true, delay: 300)
     /// When somebody last used the Mac, here or from elsewhere.
-    private var lastInput: TimeInterval = 1000
-    private var lastRemoteInput: TimeInterval = 0
+    var lastInput: TimeInterval = 1000
+    var lastRemoteInput: TimeInterval = 0
 
-    private lazy var dimmer = DisplayDimmer(
+    lazy var dimmer = DisplayDimmer(
         conditions: { [unowned self] in conditions },
         idleTime: { [unowned self] in
             IdleTime(hardware: time.now - lastInput, session: time.now - max(lastInput, lastRemoteInput))
@@ -27,20 +27,20 @@ final class DisplayDimmerTests: XCTestCase {
         schedule: time.schedule
     )
 
-    private func startAndDim() {
+    func startAndDim() {
         dimmer.refresh()
         time.advance(by: 300)
         assertDark()
     }
 
-    private func assertDark(line: UInt = #line) {
+    func assertDark(line: UInt = #line) {
         XCTAssertTrue(dimmer.isDimmed, line: line)
         XCTAssertEqual(displays.level("a"), 0, line: line)
         XCTAssertEqual(displays.level("b"), 0, line: line)
         XCTAssertTrue(assertion.isActive, line: line)
     }
 
-    private func assertLit(line: UInt = #line) {
+    func assertLit(line: UInt = #line) {
         XCTAssertFalse(dimmer.isDimmed, line: line)
         XCTAssertEqual(displays.level("a"), 0.8, line: line)
         XCTAssertEqual(displays.level("b"), 0.4, line: line)

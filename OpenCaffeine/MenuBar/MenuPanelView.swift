@@ -44,6 +44,7 @@ struct MenuPanelView: View {
         }
         .padding(Tokens.Panel.padding)
         .frame(width: Tokens.Panel.width)
+        .modifier(PanelScrolling(focused: focus.current))
         .modifier(PanelCard())
         .onAppear { selected = settings.defaultDuration }
         .onChange(of: settings.defaultDuration) { _, duration in selected = duration }

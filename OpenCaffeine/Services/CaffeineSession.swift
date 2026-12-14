@@ -31,24 +31,29 @@ final class CaffeineSession: ObservableObject {
     init(
         assertion: SleepAssertionProviding,
         clock: @escaping () -> Date = Date.init,
-        elapsedClock: @escaping () -> TimeInterval = {
-            TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
-        }
+        elapsedClock: @escaping () -> TimeInterval = CaffeineSession.realTime
     ) {
         self.assertion = assertion
         self.clock = clock
         self.elapsedClock = elapsedClock
     }
 
+    /// Seconds since boot, time asleep included. The same in every process.
+    static func realTime() -> TimeInterval {
+        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
+    }
+
     deinit { stop(reason: .userRequested) }
 
     /// Starts a session, or switches a running one to `duration`. If it throws, a
     /// running session carries on unchanged, still backed by its assertion.
-    func start(_ duration: CaffeineDuration) throws {
+    /// - Parameter elapsed: How much of `duration` is over already, for a session that
+    ///   goes on after an update.
+    func start(_ duration: CaffeineDuration, elapsed: TimeInterval = 0) throws {
         try assertion.acquire()
-        startedElapsed = elapsedClock()
-        state = .active(duration: duration, startedAt: clock())
-        scheduleExpiry(after: duration.timeInterval)
+        startedElapsed = elapsedClock() - elapsed
+        state = .active(duration: duration, startedAt: clock().addingTimeInterval(-elapsed))
+        scheduleExpiry(after: duration.timeInterval.map { $0 - elapsed })
         log.notice("Session started: \(duration.displayName, privacy: .public)")
     }
 
@@ -59,6 +64,12 @@ final class CaffeineSession: ObservableObject {
         assertion.release()
         state = .idle
         log.notice("Session stopped: \(String(describing: reason), privacy: .public)")
+    }
+
+    /// The running session, to go on with it in another process.
+    var resumable: ResumableSession? {
+        guard case .active(let duration, _) = state else { return nil }
+        return ResumableSession(duration: duration, elapsed: elapsed)
     }
 
     /// Whether `extend(by:)` would do anything: a timed session is running and is not

@@ -27,25 +27,51 @@ final class GeneralSettingsActionsTests: XCTestCase {
         return Harness(actions: actions, settings: settings, service: service)
     }
 
-    func testSetIconStyleUpdatesSettings() {
-        let harness = makeHarness()
-        harness.actions.setIconStyle(.coffeeType2)
-        XCTAssertEqual(harness.settings.iconStyle, .coffeeType2)
-    }
-
     func testSetStartAtLoginEnablesAndSyncsLoginItem() {
         let harness = makeHarness()
-        harness.actions.setStartAtLogin(true)
+        XCTAssertNil(harness.actions.setStartAtLogin(true))
         XCTAssertTrue(harness.settings.startAtLogin)
         XCTAssertEqual(harness.service.registerCount, 1)
     }
 
     func testSetStartAtLoginDisablesAndSyncsLoginItem() {
         let harness = makeHarness()
-        harness.service.isRegistered = true
-        harness.actions.setStartAtLogin(false)
+        harness.service.state = .enabled
+        harness.settings.startAtLogin = true
+        XCTAssertNil(harness.actions.setStartAtLogin(false))
         XCTAssertFalse(harness.settings.startAtLogin)
         XCTAssertEqual(harness.service.unregisterCount, 1)
+    }
+
+    func testStartAtLoginStaysAsItWasWhenMacOSRefuses() {
+        let harness = makeHarness()
+        harness.service.registerError = LoginItemTestError.boom
+        XCTAssertEqual(harness.actions.setStartAtLogin(true), .couldNotTurnOn)
+        XCTAssertFalse(harness.settings.startAtLogin)
+
+        harness.service.state = .enabled
+        harness.settings.startAtLogin = true
+        harness.service.unregisterError = LoginItemTestError.boom
+        XCTAssertEqual(harness.actions.setStartAtLogin(false), .couldNotTurnOff)
+        XCTAssertTrue(harness.settings.startAtLogin)
+    }
+
+    func testStartAtLoginAsksForApprovalUntilItIsGiven() {
+        let harness = makeHarness()
+        harness.service.registerError = LoginItemTestError.boom
+        harness.service.stateAfterError = .waitingForApproval
+        XCTAssertEqual(harness.actions.setStartAtLogin(true), .needsApproval)
+        XCTAssertTrue(harness.settings.startAtLogin)
+        harness.service.state = .enabled
+        XCTAssertNil(harness.actions.loginItemNotice())
+        harness.service.state = .waitingForApproval
+        harness.settings.startAtLogin = false
+        XCTAssertNil(harness.actions.loginItemNotice())
+    }
+
+    func testEveryLoginItemNoticeSaysSomethingElse() {
+        let notices: [LoginItemNotice] = [.needsApproval, .couldNotTurnOn, .couldNotTurnOff]
+        XCTAssertEqual(Set(notices.map(\.text)).count, notices.count)
     }
 
     func testSetShowInDockUpdatesSettingsAndNotifies() {

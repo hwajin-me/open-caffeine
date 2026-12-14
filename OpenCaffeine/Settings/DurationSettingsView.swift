@@ -1,7 +1,10 @@
+import ServiceManagement
 import SwiftUI
 
 struct DurationSettingsView: View {
     @ObservedObject var settings: AppSettings
+    /// The user turned the brightness guard off in System Settings.
+    @State private var guardIsOff = false
     /// Looked up once: asking IOKit on every body evaluation made dragging the
     /// slider do needless work, and a Mac doesn't gain or lose its battery.
     var hasBattery = Self.macHasBattery
@@ -9,68 +12,59 @@ struct DurationSettingsView: View {
     private static let macHasBattery = SystemBatteryProvider().currentBattery().hasBattery
 
     var body: some View {
-        SettingsPage {
-            SettingsGroupLabel(text: "Session")
-            SettingsGroup {
-                SettingsRow(
-                    "Default duration",
-                    subtitle: "Used by the hot key, at launch and in the menu.",
-                    first: true
-                ) {
-                    Picker("Default duration", selection: defaultDurationBinding) {
-                        ForEach(CaffeineDuration.standardPresets, id: \.self) { preset in
-                            Text(preset.displayName).tag(preset)
-                        }
+        SettingsForm {
+            Section("Session") {
+                Picker(selection: $settings.defaultDuration) {
+                    ForEach(CaffeineDuration.choices(including: settings.defaultDuration), id: \.self) { duration in
+                        Text(duration.displayName).tag(duration)
                     }
-                    .labelsHidden().fixedSize()
+                } label: {
+                    SettingsLabel("Default duration", subtitle: "For the hot key, at launch and in the menu.")
                 }
-                SettingsRow(
-                    "Keep the screen on",
+            }
+
+            Section("Display") {
+                SettingsToggle(
+                    "Keep display awake",
                     subtitle: "When off, the display can sleep while your Mac stays awake.",
                     isOn: $settings.keepDisplayAwake
                 )
-                SettingsRow(
+                SettingsToggle(
                     "Dim displays when idle",
-                    subtitle: "Darkens all displays during a session until you use the mouse or keyboard.",
+                    subtitle: "Darkens every display during a session until you use your Mac.",
                     isOn: $settings.dimDisplaysWhenIdle
                 )
-                SettingsRow(
-                    "Dim after",
-                    subtitle: "Monitors whose brightness your Mac can't set turn black but stay backlit."
-                ) {
-                    Picker("Dim after", selection: $settings.dimDelay) {
-                        ForEach(DimDelay.allCases, id: \.self) { delay in
-                            Text(delay.label).tag(delay)
-                        }
-                    }
-                    .labelsHidden().fixedSize()
+                Picker(selection: $settings.dimDelay) {
+                    ForEach(DimDelay.allCases, id: \.self) { Text($0.label).tag($0) }
+                } label: {
+                    SettingsLabel(
+                        "Dim after",
+                        subtitle: "Monitors your Mac can't dim turn black but stay backlit."
+                    )
                 }
                 .disabled(!settings.dimDisplaysWhenIdle)
+                if settings.dimDisplaysWhenIdle, guardIsOff {
+                    SettingsNotice(text: "Allow Open Caffeine in Login Items to dim the backlight too.") {
+                        Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                }
             }
 
-            SettingsGroupLabel(text: "Countdown")
-            SettingsGroup {
-                SettingsRow("Show countdown next to the menu bar icon", first: true, isOn: $settings.showCountdown)
-                // Stays enabled without the menu bar countdown: the menu's own countdown uses it too.
-                SettingsRow(
-                    "Hide seconds in countdown",
-                    subtitle: "Shows hours:minutes, both in the menu bar and in the menu.",
-                    isOn: $settings.hideCountdownSeconds
-                )
-            }
-
-            SettingsGroupLabel(text: "Battery")
-            SettingsGroup {
+            Section("Battery") {
                 BatteryThresholdRow(settings: settings, hasBattery: hasBattery)
             }
         }
+        .task(id: settings.dimDisplaysWhenIdle) {
+            try? await Task.sleep(for: .milliseconds(300))  // the switch registers the guard
+            checkGuard()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            checkGuard()  // perhaps back from System Settings
+        }
     }
 
-    private var defaultDurationBinding: Binding<CaffeineDuration> {
-        Binding(
-            get: { settings.defaultDuration },
-            set: { settings.defaultDuration = $0 }
-        )
+    private func checkGuard() {
+        guardIsOff = BrightnessAgentRegistration().status == .disabledByUser
     }
 }
 
@@ -78,34 +72,23 @@ private struct BatteryThresholdRow: View {
     @ObservedObject var settings: AppSettings
     let hasBattery: Bool
 
-    private let title = "Allow sleep if battery gets below"
+    private let title = "End session when battery is below"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title).font(.macBody)
-                Spacer()
-                Text(valueLabel)
-                    .font(.macHeadline)
-                    .monospacedDigit()
-                    .foregroundStyle(hasBattery && settings.sleepBelowBatteryPercent > 0 ? .primary : .secondary)
-            }
-            .accessibilityHidden(true)  // the slider speaks both
+            LabeledContent(title) { Text(valueLabel).monospacedDigit() }
+                .accessibilityHidden(true)  // the slider speaks both
             Slider(value: percentBinding, in: 0...50, step: 5)
+                .labelsHidden()
                 .disabled(!hasBattery)
                 .accessibilityLabel(title)
                 .accessibilityValue(valueLabel)
             Text(hasBattery
-                 ? """
-                 On battery power, Open Caffeine ends the session so your Mac can sleep and protect its charge. \
-                 If you allow notifications, one explains why.
-                 """
+                 ? "Only on battery power. If you allow notifications, one tells you when it happens."
                  : "This Mac doesn't have a battery.")
                 .font(.macSubheadline)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
     }
 
     private var valueLabel: String {

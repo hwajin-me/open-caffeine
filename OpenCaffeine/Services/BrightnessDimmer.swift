@@ -1,34 +1,66 @@
 import Foundation
 import os.log
 
-/// Seam over the process that restores the brightness if this one dies. The live
-/// implementation is `BrightnessGuardProcess`.
+/// What came of asking the agent to answer for darkened displays.
+enum BrightnessClaim {
+    case held
+    /// Another copy of the app has them, or the journal can't be written.
+    case refused
+    case unreachable
+}
+
+/// Seam over the launchd agent that answers for darkened displays. The live implementation
+/// is `BrightnessAgentClient`. Replies come on the main queue.
 protocol BrightnessGuarding: AnyObject {
-    /// Makes sure the guard is running. Returns whether it is.
-    func start(owner: String) -> Bool
-    /// Tells it there is nothing left to restore.
-    func dismiss()
+    /// macOS would run the agent.
+    var isEnabled: Bool { get }
+    /// The agent is gone, or forgot about this app.
+    var onLost: () -> Void { get set }
+    func arm(owner: String, generation: Int, displays: [DimmedDisplay], reply: @escaping (BrightnessClaim) -> Void)
+    func renew(owner: String, generation: Int, reply: @escaping (Bool) -> Void)
+    /// Everything is bright again as far as the app can tell; the agent makes sure.
+    func release(owner: String)
+    /// Has the agent look at the journal.
+    func recover()
 }
 
 /// Turns the hardware brightness of the displays down to nothing, and back.
 ///
-/// The brightness stays as set when a process ends, so before touching a display its
-/// level goes into a journal on disk and a guard process is started. If either fails
-/// the display is left alone. An entry stays in the journal until its display was
-/// seen bright again: the app retries, then the guard, then the app's next launch.
+/// The brightness stays as set when a process ends. So no display is touched before the
+/// agent has written its level down and said it answers for it (see `BrightnessAgentCore`);
+/// without that only the black windows are left, which vanish with the app. While dark the
+/// lease is renewed *from the main thread*, so a hung app loses it. When the app finds it
+/// has lost the lease, it claims the displays again or, failing that, lights them.
 final class BrightnessDimmer {
+    static let renewInterval: TimeInterval = 2
+    /// How long an answer may take; launchd may need a second to restart the agent.
+    static let answerTime: TimeInterval = 4
+    private static let maxLosses = 5
+
+    /// The agent should be there but didn't answer.
+    var onUnreachable: () -> Void = {}
+
     private let control: BrightnessControlling
     private let journal: BrightnessJournalStoring
     private let guardian: BrightnessGuarding
     private let owner: String
     private let retry: Rescheduler
+    private let renewal: Rescheduler
+    private let answer: Rescheduler
+    private let leftovers: BrightnessRestorer
     private let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
 
-    /// The displays still to be given their brightness back; mirrors the journal.
+    /// The displays still to be given their brightness back, with their levels.
     private var entries: [DimmedDisplay] = []
     /// The displays `darken()` has dealt with. Each is set once and then left alone,
     /// whatever happens to its level, so this never fights over it with another app.
     private var handled: Set<String> = []
+    /// To be set to 0 once the agent has confirmed.
+    private var targets: Set<String> = []
+    private var wantsDark = false
+    /// Numbers the claims, so an answer to an earlier one is recognised.
+    private var generation = 0
+    private var losses = 0
 
     init(
         control: BrightnessControlling,
@@ -41,86 +73,141 @@ final class BrightnessDimmer {
         self.journal = journal
         self.guardian = guardian
         self.owner = owner
-        self.retry = Rescheduler(schedule)
+        retry = Rescheduler(schedule)
+        renewal = Rescheduler(schedule)
+        answer = Rescheduler(schedule)
+        leftovers = BrightnessRestorer(journal: journal, control: control, schedule: schedule)
+        guardian.onLost = { [weak self] in self?.leaseLost() }
     }
 
     /// Darkens the displays that are on. Call again when displays come or go: only new
     /// ones (or ones that were away) are touched.
     func darken() {
+        darkenNewDisplays()
+    }
+
+    /// - Returns: whether there was something to darken.
+    @discardableResult
+    private func darkenNewDisplays() -> Bool {
+        guard guardian.isEnabled else { return false }
+        wantsDark = true
         retry.cancel()
+        leftovers.cancel()
         let online = control.displays()
         let new = online.filter { !handled.contains($0.id) }
         handled = Set(online.map(\.id))
-        var entries = entries
-        let targets = new.filter { display in
-            guard let level = control.brightness(of: display) else { return false }
-            if let index = entries.firstIndex(where: { $0.id == display.id }) {
-                // Still dark from last time: that isn't its real level, the journal has it.
-                if BrightnessRestoration.isTooDark(level, original: entries[index].level) { return true }
-                entries.remove(at: index)
-            }
-            guard level > BrightnessRestoration.dark else { return false }
-            entries.append(DimmedDisplay(id: display.id, hardware: display.hardware, level: level))
-            return true
-        }
-        guard !targets.isEmpty, protect(entries) else { return }
-        for display in targets { control.setBrightness(0, of: display) }
-        log.notice("Darkened \(targets.count) display(s)")
+        let dimmable = new.filter(prepare)
+        guard !dimmable.isEmpty else { return false }
+        targets.formUnion(dimmable.map(\.id))
+        claim()
+        return true
     }
 
     /// Gives every darkened display its brightness back now, and checks on them later.
     func restore() {
+        wantsDark = false
+        generation += 1
+        losses = 0
         handled = []
+        targets = []
+        renewal.cancel()
+        answer.cancel()
         restore(attempt: 0)
+        guardian.release(owner: owner)
     }
 
-    /// At launch: a previous run may have died with the displays dark.
+    /// At launch and when displays change: an earlier run may have left displays dark, or
+    /// one was away when the others got their brightness back. With an agent that is its
+    /// job, also because it knows whether another copy of the app has them dark on purpose.
     func restoreLeftovers() {
-        guard let leftovers = journal.load()?.displays, !leftovers.isEmpty else { return }
-        log.notice("Restoring \(leftovers.count) display(s) from an earlier run")
-        // If this fails the old journal is still there, and so are the entries.
-        _ = protect(leftovers)
-        entries = leftovers
-        restore()
+        guard !wantsDark else { return }
+        restore(attempt: 0)
+        guard journal.load() != nil else { return }
+        if guardian.isEnabled { guardian.recover() } else { leftovers.start() }
     }
 
-    /// No time to check the result: the guard notices the app is gone and does that.
+    /// No time to check the result: the agent notices the app is gone and does that.
     func appWillTerminate() {
         retry.cancel()
+        renewal.cancel()
         _ = BrightnessRestoration.pass(entries, on: control, attempt: 0)
+    }
+
+    /// Remembers the display's level. `false` if there is nothing to darken.
+    private func prepare(_ display: ControllableDisplay) -> Bool {
+        guard let level = control.brightness(of: display) else { return false }
+        if let index = entries.firstIndex(where: { $0.id == display.id }) {
+            // Still dark from last time: that isn't its real level, the entry has it.
+            if BrightnessRestoration.isTooDark(level, original: entries[index].level) { return true }
+            entries.remove(at: index)
+        }
+        guard level > BrightnessRestoration.dark else { return false }
+        entries.append(DimmedDisplay(id: display.id, hardware: display.hardware, level: level))
+        return true
+    }
+
+    private func claim() {
+        generation += 1
+        let generation = generation
+        renewal.cancel()
+        answer.after(Self.answerTime) { [weak self] in self?.claimAnswered(.unreachable, generation: generation) }
+        guardian.arm(owner: owner, generation: generation, displays: entries) { [weak self] claim in
+            self?.claimAnswered(claim, generation: generation)
+        }
+    }
+
+    private func claimAnswered(_ claim: BrightnessClaim, generation: Int) {
+        guard wantsDark, generation == self.generation else { return }
+        answer.cancel()
+        guard claim == .held else {
+            log.error("The brightness guard doesn't answer for the displays, so leaving their brightness alone")
+            restore()
+            if claim == .unreachable { onUnreachable() }
+            return
+        }
+        for display in control.displays() where targets.contains(display.id) { control.setBrightness(0, of: display) }
+        log.notice("Darkened \(self.targets.count) display(s)")
+        targets = []
+        renewLater(unanswered: 0)
+    }
+
+    private func renewLater(unanswered: Int) {
+        renewal.after(Self.renewInterval) { [weak self] in self?.renew(unanswered: unanswered) }
+    }
+
+    private func renew(unanswered: Int) {
+        guard TimeInterval(unanswered) * Self.renewInterval < Self.answerTime else { return leaseLost() }
+        let generation = generation
+        renewLater(unanswered: unanswered + 1)
+        guardian.renew(owner: owner, generation: generation) { [weak self] isHeld in
+            guard let self, wantsDark, generation == self.generation else { return }
+            if isHeld {
+                losses = 0
+                renewLater(unanswered: 0)
+            } else {
+                leaseLost()
+            }
+        }
+    }
+
+    /// The agent was killed, or it gave the displays their brightness back because this app
+    /// was stuck. Either way nobody answers for them now.
+    private func leaseLost() {
+        guard wantsDark else { return }
+        losses += 1
+        handled = []
+        targets = []
+        guard losses <= Self.maxLosses, darkenNewDisplays() else { return restore() }
     }
 
     private func restore(attempt: Int) {
         guard !entries.isEmpty else { return }
-        let left = BrightnessRestoration.pass(entries, on: control, attempt: attempt)
-        if left != entries {
-            entries = left
-            // Failing here does no harm: an entry whose display is bright is ignored.
-            try? journal.save(BrightnessJournal(owner: owner, displays: left))
-        }
-        if left.isEmpty {
-            guardian.dismiss()
-        } else if attempt < BrightnessRestoration.delays.count {
+        entries = BrightnessRestoration.pass(entries, on: control, attempt: attempt)
+        guard !entries.isEmpty else { return }
+        if attempt < BrightnessRestoration.delays.count {
             retry.after(BrightnessRestoration.delays[attempt]) { [weak self] in self?.restore(attempt: attempt + 1) }
         } else {
-            log.error("\(left.count) display(s) not restored; trying again when displays change or at launch")
+            log.error("\(self.entries.count) display(s) not restored; trying again when displays change or at launch")
         }
-    }
-
-    /// Writes `entries` down and gets the guard running, before any display is touched.
-    private func protect(_ entries: [DimmedDisplay]) -> Bool {
-        guard guardian.start(owner: owner) else {
-            log.error("No guard process, so leaving the brightness alone")
-            return false
-        }
-        do {
-            try journal.save(BrightnessJournal(owner: owner, displays: entries))
-        } catch {
-            log.error("No journal, so leaving the brightness alone: \(String(describing: error), privacy: .public)")
-            if self.entries.isEmpty { guardian.dismiss() }
-            return false
-        }
-        self.entries = entries
-        return true
     }
 }

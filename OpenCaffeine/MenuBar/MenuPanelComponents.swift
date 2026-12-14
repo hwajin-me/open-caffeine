@@ -36,6 +36,33 @@ struct PanelCard: ViewModifier {
     }
 }
 
+extension EnvironmentValues {
+    /// Set when the screen is too short for the whole panel.
+    @Entry var panelHeightLimit: CGFloat?
+}
+
+/// Lets the panel's content scroll on a screen that is too short for it, keeping the
+/// control the keyboard is on in view.
+struct PanelScrolling: ViewModifier {
+    let focused: MenuPanelControl?
+    @Environment(\.panelHeightLimit) private var limit
+
+    func body(content: Content) -> some View {
+        if let limit {
+            ScrollViewReader { reader in
+                ScrollView { content }
+                    .frame(height: limit)
+                    .clipShape(RoundedRectangle(cornerRadius: Tokens.Panel.radius, style: .continuous))
+                    .onChange(of: focused) { _, control in
+                        if let control { reader.scrollTo(control, anchor: .center) }
+                    }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 extension Color {
     /// Quieter text that stays at 4.5:1 on the card; `.secondary` is fainter than that
     /// over light or dark wallpapers.
@@ -56,6 +83,7 @@ struct PanelFocusTarget<Outline: InsettableShape>: ViewModifier {
             .focusable(false)
             .focusEffectDisabled()
             .accessibilityFocused(spokenControl, equals: control)
+            .id(control)  // for `PanelScrolling`
             .overlay {
                 if isFocused {
                     shape.inset(by: -4)

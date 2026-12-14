@@ -89,6 +89,12 @@ final class LidSleepPolicyTests: XCTestCase {
         XCTAssertTrue(LidSleepState.unavailable.captionIsWarning)
     }
 
+    func testTheLidKeepsTheMacAwakeAlsoWhileSleepIsStuckOff() {
+        XCTAssertTrue(LidSleepState.active.keepsMacAwake)
+        XCTAssertTrue(LidSleepState.restoreFailed.keepsMacAwake)
+        XCTAssertFalse(LidSleepState.paused(.lowBattery).keepsMacAwake)
+    }
+
     func testOnlyUnannouncedChangesNeedRechecking() {
         XCTAssertTrue(LidSleepState.needsApproval.needsRechecking)
         XCTAssertTrue(LidSleepState.restoreFailed.needsRechecking)

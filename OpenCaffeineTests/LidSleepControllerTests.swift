@@ -10,7 +10,6 @@ final class LidSleepControllerTests: XCTestCase {
         thermal: .nominal
     )
     var helper: MockSleepDisabler!
-    var display: MockDisplaySleeper!
     var system: MockSystemSleeper!
     /// What `Clamshell` would say: lid shut and macOS would sleep for it.
     var lidClosedAndShouldSleep = false
@@ -22,7 +21,6 @@ final class LidSleepControllerTests: XCTestCase {
     override func setUp() {
         super.setUp()
         helper = MockSleepDisabler()
-        display = MockDisplaySleeper()
         system = MockSystemSleeper()
         lidClosedAndShouldSleep = false
         scheduled = []
@@ -31,7 +29,6 @@ final class LidSleepControllerTests: XCTestCase {
             conditions: { [unowned self] in self.conditions },
             helperIsApproved: { [unowned self] in self.conditions.helperApproved },
             helper: helper,
-            display: display,
             system: system,
             closedLidShouldSleep: { [unowned self] in self.lidClosedAndShouldSleep },
             sleepDisabledNow: { [unowned self] in self.kernelSleepDisabled },
@@ -195,7 +192,6 @@ final class LidSleepControllerTests: XCTestCase {
             conditions: { [unowned self] in self.conditions },
             helperIsApproved: { [unowned self] in self.conditions.helperApproved },
             helper: helper,
-            display: display,
             system: system,
             closedLidShouldSleep: { false },
             sleepDisabledNow: { false }

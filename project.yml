@@ -11,8 +11,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.3.0"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "1.4.0"
+    CURRENT_PROJECT_VERSION: "8"
     PRODUCT_NAME: "Open Caffeine"
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
@@ -40,6 +40,12 @@ targets:
           copyFiles:
             destination: wrapper
             subpath: Contents/Library/LaunchDaemons
+      # launchd job for the brightness guard, registered via SMAppService.agent.
+      - path: OpenCaffeineBrightnessGuard/com.opencaffeine.OpenCaffeine.brightness-guard.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchAgents
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -114,13 +120,17 @@ targets:
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
         SKIP_INSTALL: YES
 
-  # Gives darkened displays their brightness back if the app dies ("Dim displays when idle").
+  # Gives darkened displays their brightness back if the app can't ("Dim displays when idle").
   OpenCaffeineBrightnessGuard:
     type: tool
     platform: macOS
     sources:
       - path: OpenCaffeineBrightnessGuard
+        excludes:
+          - "*.plist"
       - path: Shared/Brightness
+      - path: Shared/PeerTrust.swift
+      - path: Shared/Rescheduler.swift
     settings:
       base:
         PRODUCT_NAME: OpenCaffeineBrightnessGuard

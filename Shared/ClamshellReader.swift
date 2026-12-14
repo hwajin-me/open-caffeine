@@ -6,6 +6,16 @@ import IOKit.pwr_mgt
 /// Reads `Clamshell` from the system. Thin IOKit shim (excluded from the coverage
 /// gate). No CoreGraphics: the root helper has no window server to ask.
 extension Clamshell {
+    /// The lid is shut right now; `false` on Macs without one.
+    static var isShut: Bool { RootDomain.flag(kAppleClamshellStateKey) ?? false }
+
+    /// A monitor is attached, as the display hardware sees it. `nil` where it can't be
+    /// read (Intel).
+    static func monitorAttached() -> Bool? {
+        let framebuffers = framebuffers()
+        return framebuffers.isEmpty ? nil : hasExternalDisplay(framebuffers: framebuffers)
+    }
+
     /// `nil` on Macs without a lid.
     static func current() -> Clamshell? {
         guard let closed = RootDomain.flag(kAppleClamshellStateKey) else { return nil }

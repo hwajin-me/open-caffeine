@@ -19,6 +19,12 @@ enum MenuPanelPlacement {
         )
     }
 
+    /// The height to squeeze the card into, or `nil` if it fits as it is.
+    static func limitedHeight(forCardHeight height: CGFloat, visibleFrame: CGRect?) -> CGFloat? {
+        guard let visibleFrame, height > visibleFrame.height else { return nil }
+        return visibleFrame.height
+    }
+
     /// Clear space in the window around the card, for the shadow that glass draws;
     /// without it the shadow ends in a hard edge. At the top only as much as `gap`, so
     /// the window never covers the menu bar.

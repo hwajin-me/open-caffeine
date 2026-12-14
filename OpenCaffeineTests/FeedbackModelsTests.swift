@@ -109,4 +109,11 @@ final class FeedbackModelsTests: XCTestCase {
         let second = PendingScreenshot(data: Data([0x1]), fileName: "a.png", mimeType: "image/png")
         XCTAssertNotEqual(first.id, second.id)
     }
+
+    func testEmailRejectsAnyWhitespaceAndEmptyDomainParts() {
+        for email in ["a\tb@c.com", "a@b\nc.com", "a@b..com", "a@.b.com", "a@b.com.", "a@b"] {
+            XCTAssertFalse(FeedbackDraft(email: email).emailIsValid, email)
+        }
+        XCTAssertTrue(FeedbackDraft(email: "a.b+c@mail.example.com\n").emailIsValid)
+    }
 }

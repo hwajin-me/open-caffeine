@@ -52,6 +52,10 @@ private final class AppConnection: NSObject, LidSleepHelperProtocol {
     func setSleepDisabled(_ disabled: Bool, withReply reply: @escaping (Bool) -> Void) {
         DispatchQueue.main.async { reply(self.core.request(disabled, by: self.id)) }
     }
+
+    func expectRelaunch() {
+        DispatchQueue.main.async { self.core.expectRelaunch(of: self.id) }
+    }
 }
 
 private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
@@ -85,7 +89,7 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
 }
 
 private let control = PMSetSleepControl(
-    marker: URL(fileURLWithPath: "/Library/Application Support/Open Caffeine/helper-disabled-sleep"),
+    marker: LidSleepHelper.marker,
     maxWait: 2,
     run: { pmset($0) != nil },
     readSleepDisabled: { RootDomain.sleepDisabled },
@@ -124,6 +128,22 @@ private let delegate = ListenerDelegate(core: core)
 private let listener = NSXPCListener(machServiceName: LidSleepHelper.label)
 listener.delegate = delegate
 listener.resume()
+// If the app is deleted while this runs, put sleep back and leave. The path has to be
+// read now: later it would follow the app into the Trash. (With the app gone while the
+// helper isn't running, sleep is back already; it only exits once that is confirmed.)
+private var ownPath = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+proc_pidpath(getpid(), &ownPath, UInt32(ownPath.count))
+private var bundleWatch = AppBundleWatch(executable: URL(fileURLWithPath: String(cString: ownPath)))
+private let bundleTimer = DispatchSource.makeTimerSource(queue: .main)
+bundleTimer.schedule(deadline: .now() + 15, repeating: 15, leeway: .seconds(5))
+bundleTimer.setEventHandler {
+    guard let bundle = bundleWatch?.bundle.path,
+          bundleWatch?.isGone(exists: FileManager.default.fileExists(atPath: bundle)) == true else { return }
+    log.notice("Open Caffeine was deleted; putting sleep back and leaving")
+    bundleTimer.cancel()
+    core.appWasDeleted()
+}
+bundleTimer.resume()
 // Started at boot (RunAtLoad) only to run the recovery above: leave if nobody connects.
 DispatchQueue.main.asyncAfter(deadline: .now() + 30) { core.idleCheck() }
 dispatchMain()

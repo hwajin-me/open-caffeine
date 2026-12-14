@@ -4,8 +4,12 @@ import Combine
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = AppSettings.shared
-    private lazy var assertion = SleepAssertion(
-        kind: { [settings] in SleepAssertionKind(keepDisplayAwake: settings.keepDisplayAwake) }
+    // These refer to each other, so the compiler needs to be told one type.
+    private lazy var assertion: SleepAssertion = SleepAssertion(  // swiftlint:disable:this redundant_type_annotation
+        kind: { [unowned self] in
+            // Nobody sees a display under a shut lid, so don't keep it on there.
+            SleepAssertionKind(keepDisplayAwake: settings.keepDisplayAwake && !shutLidDisplay.isAlone)
+        }
     )
     private(set) lazy var session = CaffeineSession(assertion: assertion)
     private lazy var starter = SessionStarter(session: session, alert: ModalAlerter())
@@ -25,12 +29,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         conditions: { [unowned self] in self.lidConditions() },
         helperIsApproved: { [unowned self] in self.lidHelper.isApproved },
         helper: lidHelper,
-        display: PMSetDisplaySleeper(),
         system: PMSetSystemSleeper(),
         closedLidShouldSleep: { Clamshell.current()?.shouldSleep ?? false },
         sleepDisabledNow: { RootDomain.sleepDisabled }
     )
     private var lidMonitor: LidMonitor?
+    private lazy var shutLidDisplay = ShutLidDisplay(
+        conditions: { [unowned self] in
+            ShutLidConditions(
+                lidIsShut: Clamshell.isShut,
+                externalDisplayInUse: LidMonitor.externalDisplayInUse(),
+                keepsMacAwake: self.lidSleep.state.keepsMacAwake,
+                isLit: LidMonitor.isAnyDisplayLit()
+            )
+        },
+        display: PMSetDisplaySleeper(),
+        clock: { ProcessInfo.processInfo.systemUptime },
+        schedule: scheduleOnMainRunLoop,
+        onChange: { [unowned self] isAlone in
+            self.session.reapplyAssertionIfActive()
+            self.dimming.setShutLid(isAlone)
+        }
+    )
+    private let resumeStore = SessionResumeStore.live()
+    /// Sparkle is quitting the app to replace it; see `updateWillRelaunch()`.
+    private var isRelaunching = false
     private lazy var approvalPoller = ApprovalPoller(
         isWaiting: { [unowned self] in self.lidSleep.state.needsRechecking },
         recheck: { [unowned self] in self.refreshLidMode() },
@@ -49,7 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var batteryMonitor: BatteryMonitor?
     private lazy var dimming = DisplayDimming(session: session, settings: settings)
     private lazy var preferencesWindow = PreferencesWindowController(
-        onDockVisibilityChange: { [weak self] visible in self?.applyDockVisibility(visible) }
+        onDockVisibilityChange: { [weak self] visible in self?.applyDockVisibility(visible) },
+        onRemoveApp: { [weak self] in self?.removeApp() }
     )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -64,9 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installBatteryMonitor()
         installLidMode()
         dimming.start()
+        UpdaterService.shared.onWillRelaunch = { [weak self] in self?.updateWillRelaunch() }
         UpdaterService.shared.start(automaticallyChecks: settings.autoCheckUpdates)
         installSettingsSync()
-        startLaunchSessionIfWanted()
+        startLaunchSession()
         showInstructionMessageIfNeeded()
     }
 
@@ -79,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Also called when hosting the unit tests, which never started any of this.
         if menuBar != nil { dimming.appWillTerminate() }
         if hasLid { lidSleep.appWillTerminate() }
+        if isRelaunching { resumeStore.save(session.resumable) }
         session.stop()
         settingsSync?.appWillTerminate()
         // Lid mode needs nothing here: when this process's connection closes, the
@@ -122,11 +148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKey = HotKeyService(session: session, settings: settings, starter: starter)
     }
 
-    private func startLaunchSessionIfWanted() {
-        let wanted = settings.startSessionAtLaunch
+    private func startLaunchSession() {
+        let resumed = resumeStore.take()
+        let wanted = resumed != nil || settings.startSessionAtLaunch
         switch AppLaunchLogic.launchSession(wanted: wanted, lowBattery: batteryMonitor?.lowBattery) {
         case .none: break
-        case .start: starter.start(settings.defaultDuration)
+        case .start: starter.start(resumed?.duration ?? settings.defaultDuration, elapsed: resumed?.elapsed ?? 0)
         case .batteryTooLow(let battery): lowBattery.launchSessionSkipped(battery)
         }
     }
@@ -172,6 +199,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: Lid mode (MacBooks)
+}
+
+extension AppDelegate {
 
     private func lidConditions() -> LidSleepConditions {
         let enabled = hasLid && settings.stayAwakeWithLidClosed
@@ -208,10 +238,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
         lidSleep.$state.receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.approvalPoller.restart() }
+            .sink { [weak self] _ in
+                self?.approvalPoller.restart()
+                self?.shutLidDisplay.refresh()
+            }
             .store(in: &lidObservers)
-        let monitor = LidMonitor { [weak self] in
-            self?.lidSleep.lidDidClose(externalDisplayCount: LidMonitor.externalDisplayCount())
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidWakeNotification))
+            .sink { [weak self] _ in self?.shutLidDisplay.displaysDidChange() }
+            .store(in: &lidObservers)
+        let monitor = LidMonitor { [weak self] closed in
+            self?.shutLidDisplay.refresh()
+            self?.dimming.lidMoved(closed: closed)
         }
         monitor.start()
         lidMonitor = monitor
@@ -239,8 +277,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.stayAwakeWithLidClosed = true
     }
 
+    /// Registers first: after a reinstall the switch may be on without the helper being
+    /// registered, and System Settings would have nothing to allow.
     private func openApprovalSettings() {
-        lidHelper.openApprovalSettings()
+        if lidHelper.register() != .approved { lidHelper.openApprovalSettings() }
         approvalPoller.restart()
     }
 
@@ -251,15 +291,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         approvalPoller.resume()
     }
 
+    /// On the next run-loop turn, so launching finishes before the alert waits for an answer.
     private func showInstructionMessageIfNeeded() {
         guard settings.showInstructionMessage else { return }
-        let alert = NSAlert()
-        alert.messageText = "Open Caffeine is running in your menu bar"
-        alert.informativeText = """
+        ModalAlerter().showAlert(title: "Open Caffeine is running in your menu bar", message: """
         Click its icon in the menu bar to keep your Mac awake.
         You can set a hot key in Settings to do the same with one press.
-        """
-        alert.addButton(withTitle: "OK")
-        FrontPresenter.runModal(alert)
+        """)
+    }
+}
+
+// MARK: - Updates and removal
+
+extension AppDelegate {
+    /// A session goes on in the updated app. In between nobody holds sleep off: the
+    /// helper puts sleep back as always and only waits longer before it sleeps a Mac
+    /// whose lid is shut. So whatever goes wrong, the Mac can sleep.
+    private func updateWillRelaunch() {
+        isRelaunching = true
+        lidHelper.expectRelaunch()
+        // Quitting later, after an update that didn't go through, is a normal quit.
+        scheduleOnMainRunLoop(after: 60) { [weak self] in
+            MainActor.assumeIsolated { self?.isRelaunching = false }
+        }
+    }
+
+    /// "Remove Open Caffeine…" in Settings.
+    private func removeApp() {
+        guard RemovalPrompt.confirm() else { return }
+        let actions = SystemRemoval()
+        actions.beforeDeletingSettings = { [weak self] in
+            self?.settingsSync?.detachForRemoval()
+        }
+        actions.endRunningSession = { [unowned self] in
+            self.session.stop()
+            self.refreshLidMode()
+            self.dimming.appWillTerminate()
+        }
+        switch AppRemoval(actions: actions, wait: SystemRemoval.spin).run(.everything) {
+        case .appStillRunning:
+            RemovalPrompt.show("Open Caffeine wasn't removed", "Another copy of it is still running. Quit it first.")
+        case .sleepStillDisabled:
+            RemovalPrompt.show(
+                "Open Caffeine wasn't removed",
+                "Your Mac's sleep couldn't be turned back on yet. Restart your Mac and try again."
+            )
+        case .done(let problems):
+            do {
+                try FileManager.default.trashItem(at: Bundle.main.bundleURL, resultingItemURL: nil)
+                if !problems.isEmpty {
+                    RemovalPrompt.show("Open Caffeine was removed, except for:", problems.joined(separator: "\n"))
+                }
+            } catch {
+                RemovalPrompt.show("Almost done", "Drag Open Caffeine from your Applications folder to the Trash.")
+            }
+            exit(0)  // not `terminate`, which would write settings again
+        }
     }
 }

@@ -39,6 +39,7 @@ EXCLUDE = {
     # SwiftUI view bodies: declarative; logic lives in *Actions / *Formatter / *Model.
     "OpenCaffeine/Settings/PreferencesScene.swift",
     "OpenCaffeine/Settings/GeneralSettingsView.swift",
+    "OpenCaffeine/Settings/AppearanceSettingsView.swift",
     "OpenCaffeine/Settings/DurationSettingsView.swift",
     "OpenCaffeine/Settings/UpdatesSettingsView.swift",
     "OpenCaffeine/Settings/MenuBarIconPicker.swift",
@@ -53,8 +54,8 @@ EXCLUDE = {
     "OpenCaffeine/Services/SystemBatteryProvider.swift",
     "OpenCaffeine/Services/ScreenSaverLauncher.swift",
     # Idle dimming shells: wiring of notifications, event counters, black windows, the
-    # guard process, and the DisplayServices framework. Logic: DisplayDimmer,
-    # BrightnessDimmer, BrightnessRestoration, BrightnessJournal (tested).
+    # SMAppService agent, and the DisplayServices framework. Logic: DisplayDimmer,
+    # BrightnessDimmer, BrightnessAgent*, BrightnessRestor*, BrightnessJournal (tested).
     "OpenCaffeine/App/DisplayDimming.swift",
     "OpenCaffeine/Services/DisplayDimmingAdapters.swift",
     "Shared/Brightness/DisplayServicesBrightness.swift",
@@ -62,11 +63,15 @@ EXCLUDE = {
     # clamshell notifications + CoreGraphics display list. Logic: LidSleepController.
     "OpenCaffeine/Services/LidSleepHelperClient.swift",
     "OpenCaffeine/Services/LidMonitor.swift",
+    # Removal shell: SMAppService, running copies, defaults, alerts. Logic: AppRemoval,
+    # RemovalFiles, CommandLineMode (tested).
+    "OpenCaffeine/App/SystemRemoval.swift",
     # Shared with the root helper: the XPC protocol + Security code-signing lookups,
     # and the IOKit reads (root domain, framebuffers, power source). The lid decision
     # lives in Clamshell, the helper's rules in SleepHelperCore and PMSetSleepControl
     # (tested).
     "Shared/LidSleepHelperProtocol.swift",
+    "Shared/PeerTrust.swift",
     "Shared/ClamshellReader.swift",
     "Shared/RootDomain.swift",
     # Settings sync shell: NSFileCoordinator, NSFilePresenter and NSFileVersion. Logic:

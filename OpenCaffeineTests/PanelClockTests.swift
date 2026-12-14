@@ -80,4 +80,22 @@ final class PanelClockTests: XCTestCase {
         spinRunLoop(for: 0.2)
         XCTAssertEqual(clock.now, frozen)
     }
+
+    func testRestsWhileNothingCountsDown() {
+        let clock = makeClock()
+        clock.hasCountdown = false
+        clock.start()
+        XCTAssertFalse(clock.isRunning)
+
+        date.advance(by: 90)
+        clock.hasCountdown = true  // a timed session starts while the panel is open
+        XCTAssertTrue(clock.isRunning)
+        XCTAssertEqual(clock.now, date.value)
+
+        clock.hasCountdown = false
+        XCTAssertFalse(clock.isRunning)
+        clock.stop()
+        clock.hasCountdown = true
+        XCTAssertFalse(clock.isRunning, "the panel is closed")
+    }
 }

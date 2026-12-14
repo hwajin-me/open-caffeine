@@ -1,3 +1,4 @@
+import Foundation
 import os.log
 
 /// Seam over "show the user a message they have to dismiss". The live
@@ -21,9 +22,9 @@ struct SessionStarter {
     /// Starts a session, or switches a running one to `duration`.
     /// - Returns: whether that worked. If not, the user has been told.
     @discardableResult
-    func start(_ duration: CaffeineDuration) -> Bool {
+    func start(_ duration: CaffeineDuration, elapsed: TimeInterval = 0) -> Bool {
         do {
-            try session.start(duration)
+            try session.start(duration, elapsed: elapsed)
             return true
         } catch {
             log.error("Session start failed: \(String(describing: error), privacy: .public)")

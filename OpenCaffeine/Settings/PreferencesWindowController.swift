@@ -4,8 +4,8 @@ import SwiftUI
 enum SettingsWindowSize {
     static let width: CGFloat = 720
     static let minHeight: CGFloat = 460
-    /// Tall enough to show the General tab without scrolling.
-    static let height: CGFloat = 690
+    /// Tall enough to show every tab without scrolling.
+    static let height: CGFloat = 620
 }
 
 /// Hosts the SwiftUI `PreferencesScene` in a self-managed AppKit window.
@@ -17,9 +17,11 @@ enum SettingsWindowSize {
 final class PreferencesWindowController {
     private var window: NSWindow?
     private let onDockVisibilityChange: (Bool) -> Void
+    private let onRemoveApp: () -> Void
 
-    init(onDockVisibilityChange: @escaping (Bool) -> Void) {
+    init(onDockVisibilityChange: @escaping (Bool) -> Void, onRemoveApp: @escaping () -> Void) {
         self.onDockVisibilityChange = onDockVisibilityChange
+        self.onRemoveApp = onRemoveApp
     }
 
     func show() {
@@ -29,7 +31,9 @@ final class PreferencesWindowController {
     }
 
     private func makeWindow() -> NSWindow {
-        Self.makeWindow(content: PreferencesScene(onDockVisibilityChange: onDockVisibilityChange))
+        Self.makeWindow(content: PreferencesScene(
+            onDockVisibilityChange: onDockVisibilityChange, onRemoveApp: onRemoveApp
+        ))
     }
 
     /// Fixed width, adjustable height, like System Settings.

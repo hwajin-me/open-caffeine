@@ -71,6 +71,8 @@ final class PMSetSleepControl: SleepControlling {
         } catch {
             log.error("Could not remove the recovery marker: \(String(describing: error), privacy: .public)")
         }
+        // Nothing else removes this root-owned folder. `rmdir` leaves it if it isn't empty.
+        rmdir(marker.deletingLastPathComponent().path)
     }
 
     func setSleepDisabled(_ disabled: Bool) -> Bool {

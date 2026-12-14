@@ -30,6 +30,18 @@ final class SettingsSyncTests: XCTestCase {
         XCTAssertNil(mac.store.defaults.object(forKey: SyncStateStore.key))
     }
 
+    func testRemovalLeavesTheSharedFileAlone() throws {
+        let mac = try mac()
+        mac.turnOn()
+        mac.edit { $0.settings.appearanceMode = .dark }
+        let original = try XCTUnwrap(mac.fileText)
+        mac.sync.detachForRemoval()
+        mac.sync.refresh()
+        XCTAssertFalse(mac.file.isWatching)
+        XCTAssertEqual(mac.sync.status, .off)
+        XCTAssertEqual(mac.fileText, original)
+    }
+
     func testNothingToShareMakesNoFile() throws {
         let mac = try mac()
         mac.turnOn()

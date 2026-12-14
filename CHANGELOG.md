@@ -7,11 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-14
+
 ### Added
+- "Remove Open Caffeine…" (Settings › Updates) removes the app with its lid helper,
+  login item and settings. Homebrew's uninstall now removes the helper and the login
+  item too, and `--zap` everything; upgrades keep the helper's approval.
+- A session goes on after an update is installed, also with the lid closed.
 - "Dim displays when idle" (Settings › Sessions & Battery, off by default): during a
   session, all displays go dark after 1 to 30 minutes without input and light up
   again when you use the mouse, trackpad or keyboard. The displays stay on and your
   Mac stays awake. Their brightness comes back even if Open Caffeine is force-quit.
+  While it is on, "Open Caffeine" is listed in System Settings › General › Login Items.
 - Your Macs can share their settings through iCloud Drive: menu bar icon, hot key,
   appearance, default duration, countdown, keep the screen on, battery limit and how
   long to wait before dimming. Turn on "Sync settings with iCloud" in Settings >
@@ -24,6 +31,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A calmer menu panel on a single sheet of Liquid Glass. It says when a session
   ends, uses the accent color only for what is on, and stays readable over any
   wallpaper and with Reduce Transparency, Increase Contrast and Reduce Motion.
+
+### Fixed
+- With "Stay awake with lid closed", the built-in display no longer stays lit under the
+  closed lid when a monitor is unplugged, something wakes the display, or the session
+  starts with the lid already closed. Virtual displays no longer count as a monitor.
+- Opening the lid lights up dimmed displays.
+- Dimmed displays get their brightness back even if Open Caffeine and the process that
+  guards them are killed together, or if Open Caffeine hangs.
+- The lid switch no longer briefly shows an error when its helper restarts.
+- If the app is deleted while it runs, your Mac can sleep normally again.
 
 ## [1.3.0] - 2026-12-14
 
@@ -161,7 +178,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/hwajin-me/open-caffeine/releases/tag/v1.2.0
 [1.1.0]: https://github.com/sapsaldog/open-caffeine/compare/v1.0.3...v1.1.0

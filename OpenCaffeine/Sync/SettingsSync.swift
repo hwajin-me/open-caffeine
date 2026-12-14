@@ -132,6 +132,12 @@ final class SettingsSync: ObservableObject {
     }
 
     /// Forgets everything, so turning it on again is like the first time.
+    /// Stop observing before local defaults disappear. Leave the shared file untouched.
+    func detachForRemoval() {
+        settingsObserver = nil
+        turnOff()
+    }
+
     private func turnOff() {
         state = nil
         store.save(nil)

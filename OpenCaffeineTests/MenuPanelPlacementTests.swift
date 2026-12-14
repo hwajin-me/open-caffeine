@@ -79,4 +79,11 @@ final class MenuPanelPlacementTests: XCTestCase {
         XCTAssertFalse(MenuPanelPlacement.cardContains(CGPoint(x: 5, y: 200), windowSize: windowSize))
         XCTAssertFalse(MenuPanelPlacement.cardContains(CGPoint(x: 200, y: 5), windowSize: windowSize))
     }
+
+    func testOnlyAScreenTooShortForTheCardLimitsItsHeight() {
+        let screen = CGRect(x: 0, y: 40, width: 800, height: 500)
+        XCTAssertNil(MenuPanelPlacement.limitedHeight(forCardHeight: 500, visibleFrame: screen))
+        XCTAssertEqual(MenuPanelPlacement.limitedHeight(forCardHeight: 546, visibleFrame: screen), 500)
+        XCTAssertNil(MenuPanelPlacement.limitedHeight(forCardHeight: 546, visibleFrame: nil))
+    }
 }

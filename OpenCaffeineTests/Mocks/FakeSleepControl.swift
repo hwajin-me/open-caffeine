@@ -38,7 +38,10 @@ final class FakeSleepControl: SleepControlling {
         return works
     }
 
+    var onLidCheck: () -> Void = {}
+
     func sleepIfLidIsClosed() {
         calls.append("sleepIfLidIsClosed")
+        onLidCheck()
     }
 }

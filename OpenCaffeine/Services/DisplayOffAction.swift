@@ -5,6 +5,8 @@ import os.log
 /// The live implementation lives in `SystemAdapters`.
 protocol DisplaySleeping {
     func sleepDisplayNow() throws
+    /// Lights the displays as a key press would.
+    func wakeDisplays()
 }
 
 /// "Display Off": blanks the screens right away while the Mac keeps working.

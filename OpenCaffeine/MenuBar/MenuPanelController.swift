@@ -14,6 +14,7 @@ final class MenuPanelController {
     private let focus: MenuPanelFocus
     private var monitors: [Any] = []
     private var isOpen = false
+    private let heightLimit = PanelHeightLimit()
     private weak var statusItemWindow: NSWindow?
     /// Our own window that had the keyboard before the panel, e.g. Settings.
     private weak var previousKeyWindow: NSWindow?
@@ -46,7 +47,8 @@ final class MenuPanelController {
         panel.setAccessibilityLabel("Open Caffeine")  // it has no title for VoiceOver to read
 
         let space = MenuPanelPlacement.shadowSpace
-        let hosting = NSHostingView(rootView: rootView.padding(EdgeInsets(
+        let card = PanelHeightLimiter(limit: heightLimit, content: rootView)
+        let hosting = NSHostingView(rootView: card.padding(EdgeInsets(
             top: space.top, leading: space.left, bottom: space.bottom, trailing: space.right
         )))
         hosting.frame.size = hosting.fittingSize
@@ -73,13 +75,13 @@ final class MenuPanelController {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { onOpen() }
-        let size = hosting.fittingSize
+        let visibleFrame = (button.window?.screen ?? NSScreen.main)?.visibleFrame
+        let size = fittingSize(of: hosting, visibleFrame: visibleFrame)
         panel.setContentSize(size)
         if let window = button.window {
             let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
-            let screen = window.screen ?? NSScreen.main
             panel.setFrameOrigin(MenuPanelPlacement.windowOrigin(forCardAt: MenuPanelPlacement.origin(
-                below: rect, panelSize: MenuPanelPlacement.cardSize(in: size), visibleFrame: screen?.visibleFrame
+                below: rect, panelSize: MenuPanelPlacement.cardSize(in: size), visibleFrame: visibleFrame
             )))
         }
         statusItemWindow = button.window
@@ -90,6 +92,16 @@ final class MenuPanelController {
         panel.orderFrontRegardless()
         panel.makeKey()  // a non-activating panel: the app itself stays in the background
         installMonitors()
+    }
+
+    /// The window's size, with the card made to scroll if the screen is too short for it.
+    private func fittingSize(of hosting: NSView, visibleFrame: CGRect?) -> NSSize {
+        heightLimit.height = nil
+        let size = hosting.fittingSize
+        heightLimit.height = MenuPanelPlacement.limitedHeight(
+            forCardHeight: MenuPanelPlacement.cardSize(in: size).height, visibleFrame: visibleFrame
+        )
+        return heightLimit.height == nil ? size : hosting.fittingSize
     }
 
     func close() {
@@ -167,6 +179,18 @@ final class MenuPanelController {
             appIsActive: NSApp.isActive
         )
     }
+}
+
+/// Tells the panel's view how much height it may take.
+private final class PanelHeightLimit: ObservableObject {
+    @Published var height: CGFloat?
+}
+
+private struct PanelHeightLimiter<Content: View>: View {
+    @ObservedObject var limit: PanelHeightLimit
+    let content: Content
+
+    var body: some View { content.environment(\.panelHeightLimit, limit.height) }
 }
 
 /// A borderless window can't take the keyboard unless it says so.

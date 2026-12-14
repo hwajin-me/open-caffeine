@@ -47,6 +47,20 @@ Download the latest archive from [GitHub Releases](https://github.com/hwajin-me/
 
 Releases are signed with Developer ID and notarized by Apple (since 1.1.0), so macOS opens them normally. Sparkle updates are also EdDSA-signed and checked before they install. (1.0.x releases weren't notarized: on first launch macOS asked for **System Settings → Privacy & Security → Open Anyway**.)
 
+## Uninstall
+
+- **In the app:** Settings › Updates › **Remove Open Caffeine…** ends the session, makes
+  sure your Mac can sleep again, removes the lid helper, the brightness agent, the login
+  item and all settings on this Mac, and moves the app to the Trash. Settings shared
+  through iCloud stay in iCloud Drive › Open Caffeine, since your other Macs use them;
+  delete that folder yourself once no Mac needs it.
+- **Homebrew:** `brew uninstall --cask open-caffeine` removes the app, the lid helper,
+  the brightness agent and the login item and keeps your settings; add `--zap` to remove those too. Upgrading and
+  reinstalling keep everything, including the helper's approval. (Requires 1.4.0 or later.)
+- **Dragging the app to the Trash** leaves your settings, and possibly an entry in System
+  Settings › General › Login Items that does nothing without the app. Your Mac can sleep
+  normally: the helper puts sleep back when the app quits, or when it finds it deleted.
+
 ## Build from source
 
 Prerequisites:
@@ -142,8 +156,14 @@ adding one forces a conscious choice: test it, or extract its logic and list the
 - [ ] Display Off → panel closes, the displays turn off about a second later, and the Mac stays awake (the countdown keeps running). When idle, it first starts a session with the selected duration.
 - [ ] Dim displays when idle, 1 minute, session running → all displays go dark after a minute without input and light up at the first mouse movement or key, at the brightness they had. `pmset -g assertions` shows "Open Caffeine keeping dimmed displays on" while dark.
 - [ ] The same with "Keep the screen on" off, over a full-screen app, and with a timed session that ends while dark (the displays light up).
-- [ ] While dark: `killall -9 "Open Caffeine"` → the displays light up at once. Also kill `OpenCaffeineBrightnessGuard` first → they light up when Open Caffeine is opened again.
+- [ ] While dark: `killall -9 "Open Caffeine"` → the displays light up at once. Kill only `OpenCaffeineBrightnessGuard` → they stay dark and it runs again. `killall -9 "Open Caffeine" OpenCaffeineBrightnessGuard` → they light up after about three seconds.
+- [ ] While dark: `killall -STOP "Open Caffeine"` → after ten seconds the brightness is back behind the black windows; `killall -CONT` → input lights everything up. Turn Open Caffeine off in Login Items › Allow in the Background → Settings says displays only turn black, and they do.
 - [ ] While dark: unplug a display and plug it back in, and (MacBook) open and close the lid → after the next input every display has its brightness back.
+- [ ] While dark: open the lid → the displays light up.
+- [ ] MacBook, lid mode on, session running, lid shut, only a monitor in use: unplug it → the built-in display is off (no light at the edges) and the Mac keeps running; plug it in → it lights up.
+- [ ] Install an update during a session with the lid shut → the Mac stays awake and the session goes on with the right time left.
+- [ ] Settings › Updates › Remove Open Caffeine… → app in the Trash, no entry in Login Items, `pmset -g | grep SleepDisabled` is 0 or missing.
+- [ ] `brew upgrade`/`brew reinstall` keep the lid helper's approval; `brew uninstall` removes it; `--zap` also removes the settings.
 - [ ] While dark: press a brightness key → the displays light up and aren't left nearly black.
 - [ ] Custom duration prompt accepts minutes input.
 - [ ] Switching Appearance in Settings changes the menubar icon immediately.
@@ -163,9 +183,9 @@ OpenCaffeine/
   Models/              # CaffeineDuration, SessionState, MenuBarIconStyle, LidSleepState
   Resources/           # Assets.xcassets, About panel
 OpenCaffeineHelper/    # Root helper for lid mode (runs `pmset -a disablesleep`) + its launchd plist
-OpenCaffeineBrightnessGuard/  # Gives darkened displays their brightness back if the app dies
+OpenCaffeineBrightnessGuard/  # launchd agent that gives darkened displays their brightness back if the app dies, + its plist
 Shared/                # XPC protocol + trust rules shared by the app and the helper
-  Brightness/          # Brightness journal, restore rules and DisplayServices, shared by the app and the guard
+  Brightness/          # Brightness journal, the agent's and the restore rules, and DisplayServices, shared by the app and the guard
 OpenCaffeineTests/      # XCTest suites + Mocks/
 docs/superpowers/      # Spec + plan that drove this build
 project.yml            # XcodeGen project definition (single source of truth — .xcodeproj is regenerated, not committed)
@@ -248,8 +268,17 @@ only root can set. Open Caffeine ships a small helper for that:
   external display on power (closed-display mode).
 - The app only asks for it while a session is running and the switch is on, and
   lets the Mac sleep below 20% battery (on battery power) or when macOS reports
-  serious heat. When the lid closes with no external display, it also turns the
-  built-in display off.
+  serious heat.
+- While it keeps the Mac running with the lid shut and no other screen in use, the
+  built-in display is turned off and not kept on: when the lid closes, when a monitor is
+  unplugged later, and when something wakes it (less and less often if that keeps
+  happening). A monitor or an AirPlay screen counts as in use. Other virtual displays
+  don't: a Sidecar iPad can't be told apart from one that exists only in software.
+- When Sparkle installs an update during a session, the session goes on in the new
+  version. Sleep is not held off in between; with the lid shut the helper just waits a
+  minute for the new version instead of 5 seconds before it puts the Mac to sleep.
+- If the app is deleted while the helper runs, it puts sleep back and exits. It removes
+  its marker file's folder whenever sleep is back.
 
 The helper needs a team-signed build. Releases are signed with Developer ID, so
 lid mode works in them; it is not part of the Mac App Store version (sandboxed
@@ -284,17 +313,32 @@ its own display assertion, even with "Keep the screen on" off.
   sharing doesn't light the displays; it, or a screen recording, only removes the
   black windows, so nobody elsewhere looks at a black screen.
 - **Videos and presentations** get no exception. Pick a longer delay or turn it off.
-- The displays also light up when the session ends, before the Mac or its displays go
-  to sleep, and when you switch to another user.
+- A display connected while dark goes dark too, since monitors also reconnect by
+  themselves.
+- The displays also light up when you open the lid, when the session ends, before the
+  Mac or its displays go to sleep, and when you switch to another user.
 
-Hardware brightness stays as it is when a process dies. So before touching a display,
-Open Caffeine writes its level to
+Hardware brightness stays as it is when a process dies. So Open Caffeine never lowers it
+on its own. `OpenCaffeineBrightnessGuard`, a launchd agent without special rights that is
+registered while the setting is on, first has to write the levels to
 `~/Library/Application Support/com.opencaffeine.OpenCaffeine/dimmed-displays.json` and
-starts `OpenCaffeineBrightnessGuard`, a small process without special rights that
-restores the levels if the app goes away. If either fails, only the black windows are
-used. A level is checked after it is restored, retried for about a minute, and then
-again when displays change and at the next launch. A display unplugged while dark gets
-its level when it is plugged in again.
+confirm. While the displays are dark, Open Caffeine reports to it every two seconds:
+
+- If Open Caffeine quits, crashes or is killed, the agent restores the levels at once; if
+  it hangs, after ten seconds.
+- If the agent is killed, launchd starts it again and Open Caffeine, which noticed,
+  reports anew. If both are killed, the new agent restores the levels after about three
+  seconds. If the agent can't be reached, Open Caffeine lights the displays up itself.
+- Without the agent, for example because you turned Open Caffeine off in System Settings ›
+  General › Login Items, only the black windows are used. Settings says so then.
+- A level is checked after it is restored, retried for about a minute, and then again when
+  displays change, at login and at the next launch. A display unplugged while dark gets
+  its level when it is plugged in again and Open Caffeine is running.
+
+What this can't cover: if the Mac loses power while the displays are dark, they stay dark
+until you log in (the brightness keys work). And the black windows of a hung app stay until
+it recovers or is force-quit; only the brightness behind them is back. The agent runs only
+while displays are dark or being restored, and for two seconds at login.
 
 Other apps may change the brightness too. Each display is set once when it goes dark
 and never again until it is restored. If by then it has a level of at least 20%, or as

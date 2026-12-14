@@ -3,66 +3,73 @@ import XCTest
 
 @MainActor
 final class LoginItemManagerTests: XCTestCase {
-    func testIsEnabledReflectsServiceRegistration() {
-        let service = FakeLoginItemService()
-        service.isRegistered = true
-        XCTAssertTrue(LoginItemManager(service: service).isEnabled)
-    }
+    private let service = FakeLoginItemService()
+    private lazy var manager = LoginItemManager(service: service)
 
-    func testSyncEnableRegistersWhenNotRegistered() {
-        let service = FakeLoginItemService()
-        LoginItemManager(service: service).sync(enabled: true)
+    func testTurningOnRegistersOnce() {
+        XCTAssertTrue(manager.sync(enabled: true))
+        XCTAssertEqual(service.state, .enabled)
+        XCTAssertTrue(manager.sync(enabled: true))
         XCTAssertEqual(service.registerCount, 1)
-        XCTAssertTrue(service.isRegistered)
+        XCTAssertFalse(manager.needsApproval)
     }
 
-    func testSyncEnableIsNoOpWhenAlreadyRegistered() {
-        let service = FakeLoginItemService()
-        service.isRegistered = true
-        LoginItemManager(service: service).sync(enabled: true)
-        XCTAssertEqual(service.registerCount, 0)
-    }
-
-    func testSyncDisableUnregistersWhenRegistered() {
-        let service = FakeLoginItemService()
-        service.isRegistered = true
-        LoginItemManager(service: service).sync(enabled: false)
+    func testTurningOffUnregistersOnce() {
+        service.state = .enabled
+        XCTAssertTrue(manager.sync(enabled: false))
+        XCTAssertEqual(service.state, .notRegistered)
+        XCTAssertTrue(manager.sync(enabled: false))
         XCTAssertEqual(service.unregisterCount, 1)
-        XCTAssertFalse(service.isRegistered)
     }
 
-    func testSyncDisableIsNoOpWhenNotRegistered() {
-        let service = FakeLoginItemService()
-        LoginItemManager(service: service).sync(enabled: false)
-        XCTAssertEqual(service.unregisterCount, 0)
+    /// Otherwise it would still start at login once approved.
+    func testTurningOffAlsoWithdrawsOneThatWaitsForApproval() {
+        service.state = .waitingForApproval
+        XCTAssertTrue(manager.sync(enabled: false))
+        XCTAssertEqual(service.state, .notRegistered)
     }
 
-    func testSyncSwallowsServiceError() {
-        let service = FakeLoginItemService()
+    /// macOS throws when the user has to approve the login item first.
+    func testWaitingForApprovalIsNotAFailure() {
         service.registerError = LoginItemTestError.boom
-        LoginItemManager(service: service).sync(enabled: true)
-        XCTAssertFalse(service.isRegistered)
+        service.stateAfterError = .waitingForApproval
+        XCTAssertTrue(manager.sync(enabled: true))
+        XCTAssertTrue(manager.needsApproval)
+        XCTAssertTrue(manager.sync(enabled: true))
+        XCTAssertEqual(service.registerCount, 1, "asking again wouldn't help")
+    }
+
+    func testReportsFailures() {
+        service.registerError = LoginItemTestError.boom
+        XCTAssertFalse(manager.sync(enabled: true))
+        service.state = .enabled
+        service.unregisterError = LoginItemTestError.boom
+        XCTAssertFalse(manager.sync(enabled: false))
     }
 }
 
-private enum LoginItemTestError: Error { case boom }
+enum LoginItemTestError: Error { case boom }
 
 final class FakeLoginItemService: LoginItemControlling {
-    var isRegistered = false
+    var state = LoginItemState.notRegistered
     var registerError: Error?
     var unregisterError: Error?
+    var stateAfterError: LoginItemState?
     private(set) var registerCount = 0
     private(set) var unregisterCount = 0
 
     func register() throws {
         registerCount += 1
-        if let registerError { throw registerError }
-        isRegistered = true
+        if let registerError {
+            state = stateAfterError ?? state
+            throw registerError
+        }
+        state = .enabled
     }
 
     func unregister() throws {
         unregisterCount += 1
         if let unregisterError { throw unregisterError }
-        isRegistered = false
+        state = .notRegistered
     }
 }

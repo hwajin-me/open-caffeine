@@ -7,59 +7,49 @@ import SwiftUI
 struct UpdatesSettingsView<Updater: SoftwareUpdating>: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var updater: Updater
+    var onRemoveApp: () -> Void = {}
 
     var body: some View {
-        SettingsPage {
-            SettingsGroup { statusRow }
-                .padding(.top, 18)  // this group has no label to set it off
-
-            SettingsGroupLabel(text: "Automatic Updates")
-            SettingsGroup {
-                SettingsRow(
-                    "Automatically check for updates",
-                    subtitle: "Open Caffeine checks once a day in the background.",
-                    first: true,
-                    isOn: autoCheckBinding
-                )
+        SettingsForm {
+            Section { statusRow }
+            Section {
+                SettingsToggle("Check for updates automatically", subtitle: "Once a day.", isOn: autoCheckBinding)
+                Picker(selection: channelBinding) {
+                    ForEach(UpdateChannel.allCases) { Text($0.displayName).tag($0) }
+                } label: {
+                    SettingsLabel("Update channel", subtitle: "Beta versions may be less stable.")
+                }
             }
 
-            SettingsGroupLabel(text: "Update Channel")
-            SettingsGroup {
-                SettingsRow(
-                    "Receive updates from",
-                    subtitle: "Beta builds may be less stable.",
-                    first: true
-                ) {
-                    Picker("Receive updates from", selection: channelBinding) {
-                        ForEach(UpdateChannel.allCases) { channel in
-                            Text(channel.displayName).tag(channel)
-                        }
-                    }
-                    .labelsHidden().fixedSize()
+            Section("Uninstall") {
+                LabeledContent {
+                    Button("Remove Open Caffeine…", role: .destructive, action: onRemoveApp)
+                } label: {
+                    SettingsLabel(
+                        "Remove from this Mac",
+                        subtitle: "Also removes settings, the lid helper and the login item."
+                    )
                 }
             }
         }
     }
 
     private var statusRow: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image("AppGlyph")
                 .resizable().frame(width: 52, height: 52)
-                .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
                 .accessibilityHidden(true)  // decorative
             VStack(alignment: .leading, spacing: 2) {
                 // Says what is installed. Whether that is the latest version is only
                 // known after a check, and Sparkle's own window reports it.
                 Text("Open Caffeine \(version)").font(.macTitle3)
-                Text(UpdateStatusFormatter.lastChecked(updater.lastUpdateCheckDate))
-                    .font(.macCallout).foregroundStyle(.secondary)
+                Text(UpdateStatusFormatter.lastChecked(updater.lastUpdateCheckDate)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
             Button("Check Now") { updater.checkForUpdates() }
-                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
                 .disabled(!updater.canCheckForUpdates)
         }
-        .padding(14)
     }
 
     private var autoCheckBinding: Binding<Bool> {

@@ -1,214 +1,80 @@
 import SwiftUI
 
-// Tahoe System-Settings layout primitives, mirroring the design's
-// GroupLabel / Group / Row and the `.mac-seg` segmented control. View shells —
-// excluded from the coverage gate.
+// What the Settings tabs are built from: SwiftUI's grouped form, which is what System
+// Settings uses. View shells — excluded from the coverage gate.
 
-/// A tab's scrolling body: stacked group labels and groups with even margins.
-struct SettingsPage<Content: View>: View {
+/// A tab's body.
+struct SettingsForm<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) { content }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
-                .padding(.top, 2)  // plus the first label's own 18pt: 20pt on every side
-        }
-        .scrollBounceBehavior(.basedOnSize)
+        Form { content }
+            .formStyle(.grouped)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollContentBackground(.hidden)  // the window's own color shows through
+            .toggleStyle(.switch)
+            .controlSize(.small)
     }
 }
 
-/// Uppercase, secondary group caption above a settings group.
-struct SettingsGroupLabel: View {
-    let text: String
-    var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .accessibilityLabel(text)  // not the all-caps form, which can be spelled out
-            .accessibilityAddTraits(.isHeader)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
-            .padding(.top, 18)
-            .padding(.bottom, 6)
-    }
-}
-
-/// Rounded container, tinted to stand out from the window, holding stacked `SettingsRow`s.
-struct SettingsGroup<Content: View>: View {
-    private let content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-
-    var body: some View {
-        VStack(spacing: 0) { content }
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
-            )
-    }
-}
-
-/// A row's title and optional subtitle.
-struct SettingsRowText: View {
-    let title: String
-    var subtitle: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.macBody)
-            if let subtitle {
-                Text(subtitle).font(.macSubheadline).foregroundStyle(.secondary)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// A grouped row: title (+ optional subtitle) on the left, a trailing control.
-struct SettingsRow<Control: View>: View {
+/// A switch with an optional line of explanation, which VoiceOver reads as its hint.
+struct SettingsToggle: View {
     private let title: String
     private let subtitle: String?
-    private let first: Bool
-    /// True when the control already speaks the row's title (switch rows), so the
-    /// row text is hidden from VoiceOver instead of being read twice.
-    private let controlSpeaksTitle: Bool
-    private let control: Control
-
-    init(_ title: String, subtitle: String? = nil, first: Bool = false, @ViewBuilder control: () -> Control) {
-        self.init(title, subtitle: subtitle, first: first, controlSpeaksTitle: false, control: control())
-    }
-
-    fileprivate init(_ title: String, subtitle: String?, first: Bool, controlSpeaksTitle: Bool, control: Control) {
-        self.title = title
-        self.subtitle = subtitle
-        self.first = first
-        self.controlSpeaksTitle = controlSpeaksTitle
-        self.control = control
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if !first { Divider().padding(.horizontal, 14) }
-            HStack(spacing: 12) {
-                SettingsRowText(title: title, subtitle: subtitle)
-                    .accessibilityHidden(controlSpeaksTitle)
-                Spacer(minLength: 12)
-                control
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .frame(minHeight: Tokens.Space.row)
-        }
-    }
-}
-
-extension SettingsRow where Control == MacSwitch {
-    /// A row whose control is a switch. VoiceOver reads the row as that one
-    /// switch: the title is its name and the subtitle its hint.
-    init(_ title: String, subtitle: String? = nil, first: Bool = false, isOn: Binding<Bool>) {
-        self.init(
-            title,
-            subtitle: subtitle,
-            first: first,
-            controlSpeaksTitle: true,
-            control: MacSwitch(title, hint: subtitle, isOn: isOn)
-        )
-    }
-}
-
-/// macOS switch matching the design's `.mac-switch` spec (components.css): a
-/// 38×22 pill with a `fill-primary` track that turns accent when on, and an 18pt
-/// white knob that slides 16pt over a .22s curve.
-struct MacSwitch: View {
-    private let title: String
-    private let hint: String?
     @Binding private var isOn: Bool
 
-    /// - Parameters:
-    ///   - title: What VoiceOver announces; the visible label is the row text.
-    ///   - hint: Extra context VoiceOver reads after the name (the row subtitle).
-    init(_ title: String, hint: String? = nil, isOn: Binding<Bool>) {
+    init(_ title: String, subtitle: String? = nil, isOn: Binding<Bool>) {
         self.title = title
-        self.hint = hint
+        self.subtitle = subtitle
         self._isOn = isOn
     }
 
     var body: some View {
-        // Driven by a Button rather than `.onTapGesture`: gesture recognizers don't
-        // fire in a window without the keyboard, and buttons also take key presses.
-        Button { isOn.toggle() } label: {
-            Capsule()
-                .fill(isOn ? Color.accentColor : Color.primary.opacity(0.16))
-                .frame(width: 38, height: 22)
-                .overlay(alignment: .leading) {
-                    Circle()
-                        .fill(.white)
-                        .overlay(Circle().strokeBorder(Color.black.opacity(0.04), lineWidth: 0.5))
-                        .frame(width: 18, height: 18)
-                        .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
-                        .padding(.leading, 2)
-                        .offset(x: isOn ? 16 : 0)
-                }
-                .animation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.22), value: isOn)
-                .contentShape(Capsule())
-                .contentShape(.focusEffect, Capsule())
-        }
-        .buttonStyle(.plain)
-        // VoiceOver sees a real labeled switch with an on/off value rather than an
-        // unnamed button.
-        .accessibilityRepresentation {
-            Toggle(title, isOn: $isOn)
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .accessibilityHint(hint ?? "")
+        Toggle(isOn: $isOn) { SettingsLabel(title, subtitle: subtitle) }
+    }
+}
+
+/// A row's title and optional explanation.
+struct SettingsLabel: View {
+    private let title: String
+    private let subtitle: String?
+
+    init(_ title: String, subtitle: String? = nil) {
+        self.title = title
+        self.subtitle = subtitle
+    }
+
+    var body: some View {
+        Text(title)
+        if let subtitle {
+            Text(subtitle).font(.macSubheadline).foregroundStyle(.secondary)
         }
     }
 }
 
-/// macOS-style segmented control (design `.mac-seg`): subtle track, the selected
-/// segment lifts onto a control-colored chip. Each segment's content is supplied
-/// by the caller and told whether it is selected.
-struct MacSegmentedControl<Value: Hashable, Segment: View>: View {
-    @Binding var selection: Value
-    let values: [Value]
-    private let segment: (Value, Bool) -> Segment
-
-    init(
-        selection: Binding<Value>,
-        values: [Value],
-        @ViewBuilder segment: @escaping (Value, Bool) -> Segment
-    ) {
-        self._selection = selection
-        self.values = values
-        self.segment = segment
-    }
+/// A line about the row above it, e.g. why something isn't working.
+struct SettingsNotice<Action: View>: View {
+    let text: String
+    var isProblem = true
+    @ViewBuilder let action: Action
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(values, id: \.self) { value in
-                let selected = value == selection
-                Button { selection = value } label: {
-                    segment(value, selected)
-                        .frame(height: 26)
-                        .padding(.horizontal, 9)
-                        .background {
-                            if selected {
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(Color(nsColor: .controlColor))  // lighter than the track in dark mode too
-                                    .shadow(color: .black.opacity(0.14), radius: 1, y: 0.5)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+        HStack(spacing: 6) {
+            if isProblem {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
             }
+            Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            action
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
-        .fixedSize()
+        .font(.macSubheadline)
+    }
+}
+
+extension SettingsNotice where Action == EmptyView {
+    init(text: String, isProblem: Bool = true) {
+        self.init(text: text, isProblem: isProblem) { EmptyView() }
     }
 }

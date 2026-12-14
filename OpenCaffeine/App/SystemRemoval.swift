@@ -1,0 +1,152 @@
+import AppKit
+import ServiceManagement
+import UserNotifications
+
+/// `RemovalActions` on the real system, in the app or in the command-line mode. Thin
+/// shell (excluded from the coverage gate); the order and the rules are `AppRemoval`'s.
+final class SystemRemoval: RemovalActions {
+    /// For the iCloud settings sync: turn it off on this Mac before this returns, and keep
+    /// the synced file, which other Macs use. It runs before the settings are deleted, so
+    /// the deletion never reaches iCloud. The command-line mode needs nothing here: it
+    /// first makes the app quit and doesn't sync itself.
+    var beforeDeletingSettings: () -> Void = {}
+
+    /// What only the running app can do; the command-line mode has no session.
+    var endRunningSession: () -> Void = {}
+
+    private let helper = LidSleepHelperClient()
+    private let bundleID = Bundle.main.bundleIdentifier ?? "com.opencaffeine.OpenCaffeine"
+
+    /// Runs `mode` without any UI and returns the exit status. 0 also when there was
+    /// nothing to do; anything else stops Homebrew before it deletes the app.
+    static func run(_ mode: CommandLineMode) -> Int32 {
+        guard let scope = mode.scope(ancestors: ancestorCommandLines) else {
+            print("Open Caffeine: not an uninstall, so keeping the lid helper and login item.")
+            return 0
+        }
+        switch AppRemoval(actions: SystemRemoval(), wait: spin).run(scope) {
+        case .done(let problems):
+            problems.forEach { print("Open Caffeine: not removed: \($0)") }
+            return 0
+        case .appStillRunning:
+            print("Open Caffeine is still running. Quit it and try again.")
+        case .sleepStillDisabled:
+            print("Your Mac's sleep is still turned off. Restart your Mac and try again, "
+                + "or run: sudo pmset -a disablesleep 0")
+        }
+        return 1
+    }
+
+    static func spin(for delay: TimeInterval) {
+        let end = Date(timeIntervalSinceNow: delay)
+        RunLoop.current.run(until: end)
+        Thread.sleep(until: end)
+    }
+
+    func quitOtherCopies() -> Bool {
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != getpid() }
+        func wait(upTo limit: TimeInterval) -> Bool {
+            let end = Date(timeIntervalSinceNow: limit)
+            while others.contains(where: { kill($0.processIdentifier, 0) == 0 }) {
+                guard Date() < end else { return false }
+                Self.spin(for: 0.1)
+            }
+            return true
+        }
+        others.forEach { $0.terminate() }
+        if wait(upTo: 10) { return true }
+        // Safe even now: the guard and the helper clean up after a killed app.
+        others.forEach { $0.forceTerminate() }
+        return wait(upTo: 5)
+    }
+
+    func endSession() { endRunningSession() }
+
+    func restoreBrightness() {
+        // The agent does the same as soon as the app is gone; this also works without one.
+        let restorer = BrightnessRestorer(
+            journal: BrightnessJournalFile(url: AppFiles.brightnessJournal),
+            control: DisplayServicesBrightness(),
+            schedule: scheduleOnMainRunLoop
+        )
+        restorer.start()
+        let end = Date(timeIntervalSinceNow: 8)
+        while restorer.isActive, Date() < end { Self.spin(for: 0.1) }
+    }
+
+    var sleepMayBeDisabled: Bool { FileManager.default.fileExists(atPath: LidSleepHelper.marker.path) }
+
+    func askHelperToRestoreSleep() { helper.setSleepDisabled(false) { _ in } }
+
+    func unregisterHelper() throws { try helper.unregister() }
+
+    func unregisterLoginItem() throws {
+        if SMAppService.mainApp.state != .notRegistered { try SMAppService.mainApp.unregister() }
+    }
+
+    func unregisterBrightnessGuard() throws { try BrightnessAgentRegistration().unregisterNow() }
+
+    func detachSyncedSettings() { beforeDeletingSettings() }
+
+    func removeNotifications() {
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+    }
+
+    func deleteSettings() {
+        UserDefaults.standard.removePersistentDomain(forName: bundleID)
+        CFPreferencesAppSynchronize(bundleID as CFString)
+    }
+
+    func deleteFiles() throws {
+        try RemovalFiles.delete(in: .libraryDirectory, bundleID: bundleID)
+    }
+
+    /// The command lines of the processes above this one, nearest first.
+    private static func ancestorCommandLines() -> [String] {
+        var found: [String] = []
+        var pid = getppid()
+        while pid > 1, found.count < 10 {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/ps")
+            process.arguments = ["-ww", "-o", "ppid=,command=", "-p", String(pid)]
+            let output = Pipe()
+            process.standardOutput = output
+            guard (try? process.run()) != nil else { break }
+            let text = String(bytes: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            let parts = text.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+            guard parts.count == 2, let parent = pid_t(parts[0]) else { break }
+            found.append(String(parts[1]))
+            pid = parent
+        }
+        return found
+    }
+}
+
+/// The questions and answers around "Remove Open Caffeine…".
+@MainActor
+enum RemovalPrompt {
+    static func confirm() -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Remove Open Caffeine from this Mac?"
+        alert.informativeText = """
+        This ends any running session, removes the lid helper, the login item and all settings on this Mac, \
+        and moves the app to the Trash.
+
+        Your other Macs are not affected. If you share settings through iCloud, that copy stays in \
+        iCloud Drive › Open Caffeine.
+        """
+        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        return FrontPresenter.runModal(alert) == .alertFirstButtonReturn
+    }
+
+    static func show(_ title: String, _ message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        FrontPresenter.runModal(alert)
+    }
+}

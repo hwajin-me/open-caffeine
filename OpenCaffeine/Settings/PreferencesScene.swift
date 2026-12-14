@@ -2,13 +2,14 @@ import SwiftUI
 
 /// The tabs of the Settings window, in sidebar order.
 enum SettingsTab: CaseIterable, Identifiable {
-    case general, sessions, updates, feedback
+    case general, appearance, sessions, updates, feedback
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .general: return "General"
+        case .appearance: return "Appearance"
         case .sessions: return "Sessions & Battery"
         case .updates: return "Updates"
         case .feedback: return "Feedback"
@@ -18,6 +19,7 @@ enum SettingsTab: CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .general: return "gearshape"
+        case .appearance: return "circle.lefthalf.filled"
         case .sessions: return "clock"
         case .updates: return "arrow.down.circle"
         case .feedback: return "text.bubble"
@@ -27,6 +29,7 @@ enum SettingsTab: CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: return .gray
+        case .appearance: return .blue
         case .sessions: return .indigo
         case .updates: return .green
         case .feedback: return .pink
@@ -41,6 +44,7 @@ struct PreferencesScene: View {
     @StateObject private var feedback = FeedbackViewModel(service: FeedbackService())
     private let loginItem = LoginItemManager()
     let onDockVisibilityChange: (Bool) -> Void
+    let onRemoveApp: () -> Void
 
     @State private var tab: SettingsTab = .general
 
@@ -53,10 +57,12 @@ struct PreferencesScene: View {
                     loginItem: loginItem,
                     onDockVisibilityChange: onDockVisibilityChange
                 )
+            case .appearance:
+                AppearanceSettingsView(settings: settings)
             case .sessions:
                 DurationSettingsView(settings: settings)
             case .updates:
-                UpdatesSettingsView(settings: settings, updater: UpdaterService.shared)
+                UpdatesSettingsView(settings: settings, updater: UpdaterService.shared, onRemoveApp: onRemoveApp)
             case .feedback:
                 FeedbackSettingsView(model: feedback)
             }

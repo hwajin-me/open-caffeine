@@ -1,4 +1,5 @@
 import KeyboardShortcuts
+import ServiceManagement
 import SwiftUI
 
 struct GeneralSettingsView: View {
@@ -6,104 +7,54 @@ struct GeneralSettingsView: View {
     let loginItem: LoginItemManager
     let onDockVisibilityChange: (Bool) -> Void
     @ObservedObject var sync: SettingsSync = .shared
+    @State private var loginItemNotice: LoginItemNotice?
 
     var body: some View {
-        SettingsPage {
-            SettingsGroupLabel(text: "Menu Bar")
-            SettingsGroup {
-                iconRow
-                SettingsRow("Hot key", subtitle: "Starts or stops a session from any app.") {
-                    KeyboardShortcuts.Recorder(for: .toggleCaffeine)
-                        .accessibilityLabel("Hot key")
+        SettingsForm {
+            Section {
+                LabeledContent {
+                    KeyboardShortcuts.Recorder(for: .toggleCaffeine).accessibilityLabel("Hot key")
+                } label: {
+                    SettingsLabel("Hot key", subtitle: "Starts or stops a session from any app.")
                 }
+                SettingsToggle("Show icon in Dock", isOn: showInDockBinding)
             }
 
-            SettingsGroupLabel(text: "Appearance")
-            SettingsGroup {
-                SettingsRow("Appearance", subtitle: "Auto follows your Mac's setting.", first: true) {
-                    appearanceControl
-                }
-                SettingsRow("Show icon in Dock", isOn: showInDockBinding)
-            }
-
-            SettingsGroupLabel(text: "Startup")
-            SettingsGroup {
-                SettingsRow("Start at login", first: true, isOn: startAtLoginBinding)
-                SettingsRow(
+            Section("Startup") {
+                SettingsToggle("Start at login", isOn: startAtLoginBinding)
+                if let loginItemNotice { notice(loginItemNotice) }
+                SettingsToggle(
                     "Start a session when Open Caffeine opens",
                     subtitle: "Uses your default duration.",
                     isOn: $settings.startSessionAtLaunch
                 )
-                SettingsRow(
-                    "Show instruction message when Open Caffeine opens",
-                    isOn: $settings.showInstructionMessage
-                )
+                SettingsToggle("Show a welcome message when it opens", isOn: $settings.showInstructionMessage)
             }
 
-            SettingsGroupLabel(text: "Sync")
-            SettingsGroup {
-                SettingsRow(
+            Section("iCloud") {
+                SettingsToggle(
                     "Sync settings with iCloud",
-                    subtitle: """
-                    Keeps the icon, hot key, appearance, session, countdown and battery settings the same on your \
-                    Macs. When you turn this on, settings already in iCloud replace the ones on this Mac.
-                    """,
-                    first: true,
+                    subtitle: "Keeps your Macs alike. Settings already in iCloud replace the ones on this Mac.",
                     isOn: $settings.syncWithICloud
                 )
-                if let text = sync.status.text() { syncStatusRow(text) }
-            }
-        }
-    }
-
-    private var iconRow: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SettingsRowText(
-                title: "Menu bar icon",
-                subtitle: "Left: idle. Right: while your Mac is being kept awake."
-            )
-            MenuBarIconPicker(selection: iconStyleBinding)
-        }
-        .padding(14)
-    }
-
-    private func syncStatusRow(_ text: String) -> some View {
-        VStack(spacing: 0) {
-            Divider().padding(.horizontal, 14)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if sync.status.isProblem {
-                    Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+                if let text = sync.status.text() {
+                    SettingsNotice(text: text, isProblem: sync.status.isProblem)
                 }
-                Text(text).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
             }
-            .font(.macSubheadline)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
+
+            // "Remove Open Caffeine…" belongs here, as a last section without a title.
         }
-        .accessibilityElement(children: .combine)
+        .onAppear { loginItemNotice = actions.loginItemNotice() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItemNotice = actions.loginItemNotice()
+        }
     }
 
-    private var appearanceControl: some View {
-        MacSegmentedControl(selection: appearanceModeBinding, values: AppearanceMode.allCases) { mode, selected in
-            HStack(spacing: 5) {
-                if let icon = icon(for: mode) {
-                    Image(systemName: icon).font(.system(size: 11)).accessibilityHidden(true)
-                }
-                Text(mode.displayName).font(.system(size: 12, weight: .medium))
+    private func notice(_ notice: LoginItemNotice) -> some View {
+        SettingsNotice(text: notice.text) {
+            if notice == .needsApproval {
+                Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
             }
-            .foregroundStyle(selected ? Color.primary : Color.secondary)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Appearance")
-    }
-
-    private func icon(for mode: AppearanceMode) -> String? {
-        switch mode {
-        case .auto: return nil
-        case .light: return "sun.max.fill"
-        case .dark: return "moon.fill"
         }
     }
 
@@ -115,16 +66,8 @@ struct GeneralSettingsView: View {
         )
     }
 
-    private var iconStyleBinding: Binding<MenuBarIconStyle> {
-        Binding(get: { settings.iconStyle }, set: { actions.setIconStyle($0) })
-    }
-
-    private var appearanceModeBinding: Binding<AppearanceMode> {
-        Binding(get: { settings.appearanceMode }, set: { settings.appearanceMode = $0 })
-    }
-
     private var startAtLoginBinding: Binding<Bool> {
-        Binding(get: { settings.startAtLogin }, set: { actions.setStartAtLogin($0) })
+        Binding(get: { settings.startAtLogin }, set: { loginItemNotice = actions.setStartAtLogin($0) })
     }
 
     private var showInDockBinding: Binding<Bool> {

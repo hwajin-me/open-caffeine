@@ -97,11 +97,15 @@ while IFS= read -r -d '' file; do
     grep -q '^CodeDirectory .*flags=.*runtime' <<<"$info" || fail "No hardened runtime: $where"
     grep -q '^Timestamp=' <<<"$info" || fail "No secure timestamp: $where"
 done < <(find "$APP" -type f -print0)
-# The app and the lid-mode helper only talk to a peer that meets this
-# requirement (LidSleepHelper.requirement(forPeer:)).
+# The app, the lid-mode helper and the brightness guard only talk to a peer that
+# meets this requirement (PeerTrust.requirement(forPeer:)).
 peer() { echo "=identifier \"$1\" and anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\""; }
 codesign --verify -R "$(peer com.opencaffeine.OpenCaffeine)" "$APP"
 codesign --verify -R "$(peer com.opencaffeine.OpenCaffeine.helper)" "$HELPER"
+codesign --verify -R "$(peer com.opencaffeine.OpenCaffeine.brightness-guard)" "$GUARD"
+for job in LaunchDaemons/com.opencaffeine.OpenCaffeine.helper LaunchAgents/com.opencaffeine.OpenCaffeine.brightness-guard; do
+    plutil -lint -s "$APP/Contents/Library/$job.plist"
+done
 AUTHORITY=$(codesign -dvv "$APP" 2>&1)
 AUTHORITY=$(grep -m1 '^Authority=' <<<"$AUTHORITY")
 

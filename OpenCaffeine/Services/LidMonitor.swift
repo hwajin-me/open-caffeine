@@ -3,9 +3,9 @@ import Foundation
 import IOKit
 import IOKit.pwr_mgt
 
-/// A MacBook's lid: whether there is one, and a callback when it closes. Thin
+/// A MacBook's lid: whether there is one, and a callback when it moves. Thin
 /// shell over IOKit/CoreGraphics (excluded from the coverage gate); what to do
-/// about a closed lid is decided by `LidSleepController`.
+/// about a shut lid is decided by `ShutLidDisplay`.
 final class LidMonitor {
     /// `iokit_family_msg(sub_iokit_powermanagement, 0x100)`; the C macro doesn't import.
     private static let clamshellStateChange: UInt32 = 0xE003_4100
@@ -13,21 +13,42 @@ final class LidMonitor {
     /// Desktops have no clamshell, so the root domain has no `AppleClamshellState`.
     static var hasLid: Bool { Clamshell.current() != nil }
 
-    static func externalDisplayCount() -> Int {
-        var count: UInt32 = 0
-        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return 0 }
-        var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetOnlineDisplayList(count, &displays, &count) == .success else { return 0 }
-        return displays.prefix(Int(count)).filter { CGDisplayIsBuiltin($0) == 0 }.count
+    static func externalDisplayInUse() -> Bool {
+        ExternalDisplays.inUse(online: onlineDisplays(), monitorAttached: Clamshell.monitorAttached())
     }
 
-    private let onClose: () -> Void
+    static func isAnyDisplayLit() -> Bool {
+        onlineDisplays().contains { !$0.isAsleep }
+    }
+
+    private typealias DisplayInfo = @convention(c) (CGDirectDisplayID) -> Unmanaged<CFDictionary>?
+    /// Private, but long-standing. If it is ever gone, AirPlay screens don't count.
+    private static let displayInfo: DisplayInfo? = dlopen(
+        "/System/Library/Frameworks/CoreDisplay.framework/CoreDisplay", RTLD_LAZY
+    ).flatMap { dlsym($0, "CoreDisplay_DisplayCreateInfoDictionary") }.map { unsafeBitCast($0, to: DisplayInfo.self) }
+
+    private static func onlineDisplays() -> [OnlineDisplay] {
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetOnlineDisplayList(count, &displays, &count) == .success else { return [] }
+        return displays.prefix(Int(count)).map { display in
+            let info = displayInfo?(display)?.takeRetainedValue() as? [String: Any]
+            return OnlineDisplay(
+                isBuiltIn: CGDisplayIsBuiltin(display) != 0,
+                isAirPlay: info?["kCGDisplayIsAirPlay"] as? Bool ?? false,
+                isAsleep: CGDisplayIsAsleep(display) != 0
+            )
+        }
+    }
+
+    private let onMove: (_ closed: Bool) -> Void
     private var lid = LidTransition(closed: false)
     private var port: IONotificationPortRef?
     private var notifier: io_object_t = 0
 
-    init(onClose: @escaping () -> Void) {
-        self.onClose = onClose
+    init(onMove: @escaping (_ closed: Bool) -> Void) {
+        self.onMove = onMove
     }
 
     deinit { stop() }
@@ -60,7 +81,8 @@ final class LidMonitor {
 
     fileprivate func handle(message: UInt32, argument: UnsafeMutableRawPointer?) {
         guard message == Self.clamshellStateChange else { return }
-        if lid.justClosed(Int(bitPattern: argument) & Int(kClamshellStateBit) != 0) { onClose() }
+        let closed = Int(bitPattern: argument) & Int(kClamshellStateBit) != 0
+        if lid.moved(toClosed: closed) { onMove(closed) }
     }
 
     private static func withRootDomain<T>(_ body: (io_service_t) -> T) -> T? {

@@ -33,6 +33,10 @@ final class SleepHelperCore {
     private let control: SleepControlling
     private let retryInterval: TimeInterval
     private let lidGrace: TimeInterval
+    /// The same for an app that said it is being updated, so a session with the lid shut
+    /// survives. Sleep itself is back meanwhile: if the new app never comes, or this
+    /// process dies, all that is lost is this delay.
+    private let relaunchGrace: TimeInterval
     private let schedule: Scheduler
     private var holders: Set<Int> = []
     private var openConnections = 0
@@ -44,22 +48,28 @@ final class SleepHelperCore {
     private var lidCheckGeneration = 0
     private var retryScheduled = false
     private var terminating = false
+    private var appIsGone = false
+    private var relaunching: Set<Int> = []
+    private var nextGrace: TimeInterval = 0
 
     init(
         control: SleepControlling,
         retryInterval: TimeInterval,
         lidGrace: TimeInterval,
+        relaunchGrace: TimeInterval = 60,
         schedule: @escaping Scheduler
     ) {
         self.control = control
         self.retryInterval = retryInterval
         self.lidGrace = lidGrace
+        self.relaunchGrace = relaunchGrace
         self.schedule = schedule
     }
 
     /// At launch: a marker left behind means an earlier run died with sleep disabled.
     func recover() {
         guard control.hasMarker else { return }
+        nextGrace = lidGrace
         restore(sleepingAShutLid: true)
     }
 
@@ -70,14 +80,33 @@ final class SleepHelperCore {
     /// The app quit, crashed, was killed, or was rejected by the signing check.
     func connectionClosed(_ holder: Int) {
         openConnections -= 1
-        release(holder)
+        release(holder, grace: relaunching.contains(holder) ? relaunchGrace : lidGrace)
+        relaunching.remove(holder)
+        idleCheck()
+    }
+
+    /// This holder's app will be gone for a moment because of an update.
+    func expectRelaunch(of holder: Int) {
+        relaunching.insert(holder)
+    }
+
+    /// The app was deleted: let go of everything, whoever still asks for it. launchd
+    /// can't start this helper again, so it must not leave sleep disabled behind.
+    func appWasDeleted() {
+        appIsGone = true
+        if !holders.isEmpty {
+            holders.removeAll()
+            nextGrace = lidGrace
+            restore(sleepingAShutLid: true)
+        }
         idleCheck()
     }
 
     /// - Returns: whether macOS now matches what this holder asked for.
     func request(_ disabled: Bool, by holder: Int) -> Bool {
+        relaunching.remove(holder)  // still here, so the update didn't happen
         if disabled {
-            guard !terminating else { return false }
+            guard !terminating, !appIsGone else { return false }
             guard !holders.contains(holder) else { return true }
             if holders.isEmpty {
                 guard disable() else { return false }
@@ -86,11 +115,11 @@ final class SleepHelperCore {
             return true
         }
         guard holders.contains(holder) else { return holders.isEmpty ? !restorePending : true }
-        return release(holder)
+        return release(holder, grace: lidGrace)
     }
 
     func idleCheck() {
-        guard openConnections <= 0, holders.isEmpty, !restorePending, !sleepAfterRestore else { return }
+        guard openConnections <= 0 || appIsGone, holders.isEmpty, !restorePending, !sleepAfterRestore else { return }
         onIdle()
     }
 
@@ -131,8 +160,9 @@ final class SleepHelperCore {
     }
 
     @discardableResult
-    private func release(_ holder: Int) -> Bool {
+    private func release(_ holder: Int, grace: TimeInterval) -> Bool {
         guard holders.remove(holder) != nil, holders.isEmpty else { return true }
+        nextGrace = grace
         return restore(sleepingAShutLid: true)
     }
 
@@ -168,7 +198,7 @@ final class SleepHelperCore {
     private func scheduleLidCheck() {
         lidCheckGeneration += 1
         let generation = lidCheckGeneration
-        schedule(lidGrace) { [weak self] in
+        schedule(nextGrace) { [weak self] in
             guard let self, generation == lidCheckGeneration, sleepAfterRestore, !restorePending else { return }
             sleepAfterRestore = false
             control.sleepIfLidIsClosed()

@@ -1,5 +1,6 @@
 import Foundation
 @testable import OpenCaffeine
+import XCTest
 
 final class MockSleepDisabler: SleepDisabling {
     /// Every value asked for, in order.
@@ -26,6 +27,7 @@ final class MockSleepDisabler: SleepDisabling {
 
     /// Delivers the oldest held reply.
     func reply(_ accepted: Bool) {
+        guard !pending.isEmpty else { return XCTFail("nothing was asked") }
         pending.removeFirst()(accepted)
     }
 }

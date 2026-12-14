@@ -15,8 +15,8 @@ protocol SystemSleeping {
 }
 
 /// Applies "Stay awake with lid closed": asks the helper to block lid-close sleep
-/// while `LidSleepPolicy` allows it, puts sleep back the moment it doesn't, and
-/// turns the built-in display off when the lid closes.
+/// while `LidSleepPolicy` allows it and puts sleep back the moment it doesn't. The
+/// display under a shut lid is `ShutLidDisplay`'s business.
 ///
 /// macOS's setting is tracked as *desired* (from the policy), *confirmed* (by the
 /// helper), and *in flight*. One request at a time, so replies can't cross; a
@@ -33,7 +33,6 @@ final class LidSleepController: ObservableObject {
     /// this also counts with the switch off: a release still has to reach the helper.
     private let helperIsApproved: () -> Bool
     private let helper: SleepDisabling
-    private let display: DisplaySleeping
     private let system: SystemSleeping
     /// Lid shut and macOS would sleep for it (not closed-display mode).
     private let closedLidShouldSleep: () -> Bool
@@ -49,6 +48,8 @@ final class LidSleepController: ObservableObject {
     private var confirmed: Bool? = false
     /// The request on the wire, if any.
     private var inFlight: Bool?
+    /// Tells the reply to the request on the wire from one to a request given up on.
+    private var requestID = 0
     /// This app asked for a hold and no release of it has been confirmed since.
     private var mayHold = false
     /// Consecutive refused requests: drive the backoff and the warnings.
@@ -68,7 +69,6 @@ final class LidSleepController: ObservableObject {
         conditions: @escaping () -> LidSleepConditions,
         helperIsApproved: @escaping () -> Bool,
         helper: SleepDisabling,
-        display: DisplaySleeping,
         system: SystemSleeping,
         closedLidShouldSleep: @escaping () -> Bool,
         sleepDisabledNow: @escaping () -> Bool?,
@@ -79,7 +79,6 @@ final class LidSleepController: ObservableObject {
         self.conditions = conditions
         self.helperIsApproved = helperIsApproved
         self.helper = helper
-        self.display = display
         self.system = system
         self.closedLidShouldSleep = closedLidShouldSleep
         self.sleepDisabledNow = sleepDisabledNow
@@ -99,9 +98,15 @@ final class LidSleepController: ObservableObject {
         publish()
     }
 
-    /// The helper crashed and launchd restarted it: what it holds is unknown now.
+    /// The helper crashed and launchd restarted it: what it holds is unknown now. The
+    /// request on the wire died with it. That is no refusal, whichever of the two
+    /// arrives first, so ask the new one right away. (launchd spaces out restarts, so
+    /// a helper that keeps crashing doesn't turn this into a busy loop.)
     func helperInterrupted() {
         confirmed = nil
+        inFlight = nil
+        requestID += 1
+        failures = 0
         cancelRetry()
         reconcile()
         publish()
@@ -155,18 +160,6 @@ final class LidSleepController: ObservableObject {
         appTerminating = true
     }
 
-    /// The lid just closed. With nothing else lit, make sure the built-in display
-    /// is off rather than glowing under the lid. `displaysleepnow` blanks every
-    /// display, so leave it alone when an external monitor is in use.
-    func lidDidClose(externalDisplayCount: Int) {
-        guard state == .active, externalDisplayCount == 0 else { return }
-        do {
-            try display.sleepDisplayNow()
-        } catch {
-            log.error("Lid closed, display sleep failed: \(String(describing: error), privacy: .public)")
-        }
-    }
-
     private func reconcile() {
         // Without approval a request can only fail, over and over. `refresh()` sends it
         // once approval is back, and the helper undoes a leftover hold when it starts.
@@ -174,8 +167,10 @@ final class LidSleepController: ObservableObject {
         let value = desired
         inFlight = value
         if value { mayHold = true }
-        helper.setSleepDisabled(value) { [weak self] accepted in
-            self?.finish(value, accepted: accepted)
+        requestID += 1
+        helper.setSleepDisabled(value) { [weak self, requestID] accepted in
+            guard let self, requestID == self.requestID else { return }
+            finish(value, accepted: accepted)
         }
     }
 

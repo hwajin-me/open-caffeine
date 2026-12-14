@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// A quiet, centered About window (design: 300×440) showing the app icon, name,
-/// version, a one-line blurb, the maintainer/license line, License + View on
-/// GitHub buttons, and the repository footer. The window is retained statically
-/// so re-opening reuses it. Presentation shell — excluded from the coverage gate.
+/// A quiet, centered About window: the app icon, name, version, a one-line
+/// description, links to the repository and license, and the credits. The window is
+/// retained statically so re-opening reuses it. Presentation shell — excluded from
+/// the coverage gate.
 @MainActor
 enum AboutPanel {
     private static var window: NSWindow?
@@ -27,7 +27,7 @@ enum AboutPanel {
     }
 }
 
-private struct AboutView: View {
+struct AboutView: View {
     private static let repoURL = "https://github.com/hwajin-me/open-caffeine"
     private static let licenseURL = "https://github.com/hwajin-me/open-caffeine/blob/main/LICENSE"
 
@@ -44,43 +44,32 @@ private struct AboutView: View {
     }
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
             Image("AppGlyph")
-                .resizable().frame(width: 104, height: 104)
-                .shadow(color: .black.opacity(0.22), radius: 10, y: 8)
-                .padding(.bottom, 14)
+                .resizable().frame(width: 96, height: 96)
                 .accessibilityHidden(true)  // decorative: the name is right below it
 
-            Text("Open Caffeine").font(.system(size: 22, weight: .bold))
-            Text("Version \(version) (\(build))")
-                .font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("Open Caffeine").font(.system(size: 22, weight: .semibold)).padding(.top, 12)
+            Text("Version \(version) (\(build))").foregroundStyle(.secondary).padding(.top, 2)
 
-            Text("An open-source menu-bar app that keeps your Mac awake for as long as you need.")
-                .font(.system(size: 13))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.primary)
-                .padding(.top, 12)
-                .frame(maxWidth: 236)
-
-            Text("Created by Hoon Choi\nReleased under the MIT License")
-                .font(.system(size: 12))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .padding(.top, 14)
+            Text("Keeps your Mac awake for as long as you need.").padding(.top, 16)
 
             HStack(spacing: 8) {
+                Button("GitHub") { open(Self.repoURL) }
                 Button("License") { open(Self.licenseURL) }
-                Button("View on GitHub") { open(Self.repoURL) }
-                    .buttonStyle(.borderedProminent)
             }
             .padding(.top, 20)
 
-            Spacer(minLength: 0)
-            Text("github.com/hwajin-me/open-caffeine")
-                .font(.system(size: 10.5)).foregroundStyle(.tertiary)
-                .padding(.top, 18)
+            Text("Created by Hoon Choi\nOpen source under the MIT License")
+                .font(.macSubheadline)
+                .foregroundStyle(.secondary)
+                .padding(.top, 20)
         }
-        .padding(EdgeInsets(top: 38, leading: 28, bottom: 26, trailing: 28))
-        .frame(width: 300, height: 440)
+        .font(.macBody)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 24)
+        .padding(.top, 12)  // the title bar adds its own height
+        .padding(.bottom, 24)
+        .frame(width: 340)
     }
 }

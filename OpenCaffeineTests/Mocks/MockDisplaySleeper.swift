@@ -6,6 +6,10 @@ final class MockDisplaySleeper: DisplaySleeping {
     var error: Error?
     var onSleep: (() -> Void)?
 
+    private(set) var wakeCount = 0
+
+    func wakeDisplays() { wakeCount += 1 }
+
     func sleepDisplayNow() throws {
         sleepCount += 1
         onSleep?()

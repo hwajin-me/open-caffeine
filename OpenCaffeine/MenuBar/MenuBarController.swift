@@ -11,6 +11,7 @@ final class MenuBarController: NSObject {
     private let hasLid: Bool
     private let statusItem: NSStatusItem
     private var panel: MenuPanelController!
+    private let panelClock = PanelClock()
     private var cancellables: Set<AnyCancellable> = []
     private var refreshTimer: Timer?
     private var lastKeepDisplayAwake = false
@@ -46,12 +47,10 @@ final class MenuBarController: NSObject {
         configureButton()
         observeSession()
         observeSettings()
-        observeClockChanges()
         applyAppearance()
     }
 
     private func configurePanel() {
-        let clock = PanelClock()
         let focus = MenuPanelFocus(rows: { [session, lidSleep, hasLid] in
             MenuPanelControl.rows(
                 canExtend: session.canExtend,
@@ -63,7 +62,7 @@ final class MenuBarController: NSObject {
             session: session,
             starter: starter,
             settings: settings,
-            clock: clock,
+            clock: panelClock,
             focus: focus,
             lidSleep: lidSleep,
             hasLid: hasLid,
@@ -81,10 +80,10 @@ final class MenuBarController: NSObject {
             rootView: root,
             focus: focus,
             onOpen: { [weak self] in
-                clock.start()
+                self?.panelClock.start()
                 self?.onPanelOpen?()
             },
-            onClose: clock.stop
+            onClose: panelClock.stop
         )
     }
 
@@ -119,12 +118,14 @@ final class MenuBarController: NSObject {
     private func observeSession() {
         // Not `receive(on: RunLoop.main)`: that waits while a menu or slider is being
         // tracked, and the icon must change at once. `$state` emits before
-        // `session.state` is set, so everything here uses the value it delivers.
+        // `session.state` is set, so everything here uses the value it delivers. It also
+        // emits after the Mac wakes or its clock changes (`CaffeineSession.reevaluate`).
         session.$state
             .sink { [weak self] state in
                 self?.updateMenuBarImage(for: state)
                 self?.refreshTitle(for: state)
                 self?.scheduleTickIfNeeded(for: state)
+                self?.panelClock.hasCountdown = state.remaining() != nil
             }
             .store(in: &cancellables)
     }
@@ -142,18 +143,6 @@ final class MenuBarController: NSObject {
                 self.applyAppearance()
                 self.reapplyAssertionIfDisplayPreferenceChanged()
                 self.rescheduleTickIfCountdownPreferenceChanged()
-            }
-            .store(in: &cancellables)
-    }
-
-    /// After sleep or a clock change the countdown text is out of date and its timer
-    /// no longer fires when the text changes, so start it afresh.
-    private func observeClockChanges() {
-        ClockChanges.publisher()
-            .sink { [weak self] in
-                guard let self else { return }
-                self.refreshTitle(for: self.session.state)
-                self.scheduleTickIfNeeded(for: self.session.state)
             }
             .store(in: &cancellables)
     }

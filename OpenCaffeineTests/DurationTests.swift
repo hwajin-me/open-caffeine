@@ -48,4 +48,10 @@ final class DurationTests: XCTestCase {
             "1 hour", "2 hours", "4 hours", "6 hours", "12 hours"
         ])
     }
+
+    func testChoicesAlwaysIncludeTheCurrentDuration() {
+        XCTAssertEqual(CaffeineDuration.choices(including: .hours(1)), CaffeineDuration.standardPresets)
+        let custom = CaffeineDuration.custom(seconds: 5400)
+        XCTAssertEqual(CaffeineDuration.choices(including: custom), CaffeineDuration.standardPresets + [custom])
+    }
 }

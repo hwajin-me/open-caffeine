@@ -18,13 +18,19 @@ struct PendingScreenshot: Identifiable, Equatable {
     let data: Data
     let fileName: String
     let mimeType: String
+    /// Made once while loading: decoding the file again for every redraw stalls typing.
+    let thumbnail: CGImage?
 
-    init(id: UUID = UUID(), data: Data, fileName: String, mimeType: String) {
+    init(id: UUID = UUID(), data: Data, fileName: String, mimeType: String, thumbnail: CGImage? = nil) {
         self.id = id
         self.data = data
         self.fileName = fileName
         self.mimeType = mimeType
+        self.thumbnail = thumbnail
     }
+
+    /// Nothing in a screenshot changes after it is made.
+    static func == (lhs: PendingScreenshot, rhs: PendingScreenshot) -> Bool { lhs.id == rhs.id }
 
     /// Largest image accepted, in bytes (10 MB).
     static let maxFileSize = 10 * 1024 * 1024
@@ -37,19 +43,22 @@ struct PendingScreenshot: Identifiable, Equatable {
               let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               size <= maxFileSize,
               let data = try? Data(contentsOf: url),
-              isImage(data) else { return nil }
-        return PendingScreenshot(data: data, fileName: url.lastPathComponent, mimeType: mimeType)
+              let thumbnail = thumbnail(of: data) else { return nil }
+        return PendingScreenshot(
+            data: data, fileName: url.lastPathComponent, mimeType: mimeType, thumbnail: thumbnail
+        )
     }
 
-    /// Whether the data can be drawn as a picture. Decodes a small version of it, as
-    /// a damaged file can still have a good header.
-    static func isImage(_ data: Data) -> Bool {
+    /// A small version of the picture, or nil if the data can't be drawn: a damaged
+    /// file can still have a good header.
+    static func thumbnail(of data: Data) -> CGImage? {
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 64
+            kCGImageSourceCreateThumbnailWithTransform: true,  // upright, as the camera was held
+            kCGImageSourceThumbnailMaxPixelSize: 256
         ] as CFDictionary
         return CGImageSourceCreateWithData(data as CFData, nil)
-            .flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options) } != nil
+            .flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options) }
     }
 
     /// Maps a file extension to an `image/*` MIME type, or nil if unsupported.
@@ -130,7 +139,7 @@ struct FeedbackDraft: Equatable {
     var emailIsValid: Bool {
         let value = trimmedEmail
         if value.isEmpty { return true }
-        if value.contains(" ") { return false }
+        if value.contains(where: \.isWhitespace) { return false }
         guard let atIndex = value.firstIndex(of: "@"), atIndex != value.startIndex else {
             return false
         }
@@ -138,8 +147,8 @@ struct FeedbackDraft: Equatable {
             return false
         }
         let domain = value[value.index(after: atIndex)...]
-        guard !domain.isEmpty, domain.contains(".") else { return false }
-        return domain.first != "." && domain.last != "."
+        let parts = domain.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count > 1 && !parts.contains(where: \.isEmpty)
     }
 
     var canSend: Bool {

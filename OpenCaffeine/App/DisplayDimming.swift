@@ -7,16 +7,21 @@ import Combine
 final class DisplayDimming {
     private let dimmer: DisplayDimmer
     private let brightness: BrightnessDimmer
+    private let registrar: BrightnessAgentRegistrar
     private var observers: Set<AnyCancellable> = []
 
     init(session: CaffeineSession, settings: AppSettings) {
-        let journal = URL.applicationSupportDirectory
-            .appending(path: Bundle.main.bundleIdentifier ?? "com.opencaffeine.OpenCaffeine")
-            .appending(path: "dimmed-displays.json")
+        let journal = BrightnessJournalFile(url: AppFiles.brightnessJournal)
+        let agent = BrightnessAgentRegistration()
+        registrar = BrightnessAgentRegistrar(
+            service: agent, isRestored: { journal.load() == nil }, schedule: scheduleOnMainRunLoop
+        )
         brightness = BrightnessDimmer(
             control: DisplayServicesBrightness(),
-            journal: BrightnessJournalFile(url: journal),
-            guardian: BrightnessGuardProcess(journal: journal),
+            journal: journal,
+            guardian: BrightnessAgentClient(
+                enabled: { agent.status == .enabled }, connect: BrightnessAgentRegistration.connect
+            ),
             schedule: scheduleOnMainRunLoop
         )
         dimmer = DisplayDimmer(
@@ -34,6 +39,7 @@ final class DisplayDimming {
             assertion: SleepAssertion(reason: "Open Caffeine keeping dimmed displays on"),
             schedule: scheduleOnMainRunLoop
         )
+        brightness.onUnreachable = { [registrar] in registrar.repair() }
         observe(session: session, settings: settings)
     }
 
@@ -41,6 +47,16 @@ final class DisplayDimming {
     func start() {
         brightness.restoreLeftovers()
         dimmer.refresh()
+    }
+
+    func lidMoved(closed: Bool) {
+        if !closed { dimmer.userIsBack() }
+    }
+
+    /// The lid is shut and nobody can see a screen, so there is nothing to dim, and
+    /// the display assertion held for dimming would keep the built-in one lit.
+    func setShutLid(_ isShut: Bool) {
+        if isShut { dimmer.block(.shutLid) } else { dimmer.unblock(.shutLid) }
     }
 
     func appWillTerminate() {
@@ -58,6 +74,13 @@ final class DisplayDimming {
             .map { settings.dimDisplaysWhenIdle ? settings.dimDelay.rawValue : 0 }
             .removeDuplicates()
             .sink { [dimmer] _ in dimmer.refresh() }
+            .store(in: &observers)
+        // After the dimmer's own observer, so the displays are being lit when it goes.
+        settings.objectWillChange.receive(on: DispatchQueue.main)
+            .map { settings.dimDisplaysWhenIdle }
+            .prepend(settings.dimDisplaysWhenIdle)
+            .removeDuplicates()
+            .sink { [registrar] isOn in registrar.sync(wanted: isOn) }
             .store(in: &observers)
 
         on(NSApplication.didChangeScreenParametersNotification, from: .default) { $0.displaysDidChange() }

@@ -9,32 +9,24 @@ struct FeedbackSettingsView: View {
     @ObservedObject var model: FeedbackViewModel
 
     var body: some View {
-        SettingsPage {
+        SettingsForm {
             Group {
                 ratingSection
                 tellUsMoreSection
             }
             .disabled(!model.canEdit)
-            sendSection
-            footer
+            Section {} footer: { sendSection }
         }
     }
 
     // MARK: Rating
 
     private var ratingSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsGroupLabel(text: "Your Rating")
-            SettingsGroup {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("How would you rate Open Caffeine?").font(.system(size: 13))
-                    FaceRatingRow(selection: model.draft.rating, onSelect: model.selectRating)
-                        .padding(.leading, -5)  // lines the first face up with the text
-                    Text("Click a face, from 1 (poor) to 4 (great).")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
+        Section {
+            LabeledContent {
+                FaceRatingRow(selection: model.draft.rating, onSelect: model.selectRating)
+            } label: {
+                SettingsLabel("How do you like Open Caffeine?", subtitle: "From poor to great.")
             }
         }
     }
@@ -42,25 +34,22 @@ struct FeedbackSettingsView: View {
     // MARK: Tell us more
 
     private var tellUsMoreSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsGroupLabel(text: "Tell Us More")
-            SettingsGroup {
-                VStack(spacing: 0) {
-                    commentField
-                    Divider().padding(.horizontal, 14)
-                    emailField
-                    Divider().padding(.horizontal, 14)
-                    screenshotField
-                }
-            }
+        Section {
+            commentField
+            emailField
+            screenshotField
+        } header: {
+            Text("Tell Us More")
+            Text("All optional. We use your email only to reply.")
         }
     }
 
     private var commentField: some View {
-        fieldContainer(title: "Comment", caption: "Optional") {
+        fieldContainer(title: "Comment") {
             TextField("Comment", text: $model.draft.comment,
                       prompt: Text("What's working well? What would you change?"), axis: .vertical)
                 .textFieldStyle(.plain)
+                .labelsHidden()
                 .lineLimit(3...6)
                 .accessibilityLabel("Comment")
                 .modifier(InputBackground())
@@ -68,13 +57,14 @@ struct FeedbackSettingsView: View {
     }
 
     private var emailField: some View {
-        fieldContainer(title: "Email", caption: "Optional — so we can reply.") {
+        fieldContainer(title: "Email") {
             VStack(alignment: .leading, spacing: 4) {
                 // Verbatim: a plain string literal turns the address into a blue link.
                 TextField("Email", text: $model.draft.email, prompt: Text(verbatim: "you@example.com"))
                     .textContentType(.emailAddress)
                     .accessibilityLabel("Email")
                     .textFieldStyle(.plain)
+                    .labelsHidden()
                     .modifier(InputBackground())
                 if !model.draft.emailIsValid {
                     Text("That doesn't look like a valid email.")
@@ -85,8 +75,7 @@ struct FeedbackSettingsView: View {
     }
 
     private var screenshotField: some View {
-        fieldContainer(title: "Screenshot",
-                       caption: "Optional — attach what you're looking at.") {
+        fieldContainer(title: "Screenshots") {
             VStack(alignment: .leading, spacing: 8) {
                 if !model.draft.screenshots.isEmpty { thumbnails }
                 HStack(spacing: 8) {
@@ -109,8 +98,7 @@ struct FeedbackSettingsView: View {
         HStack(spacing: 8) {
             ForEach(model.draft.screenshots) { shot in
                 // Every attachment shows, so every one can be removed.
-                Image(nsImage: NSImage(data: shot.data) ?? NSImage())
-                    .resizable().scaledToFill()
+                thumbnail(of: shot)
                     .frame(width: 48, height: 48)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .accessibilityLabel(shot.fileName)
@@ -127,65 +115,56 @@ struct FeedbackSettingsView: View {
         }
     }
 
-    // MARK: Send + footer
+    @ViewBuilder private func thumbnail(of shot: PendingScreenshot) -> some View {
+        if let image = shot.thumbnail {
+            Image(decorative: image, scale: 2).resizable().scaledToFill()
+        } else {
+            Image(systemName: "photo").foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Send
 
     private var sendSection: some View {
-        VStack(spacing: 8) {
+        HStack(spacing: 12) {
+            Text("Sent through [Usero](https://usero.io)").foregroundStyle(.secondary)
+            Spacer()
+            statusBanner
             Button { Task { await model.send() } } label: {
                 HStack(spacing: 6) {
                     if model.phase == .sending { ProgressView().controlSize(.small) }
                     Text(model.phase == .sending ? "Sending…" : "Send Feedback")
                 }
-                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .controlSize(.regular)
             .disabled(!model.canSend)
-            statusBanner
         }
-        .padding(.top, 18)
+        .font(.macSubheadline)
     }
 
     @ViewBuilder private var statusBanner: some View {
         switch model.phase {
         case .success:
             Label("Thanks for the feedback!", systemImage: "checkmark.circle.fill")
-                .font(.system(size: 12)).foregroundStyle(.green)
+                .foregroundStyle(.green)
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 12)).foregroundStyle(.red)
+                .foregroundStyle(.red)
         case .idle where !model.draft.isSendable:
-            Text("Add a rating or a comment to send feedback.")
-                .font(.macSubheadline).foregroundStyle(.secondary)
+            Text("Add a rating or a comment.").foregroundStyle(.secondary)
         case .idle, .sending:
             EmptyView()
         }
     }
 
-    private var footer: some View {
-        HStack(spacing: 4) {
-            Text("Powered by").font(.system(size: 11)).foregroundStyle(.secondary)
-            Button("Usero") { openUsero() }
-                .buttonStyle(.link)
-                .font(.system(size: 11, weight: .medium))
-        }
-        .padding(.top, 16)
-    }
-
     // MARK: Helpers
 
-    private func fieldContainer<Content: View>(
-        title: String, caption: String, @ViewBuilder content: () -> Content
-    ) -> some View {
+    private func fieldContainer(title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title).font(.system(size: 13))
-                Spacer()
-                Text(caption).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
+            Text(title)
             content()
         }
-        .padding(14)
     }
 
     private func pickScreenshots() {
@@ -196,12 +175,6 @@ struct FeedbackSettingsView: View {
         guard panel.runModal() == .OK else { return }
         let urls = panel.urls
         Task { await model.attachScreenshots(from: urls) }
-    }
-
-    private func openUsero() {
-        if let url = URL(string: "https://usero.io") {
-            NSWorkspace.shared.open(url)
-        }
     }
 }
 

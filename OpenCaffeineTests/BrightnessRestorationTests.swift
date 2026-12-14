@@ -78,50 +78,39 @@ final class BrightnessRestorationTests: XCTestCase {
         XCTAssertEqual(displays.level("twin"), 0.4)
     }
 
-    // MARK: The guard, after the app died
+    // MARK: Working through the journal
 
-    private func runGuard(
-        _ journal: FakeJournal, _ displays: FakeDisplays, onWait: @escaping (TimeInterval) -> Void = { _ in }
-    ) -> [TimeInterval] {
-        var waits: [TimeInterval] = []
-        BrightnessGuard(journal: journal, control: displays, owner: "app") {
-            waits.append($0)
-            onWait($0)
-        }.appDidVanish()
-        return waits
+    private func restore(_ journal: FakeJournal, _ displays: FakeDisplays, for seconds: TimeInterval) -> Bool {
+        let time = ManualTime()
+        var isFinished = false
+        let restorer = BrightnessRestorer(journal: journal, control: displays, schedule: time.schedule)
+        restorer.onFinish = { isFinished = true }
+        restorer.start()
+        time.advance(by: seconds)
+        XCTAssertEqual(restorer.isActive, !isFinished)
+        return isFinished
     }
 
-    func testTheGuardRestoresAtOnceAndClearsTheJournal() {
+    func testRestoresAtOnceAndForgetsWhatItSawBright() {
         let displays = FakeDisplays(["a": 0, "b": 0])
         let journal = FakeJournal()
         journal.stored = BrightnessJournal(owner: "app", displays: [entry("a", 1), entry("b", 0.5)])
-        let waits = runGuard(journal, displays)
+        XCTAssertFalse(restore(journal, displays, for: 0))
         XCTAssertEqual(displays.level("a"), 1)
         XCTAssertEqual(displays.level("b"), 0.5)
+        XCTAssertNotNil(journal.stored, "not read back yet")
+        XCTAssertTrue(restore(journal, displays, for: 4))
         XCTAssertNil(journal.stored)
-        XCTAssertEqual(waits, [0, 0.25, 1, 2])  // at the last one nothing was left
     }
 
-    func testTheGuardRetriesAndLeavesTheRestForTheNextLaunch() {
+    func testRetriesForAMinuteAndLeavesTheRestForLater() {
         let displays = FakeDisplays(["a": 0])
         displays.screens["a"]?.isStuck = true
         let journal = FakeJournal()
         journal.stored = BrightnessJournal(owner: "app", displays: [entry("a", 1)])
-        XCTAssertEqual(runGuard(journal, displays), [0] + BrightnessRestoration.delays)
+        XCTAssertTrue(restore(journal, displays, for: 120))
         XCTAssertEqual(displays.setCount, 8)
         XCTAssertEqual(journal.stored?.displays, [entry("a", 1)])
-    }
-
-    func testTheGuardStepsAsideWhenTheAppIsBack() {
-        let displays = FakeDisplays(["a": 0])
-        displays.screens["a"]?.isStuck = true
-        let journal = FakeJournal()
-        journal.stored = BrightnessJournal(owner: "app", displays: [entry("a", 1)])
-        let waits = runGuard(journal, displays) { delay in
-            if delay == 1 { journal.stored?.owner = "relaunched app" }
-        }
-        XCTAssertEqual(waits, [0, 0.25, 1])
-        XCTAssertEqual(displays.setCount, 2)
     }
 
     // MARK: The journal file

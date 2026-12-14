@@ -208,34 +208,31 @@ extension LidSleepControllerTests {
         XCTAssertEqual(helper.requests, [true, false], "makes sure with a release once it can")
     }
 
-    // MARK: Closing the lid
+    // MARK: A crash with a request on the wire
 
-    /// With nothing else lit, the built-in display goes dark instead of glowing under the lid.
-    func testClosingTheLidTurnsTheDisplayOffWhileActive() {
+    /// The helper died before answering: that is no refusal, so no warning and no wait,
+    /// in whichever order the two pieces of news arrive.
+    func testACrashDuringARequestIsNotARefusal() {
+        helper.defersReplies = true
         controller.refresh()
-        controller.lidDidClose(externalDisplayCount: 0)
-        XCTAssertEqual(display.sleepCount, 1)
+        controller.helperInterrupted()
+        XCTAssertEqual(helper.requests, [true, true], "asked again right away")
+        helper.reply(false)  // the first request's error
+        XCTAssertEqual(controller.state, .off)
+        XCTAssertTrue(scheduled.isEmpty)
+        helper.reply(true)
+        XCTAssertEqual(controller.state, .active)
     }
 
-    /// `displaysleepnow` would blank an external monitor too (closed-display setups).
-    func testClosingTheLidLeavesExternalDisplaysOn() {
+    func testACrashReportedAfterTheFailedRequestAsksAgainRightAway() {
+        helper.defersReplies = true
         controller.refresh()
-        controller.lidDidClose(externalDisplayCount: 1)
-        XCTAssertEqual(display.sleepCount, 0)
-    }
-
-    func testClosingTheLidDoesNothingWhenLidModeIsOff() {
-        conditions.enabled = false
-        controller.refresh()
-        controller.lidDidClose(externalDisplayCount: 0)
-        XCTAssertEqual(display.sleepCount, 0)
-    }
-
-    func testClosingTheLidSurvivesADisplaySleepFailure() {
-        display.error = NSError(domain: "test", code: 1)
-        controller.refresh()
-        controller.lidDidClose(externalDisplayCount: 0)
-        XCTAssertEqual(display.sleepCount, 1)
+        helper.reply(false)
+        XCTAssertEqual(controller.state, .unavailable)
+        controller.helperInterrupted()
+        XCTAssertEqual(helper.requests, [true, true])
+        XCTAssertEqual(controller.state, .off, "on its way")
+        helper.reply(true)
         XCTAssertEqual(controller.state, .active)
     }
 }

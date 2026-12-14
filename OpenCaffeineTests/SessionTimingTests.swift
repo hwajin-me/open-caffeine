@@ -142,4 +142,20 @@ final class SessionTimingTests: XCTestCase {
         XCTAssertFalse(session.extend(by: 7200))
         XCTAssertEqual(session.state, .idle)
     }
+
+    // MARK: Going on after an update
+
+    func testASessionGoesOnInAnotherProcess() throws {
+        XCTAssertNil(session.resumable)
+        try session.start(.minutes(30))
+        pass(600)
+        let record = try XCTUnwrap(session.resumable)
+        XCTAssertEqual(record, ResumableSession(duration: .minutes(30), elapsed: 600))
+        let next = CaffeineSession(assertion: assertion, clock: wall.now, elapsedClock: { [unowned self] in elapsed })
+        try next.start(record.duration, elapsed: record.elapsed)
+        XCTAssertEqual(next.state.remaining(now: wall.now()), 1200)
+        pass(1200)
+        next.reevaluate()
+        XCTAssertEqual(next.state, .idle)
+    }
 }

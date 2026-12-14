@@ -1,5 +1,20 @@
 import Foundation
 
+/// What the user must know about "Start at login".
+enum LoginItemNotice: Equatable {
+    case needsApproval
+    case couldNotTurnOn
+    case couldNotTurnOff
+
+    var text: String {
+        switch self {
+        case .needsApproval: return "Allow Open Caffeine in System Settings to finish."
+        case .couldNotTurnOn: return "macOS didn't add Open Caffeine to your login items."
+        case .couldNotTurnOff: return "macOS didn't remove Open Caffeine from your login items."
+        }
+    }
+}
+
 /// Side-effecting actions behind the General settings controls, extracted from the
 /// view so the login-item sync and dock-visibility wiring are unit-testable without
 /// rendering SwiftUI. The view's bindings delegate here.
@@ -9,13 +24,16 @@ struct GeneralSettingsActions {
     let loginItem: LoginItemManager
     let onDockVisibilityChange: (Bool) -> Void
 
-    func setIconStyle(_ style: MenuBarIconStyle) {
-        settings.iconStyle = style
+    /// The setting only changes if the login item does.
+    func setStartAtLogin(_ enabled: Bool) -> LoginItemNotice? {
+        guard loginItem.sync(enabled: enabled) else { return enabled ? .couldNotTurnOn : .couldNotTurnOff }
+        settings.startAtLogin = enabled
+        return loginItemNotice()
     }
 
-    func setStartAtLogin(_ enabled: Bool) {
-        settings.startAtLogin = enabled
-        loginItem.sync(enabled: enabled)
+    /// Approval is given or taken away in System Settings, so ask again when coming back.
+    func loginItemNotice() -> LoginItemNotice? {
+        settings.startAtLogin && loginItem.needsApproval ? .needsApproval : nil
     }
 
     func setShowInDock(_ visible: Bool) {

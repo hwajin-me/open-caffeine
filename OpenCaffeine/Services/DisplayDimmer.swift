@@ -39,6 +39,8 @@ final class DisplayDimmer {
     /// Times when darkening makes no sense, and a dark display must be lit first.
     enum Blocker {
         case displaysAsleep, macAsleep, otherUser
+        /// The lid is shut with no other screen in use (see `ShutLidDisplay`).
+        case shutLid
     }
 
     /// How often to look for input while dark: quick enough to feel immediate.
@@ -110,12 +112,26 @@ final class DisplayDimmer {
         displaysDidChange()  // some may not have taken their brightness back before
     }
 
+    /// Someone is at the Mac without having touched a key: they opened the lid.
+    func userIsBack() {
+        guard watchingSince != nil else { return }
+        watchingSince = clock()  // the full delay from here
+        lightUp()
+        dimIfIdle()
+    }
+
     /// A display was connected, disconnected or rearranged.
+    ///
+    /// While dark, a new one goes dark too. Monitors also come back by themselves (deep
+    /// sleep, a KVM switch), which must not light up a room at night; somebody who did
+    /// plug it in is at the Mac, and any key or touch lights everything.
     func displaysDidChange() {
         if isCovered { cover.show() }
         settle.after(Self.settleTime) { [weak self] in
             guard let self else { return }
-            if isDimmed { brightness.darken() } else { brightness.restore() }
+            if isDimmed { return brightness.darken() }
+            brightness.restore()
+            brightness.restoreLeftovers()
         }
     }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-enum CaffeineDuration: Equatable, Hashable {
+enum CaffeineDuration: Equatable, Hashable, Codable {
     case forever
     case minutes(Int)
     case hours(Int)
@@ -35,6 +35,12 @@ enum CaffeineDuration: Equatable, Hashable {
         case .hours(let hours): return "\(hours)h"
         case .custom: return "···"
         }
+    }
+
+    /// The choices for a picker showing `current`, which may be a length typed in
+    /// elsewhere; a picker shows nothing for a value it doesn't offer.
+    static func choices(including current: CaffeineDuration) -> [CaffeineDuration] {
+        standardPresets.contains(current) ? standardPresets : standardPresets + [current]
     }
 
     static let standardPresets: [CaffeineDuration] = [

@@ -41,6 +41,9 @@ extension LidSleepState {
         }
     }
 
+    /// Closing the lid doesn't put the Mac to sleep, on purpose or not.
+    var keepsMacAwake: Bool { self == .active || self == .restoreFailed }
+
     /// Waiting for something macOS doesn't announce: approval, or sleep coming back.
     var needsRechecking: Bool { self == .needsApproval || self == .restoreFailed }
 

@@ -21,6 +21,9 @@ final class UpdaterService: NSObject, SoftwareUpdating {
     @Published private(set) var canCheckForUpdates = false
     @Published private(set) var lastUpdateCheckDate: Date?
 
+    /// Sparkle is about to quit the app to install an update and open it again.
+    var onWillRelaunch: (() -> Void)?
+
     private var controller: SPUStandardUpdaterController!
     private var cancellables: Set<AnyCancellable> = []
 
@@ -65,6 +68,10 @@ final class UpdaterService: NSObject, SoftwareUpdating {
 extension UpdaterService: SPUUpdaterDelegate {
     nonisolated func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         MainActor.assumeIsolated { AppSettings.shared.updateChannel.sparkleChannels }
+    }
+
+    nonisolated func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+        MainActor.assumeIsolated { onWillRelaunch?() }
     }
 
     nonisolated func updater(

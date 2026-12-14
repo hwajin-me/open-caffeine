@@ -14,7 +14,8 @@ enum AppLaunchLogic {
         case batteryTooLow(LowBattery)
     }
 
-    /// What "start a session when Open Caffeine opens" comes down to.
+    /// What becomes of a session to start at launch: after an update, or with "start a
+    /// session when Open Caffeine opens".
     static func launchSession(wanted: Bool, lowBattery: LowBattery?) -> LaunchSession {
         guard wanted else { return .none }
         return lowBattery.map(LaunchSession.batteryTooLow) ?? .start

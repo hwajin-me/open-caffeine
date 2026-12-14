@@ -57,6 +57,16 @@ final class LidSleepHelperClient: SleepDisabling {
         helper.setSleepDisabled(disabled, withReply: finish)
     }
 
+    /// Only if there is a connection: without one the helper holds nothing for this app.
+    func expectRelaunch() {
+        (connection?.remoteObjectProxy as? LidSleepHelperProtocol)?.expectRelaunch()
+    }
+
+    func unregister() throws {
+        guard service.status != .notRegistered, service.status != .notFound else { return }
+        try service.unregister()
+    }
+
     private func openConnection() -> NSXPCConnection {
         if let connection { return connection }
         let connection = NSXPCConnection(machServiceName: LidSleepHelper.label, options: .privileged)

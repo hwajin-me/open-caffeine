@@ -21,6 +21,8 @@ final class PendingScreenshotLoadTests: XCTestCase {
         XCTAssertEqual(shot.fileName, "shot.PNG")
         XCTAssertEqual(shot.mimeType, "image/png")
         XCTAssertEqual(shot.data, image)
+        XCTAssertEqual(shot.thumbnail?.width, 64)
+        XCTAssertEqual(shot, shot)
     }
 
     func testAcceptsEveryOfferedFormat() throws {

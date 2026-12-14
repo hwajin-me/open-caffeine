@@ -5,10 +5,14 @@ final class BrightnessDimmerTests: XCTestCase {
     private let time = ManualTime()
     private let log = DimmingLog()
     private lazy var journal = FakeJournal(log: log)
-    private lazy var guardian = FakeGuardian(log: log)
+    private var guardian: FakeGuardian!
 
-    private func makeDimmer(_ displays: FakeDisplays, owner: String = "app") -> BrightnessDimmer {
-        BrightnessDimmer(
+    private func makeDimmer(
+        _ displays: FakeDisplays, owner: String = "app", setUp: (FakeGuardian) -> Void = { _ in }
+    ) -> BrightnessDimmer {
+        guardian = FakeGuardian(displays, journal: journal, time: time)
+        setUp(guardian)
+        return BrightnessDimmer(
             control: displays, journal: journal, guardian: guardian, owner: owner, schedule: time.schedule
         )
     }
@@ -16,7 +20,7 @@ final class BrightnessDimmerTests: XCTestCase {
     func testTheOriginalIsSafeBeforeAnyDisplayIsTouched() {
         let displays = FakeDisplays(["a": 0.8, "b": 0.4], log: log)
         makeDimmer(displays).darken()
-        XCTAssertEqual(log.events, ["guard", "save 2", "set a 0.0", "set b 0.0"])
+        XCTAssertEqual(log.events, ["save 2", "set a 0.0", "set b 0.0"])
         XCTAssertEqual(journal.stored?.owner, "app")
         XCTAssertEqual(journal.stored?.displays.map(\.level), [0.8, 0.4])
     }
@@ -31,19 +35,25 @@ final class BrightnessDimmerTests: XCTestCase {
         XCTAssertNotNil(journal.stored)
         time.advance(by: 2)
         XCTAssertNil(journal.stored)
-        XCTAssertFalse(guardian.isRunning)
+        XCTAssertNil(guardian.core, "nothing left to do, so the agent is gone")
+        time.advance(by: 100)
         XCTAssertNil(time.nextDelay)
     }
 
     func testWithoutAGuardOrAJournalNoDisplayIsTouched() {
         let displays = FakeDisplays(["a": 0.8])
-        guardian.startFails = true
-        makeDimmer(displays).darken()
-        guardian.startFails = false
+        makeDimmer(displays) { $0.isEnabled = false }.darken()
+        XCTAssertNil(guardian.core)
+        var reports = 0
+        let dimmer = makeDimmer(displays) { $0.isUnreachable = true }
+        dimmer.onUnreachable = { reports += 1 }
+        dimmer.darken()
+        XCTAssertEqual(reports, 1)
         journal.saveFails = true
         makeDimmer(displays).darken()
         XCTAssertEqual(displays.setCount, 0)
-        XCTAssertFalse(guardian.isRunning)
+        time.advance(by: 100)
+        XCTAssertNil(guardian.core)
     }
 
     func testADisplayThatIsDarkOrUnreadableIsLeftAlone() {
@@ -94,9 +104,8 @@ final class BrightnessDimmerTests: XCTestCase {
         displays.screens["a"]?.isStuck = true
         dimmer.restore()
         time.advance(by: 120)
-        XCTAssertEqual(displays.setCount, 1 + 8)
+        XCTAssertEqual(displays.setCount, 1 + 8 + 8, "the app and the agent")
         XCTAssertNil(time.nextDelay)
-        XCTAssertTrue(guardian.isRunning)  // still needed if the app dies now
         XCTAssertEqual(journal.stored?.displays.first?.level, 0.8)
 
         displays.screens["a"]?.isStuck = false
@@ -112,7 +121,7 @@ final class BrightnessDimmerTests: XCTestCase {
         dimmer.restore()
         dimmer.darken()
         XCTAssertEqual(journal.stored?.displays.map(\.level), [0.8])
-        guardian.startFails = true  // neither does losing the guard forget it
+        guardian.kill()  // neither does losing the guard forget it
         dimmer.restore()
         dimmer.darken()
         displays.screens["a"]?.isStuck = false
@@ -128,6 +137,18 @@ final class BrightnessDimmerTests: XCTestCase {
         displays.screens["a"]?.level = 0.6
         dimmer.darken()
         XCTAssertEqual(journal.stored?.displays.map(\.level), [0.6])
+    }
+
+    func testAnAnswerToAnEarlierClaimDarkensNothing() {
+        let displays = FakeDisplays(["a": 0.8])
+        let dimmer = makeDimmer(displays) { $0.repliesLate = true }
+        dimmer.darken()
+        dimmer.restore()
+        dimmer.darken()
+        guardian.deliverReply()
+        XCTAssertEqual(displays.level("a"), 0.8)
+        guardian.deliverReply()
+        XCTAssertEqual(displays.level("a"), 0)
     }
 
     // MARK: Connecting and disconnecting
@@ -148,8 +169,9 @@ final class BrightnessDimmerTests: XCTestCase {
         XCTAssertEqual(journal.stored?.displays.map(\.id), ["a"])
 
         displays.screens["a"]?.isOnline = true
-        dimmer.restore()
-        time.advance(by: 2)
+        dimmer.restoreLeftovers()
+        XCTAssertEqual(displays.level("a"), 0.8)
+        time.advance(by: 10)
         XCTAssertEqual(displays.level("a"), 0.8)
         XCTAssertNil(journal.stored)
     }
@@ -176,27 +198,11 @@ final class BrightnessDimmerTests: XCTestCase {
         dimmer.darken()
         dimmer.appWillTerminate()
         XCTAssertEqual(displays.level("a"), 0.8)
-        XCTAssertTrue(guardian.isRunning)
         XCTAssertNotNil(journal.stored)
-    }
-
-    func testTheNextLaunchRestoresWhatACrashLeftDark() {
-        let displays = FakeDisplays(["a": 0.8])
-        makeDimmer(displays).darken()  // and then both the app and the guard are killed
-        let relaunched = makeDimmer(displays, owner: "next")
-        relaunched.restoreLeftovers()
-        XCTAssertEqual(displays.level("a"), 0.8)
-        XCTAssertEqual(journal.stored?.owner, "next")
-        time.advance(by: 2)
+        guardian.appIsGone()
+        time.advance(by: 4)
         XCTAssertNil(journal.stored)
-    }
-
-    func testTheNextLaunchRestoresEvenWithoutAGuard() {
-        let displays = FakeDisplays(["a": 0.8])
-        makeDimmer(displays).darken()
-        guardian.startFails = true
-        makeDimmer(displays, owner: "next").restoreLeftovers()
-        XCTAssertEqual(displays.level("a"), 0.8)
+        XCTAssertNil(guardian.core)
     }
 
     func testALaunchWithNothingLeftDoesNothing() {

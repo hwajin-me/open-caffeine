@@ -13,9 +13,10 @@ struct DimmedDisplay: Codable, Equatable {
 /// The displays to give their brightness back, kept on disk because a darkened
 /// display stays dark when the process that darkened it is gone.
 struct BrightnessJournal: Codable, Equatable {
-    /// The launch of the app that wrote it. A guard left over from an earlier launch
-    /// sees another owner and leaves the displays alone.
+    /// The launch of the app it was written for.
     var owner: String
+    /// Counts the claims of that launch.
+    var generation = 0
     var displays: [DimmedDisplay]
 }
 
@@ -26,7 +27,10 @@ protocol BrightnessJournalStoring {
     func save(_ journal: BrightnessJournal) throws
 }
 
+/// Written by the agent only, or by the app while there is no agent.
 struct BrightnessJournalFile: BrightnessJournalStoring {
+    static let name = "dimmed-displays.json"
+
     let url: URL
 
     func load() -> BrightnessJournal? {
