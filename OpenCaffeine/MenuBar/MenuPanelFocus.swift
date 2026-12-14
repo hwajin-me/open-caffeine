@@ -10,6 +10,7 @@ enum MenuPanelControl: Hashable {
     case screensaver
     case displayOff
     case keepDisplayAwake
+    case dimDisplays
     case lidMode
     case approveLidHelper
     case settings
@@ -30,7 +31,7 @@ enum MenuPanelControl: Hashable {
         rows += stride(from: 0, to: chips.count, by: chipsPerRow).map {
             Array(chips[$0..<min($0 + chipsPerRow, chips.count)])
         }
-        rows += [[.screensaver, .displayOff], [.keepDisplayAwake]]
+        rows += [[.screensaver, .displayOff], [.keepDisplayAwake], [.dimDisplays]]
         if hasLid { rows.append([.lidMode]) }
         if hasLid, needsLidApproval { rows.append([.approveLidHelper]) }
         rows.append([.settings, .about, .quit])

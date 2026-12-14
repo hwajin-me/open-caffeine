@@ -13,15 +13,27 @@ final class AccentContrastTests: XCTestCase {
         XCTAssertEqual(AccentContrast.whiteContrast(on: color(0, 122, 255)), 4.02, accuracy: 0.02)
     }
 
-    func testLightAccentsGetDarkText() {
-        XCTAssertTrue(AccentContrast.needsDarkText(on: color(255, 198, 0)))  // yellow
-        XCTAssertTrue(AccentContrast.needsDarkText(on: color(98, 186, 70)))  // green
-        XCTAssertTrue(AccentContrast.needsDarkText(on: color(247, 130, 27)))  // orange
+    func testLightAccentsStayAndGetDarkText() {
+        // Yellow, green, orange.
+        for accent in [color(255, 198, 0), color(98, 186, 70), color(247, 130, 27)] {
+            let pair = AccentContrast.pair(for: accent)
+            XCTAssertEqual(pair.background, accent)
+            XCTAssertEqual(pair.text, .black)
+            XCTAssertGreaterThan(21 / AccentContrast.whiteContrast(on: accent), AccentContrast.minimumContrast)
+        }
     }
 
-    func testOtherAccentsKeepWhiteText() {
-        XCTAssertFalse(AccentContrast.needsDarkText(on: color(0, 122, 255)))  // blue
-        XCTAssertFalse(AccentContrast.needsDarkText(on: color(149, 61, 150)))  // purple
-        XCTAssertFalse(AccentContrast.needsDarkText(on: color(140, 140, 140)))  // graphite
+    func testMiddlingAccentsAreDarkenedJustEnoughForWhiteText() {
+        // Blue, pink, graphite.
+        for accent in [color(0, 122, 255), color(247, 79, 158), color(140, 140, 140)] {
+            let pair = AccentContrast.pair(for: accent)
+            XCTAssertEqual(pair.text, .white)
+            XCTAssertEqual(AccentContrast.whiteContrast(on: pair.background), 4.5, accuracy: 0.01)
+        }
+    }
+
+    func testDarkAccentsStayAndKeepWhiteText() {
+        let purple = color(149, 61, 150)
+        XCTAssertEqual(AccentContrast.pair(for: purple), .init(background: purple, usesDarkText: false))
     }
 }

@@ -53,4 +53,30 @@ final class MenuPanelPlacementTests: XCTestCase {
             below: CGRect(x: buttonX, y: 870, width: 30, height: 24), panelSize: panel, visibleFrame: screen
         )
     }
+
+    // MARK: Space for the shadow
+
+    func testTheWindowSurroundsTheCardWithoutReachingTheMenuBar() {
+        let space = MenuPanelPlacement.shadowSpace
+        let windowSize = CGSize(width: 320 + space.left + space.right, height: 500 + space.top + space.bottom)
+        XCTAssertEqual(MenuPanelPlacement.cardSize(in: windowSize), CGSize(width: 320, height: 500))
+
+        let button = CGRect(x: 800, y: 1000, width: 30, height: 24)
+        let card = MenuPanelPlacement.origin(
+            below: button, panelSize: CGSize(width: 320, height: 500), visibleFrame: nil
+        )
+        let window = CGRect(origin: MenuPanelPlacement.windowOrigin(forCardAt: card), size: windowSize)
+        XCTAssertEqual(window.minX + space.left, card.x)
+        XCTAssertEqual(window.minY + space.bottom, card.y)
+        XCTAssertLessThanOrEqual(window.maxY, button.minY)
+    }
+
+    func testOnlyTheCardItselfCountsAsThePanel() {
+        let space = MenuPanelPlacement.shadowSpace
+        let windowSize = CGSize(width: 320 + space.left + space.right, height: 500 + space.top + space.bottom)
+        let inside = CGPoint(x: space.left + 1, y: space.bottom + 1)
+        XCTAssertTrue(MenuPanelPlacement.cardContains(inside, windowSize: windowSize))
+        XCTAssertFalse(MenuPanelPlacement.cardContains(CGPoint(x: 5, y: 200), windowSize: windowSize))
+        XCTAssertFalse(MenuPanelPlacement.cardContains(CGPoint(x: 200, y: 5), windowSize: windowSize))
+    }
 }

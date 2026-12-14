@@ -18,12 +18,12 @@ final class MenuPanelFocusTests: XCTestCase {
 
     func testRowsMatchThePanel() {
         XCTAssertEqual(
-            MenuPanelControl.rows(canExtend: false, hasLid: false, needsLidApproval: true).suffix(3),
-            [[.screensaver, .displayOff], [.keepDisplayAwake], [.settings, .about, .quit]]
+            MenuPanelControl.rows(canExtend: false, hasLid: false, needsLidApproval: true).suffix(4),
+            [[.screensaver, .displayOff], [.keepDisplayAwake], [.dimDisplays], [.settings, .about, .quit]]
         )
         XCTAssertEqual(
-            MenuPanelControl.rows(canExtend: false, hasLid: true, needsLidApproval: true).suffix(4),
-            [[.keepDisplayAwake], [.lidMode], [.approveLidHelper], [.settings, .about, .quit]]
+            MenuPanelControl.rows(canExtend: false, hasLid: true, needsLidApproval: true).suffix(5),
+            [[.keepDisplayAwake], [.dimDisplays], [.lidMode], [.approveLidHelper], [.settings, .about, .quit]]
         )
         XCTAssertFalse(
             MenuPanelControl.rows(canExtend: false, hasLid: true, needsLidApproval: false).contains([.approveLidHelper])
@@ -94,7 +94,7 @@ final class MenuPanelFocusTests: XCTestCase {
 
     func testVerticalArrowsKeepTheHorizontalPlace() {
         let focus = makeFocus()
-        press(.previous, .move(.above), .move(.above), on: focus)  // the one switch is in the middle
+        press(.previous, .move(.above), .move(.above), .move(.above), on: focus)  // past the two switches
         XCTAssertEqual(focus.current, .displayOff)
         press(.move(.left), .move(.above), on: focus)
         let lastChips = MenuPanelControl.rows(canExtend: false, hasLid: false, needsLidApproval: false)[3]
