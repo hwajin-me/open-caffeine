@@ -7,21 +7,21 @@ description: Use when cutting / publishing a new Open Caffeine version — bumps
 
 Publishes a new versioned build as a Sparkle auto-update. Updates are served from
 `appcast.xml` in this repo (the app's `SUFeedURL` is
-`https://raw.githubusercontent.com/sapsaldog/open-caffeine/main/appcast.xml`) and
+`https://raw.githubusercontent.com/hwajin-me/open-caffeine/main/appcast.xml`) and
 EdDSA-signed with the private key in the login keychain. The app itself is signed
 with the team's Developer ID and notarized by Apple.
 
 ## Prerequisites (login keychain)
 
-- A **Developer ID Application** certificate of team `KN8CUHG7SN`: Xcode › Settings ›
+- A **Developer ID Application** certificate of team `DS9D9QBUJR`: Xcode › Settings ›
   Accounts › Manage Certificates… › + › Developer ID Application (Account Holder only).
 - **notarytool credentials** saved as `open-caffeine-notary`. The user runs this
   (it asks for an app-specific password from account.apple.com — never ask for it):
   ```bash
   xcrun notarytool store-credentials open-caffeine-notary \
-      --apple-id <Apple ID> --team-id KN8CUHG7SN
+      --apple-id <Apple ID> --team-id DS9D9QBUJR
   ```
-- Sparkle's **EdDSA private key**.
+- Sparkle's **EdDSA private key**, under the keychain account `open-caffeine`.
 
 `Scripts/release.sh` checks the first two before it builds and says what's missing.
 
@@ -41,13 +41,13 @@ with the team's Developer ID and notarized by Apple.
    inside out with Developer ID (hardened runtime, secure timestamp), checks the
    lid-mode trust requirement, notarizes and staples the app, zips it to
    `dist/Open-Caffeine-<version>.zip`, EdDSA-signs the zip, and rewrites
-   `appcast.xml`. Notarization usually takes a few minutes. To try the signing
+   `appcast.xml` and the Homebrew cask `Casks/open-caffeine.rb`. Notarization usually takes a few minutes. To try the signing
    without notarizing, sign with another certificate of the team:
    `SIGN_ONLY=1 SIGN_IDENTITY=<SHA-1> Scripts/release.sh`.
 
 3. **Commit and push the tag** (so the tag points at the version bump):
    ```bash
-   git add appcast.xml project.yml CHANGELOG.md
+   git add appcast.xml Casks/open-caffeine.rb project.yml CHANGELOG.md
    git commit -m "Release v<version>"
    git tag v<version>
    git push origin v<version>

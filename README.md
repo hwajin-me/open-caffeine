@@ -27,7 +27,16 @@ Built for Apple Silicon and macOS 26 (Tahoe) or newer with a native Liquid Glass
 
 ## Install
 
-Download the latest archive from [GitHub Releases](https://github.com/sapsaldog/open-caffeine/releases/latest), extract it, and move **Open Caffeine.app** to `/Applications`.
+With Homebrew (this repository is its own tap):
+
+```bash
+brew tap hwajin-me/open-caffeine https://github.com/hwajin-me/open-caffeine
+brew install --cask hwajin-me/open-caffeine/open-caffeine
+```
+
+Or by hand:
+
+Download the latest archive from [GitHub Releases](https://github.com/hwajin-me/open-caffeine/releases/latest), extract it, and move **Open Caffeine.app** to `/Applications`.
 
 Releases are signed with Developer ID and notarized by Apple (since 1.1.0), so macOS opens them normally. Sparkle updates are also EdDSA-signed and checked before they install. (1.0.x releases weren't notarized: on first launch macOS asked for **System Settings → Privacy & Security → Open Anyway**.)
 
@@ -52,17 +61,17 @@ The app bundle is in `~/Library/Developer/Xcode/DerivedData/OpenCaffeine-*/Build
 
 Auto-updates use [Sparkle](https://sparkle-project.org). `SUFeedURL` points at
 `appcast.xml` in this repo (served via `raw.githubusercontent.com`), and updates
-are EdDSA-signed with the private key in your login keychain (public key is in
+are EdDSA-signed with the private key in your login keychain, account `open-caffeine` (public key is in
 `Info.plist` as `SUPublicEDKey`).
 
 To cut a release:
 
 1. Bump `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.yml`.
 2. Run `Scripts/release.sh` — builds Release, signs it with Developer ID, has
-   Apple notarize it, zips, EdDSA-signs, and regenerates `appcast.xml`. It needs a
+   Apple notarize it, zips, EdDSA-signs, and regenerates `appcast.xml` and the Homebrew cask. It needs a
    "Developer ID Application" certificate of the team and notarytool credentials
    saved as `open-caffeine-notary`; the top of the script shows how to set up both.
-3. Commit the version bump, `CHANGELOG.md`, and `appcast.xml` as `Release v<version>`,
+3. Commit the version bump, `CHANGELOG.md`, `appcast.xml`, and `Casks/open-caffeine.rb` as `Release v<version>`,
    tag that commit `v<version>`, push the tag, and create the GitHub release from it
    with `dist/Open-Caffeine-<version>.zip` attached.
 4. Push `main`: the committed `appcast.xml` is what `SUFeedURL` serves.

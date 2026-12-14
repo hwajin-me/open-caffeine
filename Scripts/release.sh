@@ -10,8 +10,9 @@
 #     (Xcode › Settings › Accounts › Manage Certificates… › + › Developer ID Application)
 #   - notarytool credentials saved as $NOTARY_PROFILE, once:
 #       xcrun notarytool store-credentials open-caffeine-notary \
-#           --apple-id <Apple ID> --team-id KN8CUHG7SN
-#   - Sparkle's EdDSA private key
+#           --apple-id <Apple ID> --team-id DS9D9QBUJR
+#   - Sparkle's EdDSA private key, saved under the account $SPARKLE_ACCOUNT; its
+#     public half is SUPublicEDKey in project.yml
 #
 # Usage:  Scripts/release.sh
 #   SIGN_IDENTITY=<SHA-1 or name>  sign with another certificate of the team
@@ -21,13 +22,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 
-TEAM_ID="${TEAM_ID:-KN8CUHG7SN}"
+TEAM_ID="${TEAM_ID:-DS9D9QBUJR}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-open-caffeine-notary}"
+SPARKLE_ACCOUNT="${SPARKLE_ACCOUNT:-open-caffeine}"
 SIGN_ONLY="${SIGN_ONLY:-0}"
 
 VERSION=$(grep 'MARKETING_VERSION' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
 DIST="$REPO/dist"
-DOWNLOAD_PREFIX="https://github.com/sapsaldog/open-caffeine/releases/download/v$VERSION/"
+DOWNLOAD_PREFIX="https://github.com/hwajin-me/open-caffeine/releases/download/v$VERSION/"
 
 fail() { echo "✗ $*" >&2; exit 1; }
 
@@ -105,6 +107,11 @@ fi
 
 GEN="$REPO/.build/release/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast"
 [ -x "$GEN" ] || fail "Sparkle's generate_appcast is missing at $GEN."
+# An update signed with any other key would be refused by every installed copy.
+PUBLIC_KEY=$("$(dirname "$GEN")/generate_keys" --account "$SPARKLE_ACCOUNT" -p) ||
+    fail "No Sparkle key for account $SPARKLE_ACCOUNT in the keychain."
+[ "$PUBLIC_KEY" = "$(plutil -extract SUPublicEDKey raw -o - "$APP/Contents/Info.plist")" ] ||
+    fail "The Sparkle key of account $SPARKLE_ACCOUNT doesn't match the app's SUPublicEDKey."
 
 echo "▸ Notarizing (usually a few minutes)…"
 WORK=$(mktemp -d)
@@ -130,13 +137,16 @@ rm -f "$ZIP"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 
 echo "▸ Generating signed appcast…"
-"$GEN" --download-url-prefix "$DOWNLOAD_PREFIX" "$DIST"
+"$GEN" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$DOWNLOAD_PREFIX" "$DIST"
 cp "$DIST/appcast.xml" "$REPO/appcast.xml"
+
+echo "▸ Updating the Homebrew cask…"
+Scripts/update-cask.sh "$VERSION" "$ZIP"
 
 echo ""
 echo "✓ Built, notarized, and signed (${AUTHORITY#Authority=}): $ZIP"
 echo "  Next:"
-echo "  1) Commit project.yml, CHANGELOG.md, and appcast.xml as \"Release v$VERSION\"."
+echo "  1) Commit project.yml, CHANGELOG.md, appcast.xml, and Casks/open-caffeine.rb as \"Release v$VERSION\"."
 echo "  2) Tag that commit v$VERSION, push the tag, and upload the zip:"
 echo "     gh release create v$VERSION \"$ZIP\" --verify-tag"
 echo "  3) Push main — the committed appcast.xml is what SUFeedURL serves."

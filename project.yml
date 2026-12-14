@@ -51,8 +51,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSHumanReadableCopyright: ""
-        SUFeedURL: "https://raw.githubusercontent.com/sapsaldog/open-caffeine/main/appcast.xml"
-        SUPublicEDKey: "diEC25Ttj2TyM4Q2jRGKiGJrNnMOlhKrfkfVbIIxjSc="
+        SUFeedURL: "https://raw.githubusercontent.com/hwajin-me/open-caffeine/main/appcast.xml"
+        SUPublicEDKey: "B3aTqWevi+B560upahMtYfGoQftWYbFw2Kz9M84MSG4="
         SUEnableAutomaticChecks: true
     dependencies:
       - package: KeyboardShortcuts

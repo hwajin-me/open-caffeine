@@ -27,8 +27,8 @@
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/sapsaldog/open-caffeine/main/appcast.xml</string>
+	<string>https://raw.githubusercontent.com/hwajin-me/open-caffeine/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>diEC25Ttj2TyM4Q2jRGKiGJrNnMOlhKrfkfVbIIxjSc=</string>
+	<string>B3aTqWevi+B560upahMtYfGoQftWYbFw2Kz9M84MSG4=</string>
 </dict>
 </plist>

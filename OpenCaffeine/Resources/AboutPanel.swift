@@ -29,8 +29,8 @@ enum AboutPanel {
 }
 
 private struct AboutView: View {
-    private static let repoURL = "https://github.com/sapsaldog/open-caffeine"
-    private static let licenseURL = "https://github.com/sapsaldog/open-caffeine/blob/main/LICENSE"
+    private static let repoURL = "https://github.com/hwajin-me/open-caffeine"
+    private static let licenseURL = "https://github.com/hwajin-me/open-caffeine/blob/main/LICENSE"
 
     private func open(_ string: String) {
         guard let url = URL(string: string) else { return }
@@ -77,7 +77,7 @@ private struct AboutView: View {
             .padding(.top, 20)
 
             Spacer(minLength: 0)
-            Text("github.com/sapsaldog/open-caffeine")
+            Text("github.com/hwajin-me/open-caffeine")
                 .font(.system(size: 10.5)).foregroundStyle(.tertiary)
                 .padding(.top, 18)
         }
