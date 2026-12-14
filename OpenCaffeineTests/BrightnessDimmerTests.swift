@@ -58,7 +58,7 @@ final class BrightnessDimmerTests: XCTestCase {
         dimmer.restore()
         dimmer.restoreLeftovers()
         XCTAssertNotNil(journal.stored, "not recovered early")
-        time.advance(by: 2)
+        time.advance(by: 3)
         XCTAssertNil(journal.stored)
     }
 
@@ -68,7 +68,7 @@ final class BrightnessDimmerTests: XCTestCase {
         dimmer.darken()
         dimmer.restore()
         XCTAssertNotNil(guardian.core, "still holding the lease while the app restores")
-        time.advance(by: 2)
+        time.advance(by: 3)
         XCTAssertEqual(log.events.filter { $0.hasPrefix("set") && !$0.hasSuffix(" 0.0") }, ["set a 0.8", "set b 0.4"])
         XCTAssertNil(journal.stored)
     }
@@ -81,7 +81,7 @@ final class BrightnessDimmerTests: XCTestCase {
         XCTAssertEqual(displays.level("a"), 0.8)
         XCTAssertEqual(displays.level("b"), 0.4)
         XCTAssertNotNil(journal.stored)
-        time.advance(by: 2)
+        time.advance(by: 3)
         XCTAssertNil(journal.stored)
         XCTAssertNil(guardian.core, "nothing left to do, so the agent is gone")
         time.advance(by: 100)

@@ -69,6 +69,8 @@ final class BrightnessDimmer {
     /// The agent is told only once the app is done restoring, so the two don't set the
     /// same level over each other (which restarts another app's fade).
     private var releasePending = false
+    /// Darkened displays still to be checked once more.
+    private var toKeepDark: Set<String> = []
 
     init(
         control: BrightnessControlling,
@@ -126,6 +128,7 @@ final class BrightnessDimmer {
         renewal.cancel()
         answer.cancel()
         darkCheck.cancel()
+        toKeepDark = []
         releasePending = true
         restore(attempt: 0)
     }
@@ -189,21 +192,23 @@ final class BrightnessDimmer {
         guard claim == .held else {
             log.error("The brightness guard doesn't answer for the displays, so leaving their brightness alone")
             restore()
+            releaseIfPending()  // this claim set nothing, so there is no fade to protect
             if claim == .unreachable { onUnreachable() }
             return
         }
         for display in control.displays() where targets.contains(display.id) { control.setBrightness(0, of: display) }
         log.notice("Darkened \(self.targets.count) display(s)")
-        let darkened = targets
+        toKeepDark.formUnion(targets)
         targets = []
         renewLater(unanswered: 0)
-        darkCheck.after(Self.darkCheck) { [weak self] in self?.keepDark(darkened) }
+        darkCheck.after(Self.darkCheck) { [weak self] in self?.keepDark() }
     }
 
     /// Once, a moment after darkening: what another app brought back up goes to 0 again.
     /// Later changes are left alone, so this never fights over a level.
-    private func keepDark(_ ids: Set<String>) {
-        guard wantsDark else { return }
+    private func keepDark() {
+        let ids = toKeepDark
+        toKeepDark = []
         for display in control.displays() where ids.contains(display.id) {
             guard let level = control.brightness(of: display), level > 0 else { continue }
             control.setBrightness(0, of: display)
