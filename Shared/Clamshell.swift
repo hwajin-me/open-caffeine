@@ -19,16 +19,19 @@ struct Clamshell: Equatable {
 
     /// Whether any of these `IOMobileFramebuffer` property sets is an external output
     /// with a monitor attached. Apple silicon lists every external output whether or
-    /// not it is in use; only those with a monitor describe it in `DisplayAttributes`.
+    /// not it is in use; only those with a monitor have `DisplayAttributes` and an
+    /// `IOMFBUUID`. Either will do, in case macOS clears one while displays sleep.
     /// Intel Macs have no such services, which leaves the decision to `causesSleep`.
     static func hasExternalDisplay(framebuffers: [[String: Any]]) -> Bool {
         framebuffers.contains { framebuffer in
-            guard framebuffer[externalKey] as? Bool == true,
-                  let attributes = framebuffer[displayAttributesKey] as? [String: Any] else { return false }
-            return !attributes.isEmpty
+            guard framebuffer[externalKey] as? Bool == true else { return false }
+            let attributes = framebuffer[displayAttributesKey] as? [String: Any] ?? [:]
+            let uuid = framebuffer[uuidKey] as? String ?? ""
+            return !attributes.isEmpty || !uuid.isEmpty
         }
     }
 
     static let externalKey = "external"
     static let displayAttributesKey = "DisplayAttributes"
+    static let uuidKey = "IOMFBUUID"
 }

@@ -1,8 +1,9 @@
-import Foundation
+import AppKit
 import IOKit.pwr_mgt
 import KeyboardShortcuts
 import os.log
 import ServiceManagement
+import UserNotifications
 
 // Live, OS-touching implementations of the service seams. Everything here is a
 // thin pass-through to a system API with no branching logic of its own, so it is
@@ -60,6 +61,72 @@ struct PMSetSystemSleeper: SystemSleeping {
             Self.log.error("pmset sleepnow exited with status \(process.terminationStatus)")
         }
         try pmset.run()
+    }
+}
+
+// MARK: - Telling the user (NSAlert, Notification Center)
+
+/// Shown on the next run-loop turn, so the caller isn't held up by the modal alert.
+struct ModalAlerter: UserAlerting {
+    func showAlert(title: String, message: String) {
+        DispatchQueue.main.async {
+            let alert = NSAlert()
+            alert.messageText = title
+            alert.informativeText = message
+            alert.addButton(withTitle: "OK")
+            NSApp.activate()
+            alert.runModal()
+        }
+    }
+}
+
+final class SystemNotifier: NSObject, UserNotifying, UNUserNotificationCenterDelegate {
+    private static let log = Logger(subsystem: "com.opencaffeine", category: "notifications")
+    private let center = UNUserNotificationCenter.current()
+
+    override init() {
+        super.init()
+        center.delegate = self
+    }
+
+    func permission(_ completion: @escaping (NotificationPermission) -> Void) {
+        center.getNotificationSettings { settings in
+            let permission: NotificationPermission = switch settings.authorizationStatus {
+            case .notDetermined: .notAsked
+            case .denied: .denied
+            default: .allowed
+            }
+            DispatchQueue.main.async { completion(permission) }
+        }
+    }
+
+    func requestPermission(_ completion: @escaping (Bool) -> Void) {
+        center.requestAuthorization(options: [.alert]) { allowed, error in
+            if let error {
+                Self.log.error("Permission request: \(String(describing: error), privacy: .public)")
+            }
+            DispatchQueue.main.async { completion(allowed) }
+        }
+    }
+
+    func post(title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        // One identifier: a newer message replaces the older one.
+        center.add(UNNotificationRequest(identifier: "lowBattery", content: content, trigger: nil)) { error in
+            guard let error else { return }
+            Self.log.error("Notification not shown: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Without this, macOS hides the app's notifications while one of its windows is in front.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list])
     }
 }
 

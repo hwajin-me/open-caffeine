@@ -27,7 +27,7 @@ final class UpdaterService: NSObject, SoftwareUpdating {
     private override init() {
         super.init()
         controller = SPUStandardUpdaterController(
-            startingUpdater: true,
+            startingUpdater: false,  // see `start(automaticallyChecks:)`
             updaterDelegate: self,
             userDriverDelegate: nil
         )
@@ -36,6 +36,13 @@ final class UpdaterService: NSObject, SoftwareUpdating {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] canCheck in self?.canCheckForUpdates = canCheck }
             .store(in: &cancellables)
+    }
+
+    /// Starts the updater. The preference comes first: a started updater with automatic
+    /// checks on may check right away, even if the user turned them off.
+    func start(automaticallyChecks: Bool) {
+        automaticallyChecksForUpdates = automaticallyChecks
+        controller.startUpdater()
     }
 
     /// User-initiated check — shows Sparkle's standard progress/result window.

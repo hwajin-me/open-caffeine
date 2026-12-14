@@ -25,6 +25,7 @@ final class MenuBarController: NSObject {
     var onLidModeChange: ((Bool) -> Void)?
     var onApproveLidHelper: (() -> Void)?
     var onCustomDurationRequested: (() -> Void)?
+    var onPanelOpen: (() -> Void)?
 
     init(session: CaffeineSession, settings: AppSettings, lidSleep: LidSleepController, hasLid: Bool) {
         self.session = session
@@ -58,7 +59,14 @@ final class MenuBarController: NSObject {
             onQuit: { NSApp.terminate(nil) },
             dismiss: { [weak self] in self?.panel.close() }
         )
-        panel = MenuPanelController(rootView: root, onOpen: clock.start, onClose: clock.stop)
+        panel = MenuPanelController(
+            rootView: root,
+            onOpen: { [weak self] in
+                clock.start()
+                self?.onPanelOpen?()
+            },
+            onClose: clock.stop
+        )
     }
 
     private func configureButton() {

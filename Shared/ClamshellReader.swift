@@ -28,7 +28,7 @@ extension Clamshell {
         while case let service = IOIteratorNext(iterator), service != 0 {
             defer { IOObjectRelease(service) }
             var properties: [String: Any] = [:]
-            for key in [externalKey, displayAttributesKey] {
+            for key in [externalKey, displayAttributesKey, uuidKey] {
                 properties[key] = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?
                     .takeRetainedValue()
             }

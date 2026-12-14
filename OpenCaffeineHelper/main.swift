@@ -91,7 +91,7 @@ private let control = PMSetSleepControl(
     readSleepDisabled: { RootDomain.sleepDisabled },
     readSavedSleepDisabled: { PMSetSleepControl.savedSleepDisabled(fromPMSetOutput: pmset(["-g"])) },
     lidShouldSleep: { Clamshell.current()?.shouldSleep ?? false },
-    now: { Date() },
+    now: { ProcessInfo.processInfo.systemUptime },
     pause: { Thread.sleep(forTimeInterval: $0) }
 )
 private let core = SleepHelperCore(control: control, retryInterval: 5, lidGrace: 5) { delay, work in

@@ -88,4 +88,12 @@ final class LidSleepPolicyTests: XCTestCase {
         XCTAssertTrue(LidSleepState.paused(.tooHot).captionIsWarning)
         XCTAssertTrue(LidSleepState.unavailable.captionIsWarning)
     }
+
+    func testOnlyUnannouncedChangesNeedRechecking() {
+        XCTAssertTrue(LidSleepState.needsApproval.needsRechecking)
+        XCTAssertTrue(LidSleepState.restoreFailed.needsRechecking)
+        for state in [LidSleepState.off, .active, .paused(.tooHot), .unavailable] {
+            XCTAssertFalse(state.needsRechecking)
+        }
+    }
 }

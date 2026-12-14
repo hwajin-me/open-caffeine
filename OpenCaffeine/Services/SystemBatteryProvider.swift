@@ -4,7 +4,7 @@ import IOKit.ps
 /// Live battery readings via IOKit. The raw power-source fetch is an irreducible
 /// system boundary and is excluded from the coverage gate; the parsing logic lives
 /// in `BatterySnapshotParser` and is fully unit-tested.
-struct SystemBatteryProvider: BatteryProvider, PowerStatusProviding {
+struct SystemBatteryProvider: PowerStatusProviding {
     func currentBattery() -> (hasBattery: Bool, percent: Int) {
         BatterySnapshotParser.parse(Self.descriptions(in: IOPSCopyPowerSourcesInfo().takeRetainedValue()))
     }

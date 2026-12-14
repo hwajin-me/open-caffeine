@@ -41,6 +41,9 @@ extension LidSleepState {
         }
     }
 
+    /// Waiting for something macOS doesn't announce: approval, or sleep coming back.
+    var needsRechecking: Bool { self == .needsApproval || self == .restoreFailed }
+
     /// Warnings mean the lid will sleep the Mac after all; the approval hint doesn't.
     var captionIsWarning: Bool {
         switch self {

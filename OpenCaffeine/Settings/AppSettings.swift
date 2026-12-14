@@ -8,6 +8,7 @@ final class AppSettings: ObservableObject {
     private enum Key {
         static let iconStyle = "iconStyle"
         static let startAtLogin = "startAtLogin"
+        static let startSessionAtLaunch = "startSessionAtLaunch"
         static let showIconInDock = "showIconInDock"
         static let showInstructionMessage = "showInstructionMessage"
         static let showCountdown = "showCountdown"
@@ -24,6 +25,8 @@ final class AppSettings: ObservableObject {
     // Default values live in `init`, where the backing store is chosen.
     @AppStorage var iconStyleRaw: String
     @AppStorage var startAtLogin: Bool
+    /// When true, opening the app starts a session of the default duration.
+    @AppStorage var startSessionAtLaunch: Bool
     @AppStorage var showIconInDock: Bool
     @AppStorage var showInstructionMessage: Bool
     @AppStorage var showCountdown: Bool
@@ -35,12 +38,12 @@ final class AppSettings: ObservableObject {
     @AppStorage var stayAwakeWithLidClosed: Bool
     /// App appearance override: "auto" (default), "light", or "dark".
     @AppStorage var appearanceModeRaw: String
-    /// Software-update preferences (UI only — no updater backend is wired yet).
+    /// Software-update preferences, applied by `UpdaterService`.
     @AppStorage var autoCheckUpdates: Bool
     @AppStorage var updateChannelRaw: String
     /// `-1` means Forever. Other values are seconds.
     @AppStorage var defaultDurationSeconds: Int
-    /// `0` means disabled (no automatic stop on low battery).
+    /// On battery power, a session ends below this charge. `0` means disabled.
     @AppStorage var sleepBelowBatteryPercent: Int
 
     private var defaultsObserver: AnyCancellable?
@@ -50,6 +53,7 @@ final class AppSettings: ObservableObject {
     init(defaults store: UserDefaults = .standard) {
         _iconStyleRaw = AppStorage(wrappedValue: MenuBarIconStyle.defaultStyle.rawValue, Key.iconStyle, store: store)
         _startAtLogin = AppStorage(wrappedValue: false, Key.startAtLogin, store: store)
+        _startSessionAtLaunch = AppStorage(wrappedValue: false, Key.startSessionAtLaunch, store: store)
         _showIconInDock = AppStorage(wrappedValue: false, Key.showIconInDock, store: store)
         _showInstructionMessage = AppStorage(wrappedValue: false, Key.showInstructionMessage, store: store)
         _showCountdown = AppStorage(wrappedValue: true, Key.showCountdown, store: store)

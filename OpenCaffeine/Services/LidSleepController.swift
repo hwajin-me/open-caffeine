@@ -29,6 +29,9 @@ final class LidSleepController: ObservableObject {
     @Published private(set) var state: LidSleepState = .off
 
     private let conditions: () -> LidSleepConditions
+    /// Whether macOS would start the helper at all. Unlike the one in the conditions,
+    /// this also counts with the switch off: a release still has to reach the helper.
+    private let helperIsApproved: () -> Bool
     private let helper: SleepDisabling
     private let display: DisplaySleeping
     private let system: SystemSleeping
@@ -57,11 +60,13 @@ final class LidSleepController: ObservableObject {
     /// How long a lost helper may take to put sleep back, or a new one to hold it
     /// again, before a shut lid sleeps the Mac.
     private static let lidGrace: TimeInterval = 5
-    /// Bumped for every new lid check, so only the latest one counts.
-    private var lidCheckGeneration = 0
+    /// How many times to look: a helper being stopped may take 30 s to put sleep back.
+    private static let maxLidChecks = 12
+    private var lidCheckPending = false
 
     init(
         conditions: @escaping () -> LidSleepConditions,
+        helperIsApproved: @escaping () -> Bool,
         helper: SleepDisabling,
         display: DisplaySleeping,
         system: SystemSleeping,
@@ -72,6 +77,7 @@ final class LidSleepController: ObservableObject {
         }
     ) {
         self.conditions = conditions
+        self.helperIsApproved = helperIsApproved
         self.helper = helper
         self.display = display
         self.system = system
@@ -112,17 +118,26 @@ final class LidSleepController: ObservableObject {
         let mayHaveHeld = mayHold
         confirmed = nil
         refresh()
-        guard mayHaveHeld else { return }
-        lidCheckGeneration += 1
-        let generation = lidCheckGeneration
+        guard mayHaveHeld, !lidCheckPending else { return }
+        scheduleLidCheck(checksLeft: Self.maxLidChecks)
+    }
+
+    private func scheduleLidCheck(checksLeft: Int) {
+        lidCheckPending = true
         schedule(Self.lidGrace) { [weak self] in
-            guard let self, generation == lidCheckGeneration else { return }
-            sleepAShutLidWithoutHelper()
+            guard let self else { return }
+            lidCheckPending = false
+            guard !appTerminating, confirmed != true else { return }
+            publish()  // with no helper to answer, this is what notices sleep is back
+            if sleepDisabledNow() == false {
+                sleepAShutLidWithoutHelper()
+            } else if checksLeft > 1 {
+                scheduleLidCheck(checksLeft: checksLeft - 1)
+            }
         }
     }
 
     private func sleepAShutLidWithoutHelper() {
-        guard !appTerminating, confirmed != true, sleepDisabledNow() == false else { return }
         // The hold is gone. Retries may keep losing the helper; sleep only once for it.
         mayHold = false
         guard closedLidShouldSleep() else { return }
@@ -153,7 +168,9 @@ final class LidSleepController: ObservableObject {
     }
 
     private func reconcile() {
-        guard inFlight == nil, !retryPending, confirmed != desired else { return }
+        // Without approval a request can only fail, over and over. `refresh()` sends it
+        // once approval is back, and the helper undoes a leftover hold when it starts.
+        guard inFlight == nil, !retryPending, confirmed != desired, helperIsApproved() else { return }
         let value = desired
         inFlight = value
         if value { mayHold = true }
@@ -204,6 +221,8 @@ final class LidSleepController: ObservableObject {
             shown = confirmed == true ? .active : (failures > 0 ? .unavailable : .off)
         } else if confirmed != false, failures > 0, sleepDisabledNow() != false {
             shown = .restoreFailed
+        } else if confirmed == nil, sleepDisabledNow() == true, !helperIsApproved() {
+            shown = .restoreFailed  // nobody left to ask, and sleep is still off
         } else {
             shown = wanted
         }

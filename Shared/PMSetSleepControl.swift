@@ -18,7 +18,7 @@ final class PMSetSleepControl: SleepControlling {
     private let readSleepDisabled: () -> Bool?
     private let readSavedSleepDisabled: () -> Bool?
     private let lidShouldSleep: () -> Bool
-    private let now: () -> Date
+    private let now: () -> TimeInterval
     private let pause: (TimeInterval) -> Void
     private let log = Logger(subsystem: "com.opencaffeine.helper", category: "helper")
 
@@ -26,6 +26,7 @@ final class PMSetSleepControl: SleepControlling {
     ///   - maxWait: How long to keep reading back after `pmset` returns before giving
     ///     up. It bounds the whole wait however slow the reads are, so the helper
     ///     can tell launchd how long a change may take.
+    ///   - now: Seconds from a clock that setting the date and time doesn't move.
     ///   - run: Runs `/usr/bin/pmset` with these arguments; `true` on exit status 0.
     init(
         marker: URL,
@@ -34,7 +35,7 @@ final class PMSetSleepControl: SleepControlling {
         readSleepDisabled: @escaping () -> Bool?,
         readSavedSleepDisabled: @escaping () -> Bool?,
         lidShouldSleep: @escaping () -> Bool,
-        now: @escaping () -> Date,
+        now: @escaping () -> TimeInterval,
         pause: @escaping (TimeInterval) -> Void
     ) {
         self.marker = marker
@@ -74,7 +75,7 @@ final class PMSetSleepControl: SleepControlling {
 
     func setSleepDisabled(_ disabled: Bool) -> Bool {
         guard run(["-a", "disablesleep", disabled ? "1" : "0"]) else { return false }
-        let deadline = now().addingTimeInterval(maxWait)
+        let deadline = now() + maxWait
         while true {
             if readSleepDisabled() == disabled, readSavedSleepDisabled() == disabled {
                 log.notice("System sleep \(disabled ? "disabled" : "restored", privacy: .public)")

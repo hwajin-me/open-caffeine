@@ -3,10 +3,6 @@ import Foundation
 import IOKit.ps
 import os.log
 
-protocol BatteryProvider {
-    func currentBattery() -> (hasBattery: Bool, percent: Int)
-}
-
 /// Where the Mac draws power from, and the battery charge (0 without a battery).
 struct PowerStatus: Equatable {
     var onBattery: Bool
@@ -15,6 +11,16 @@ struct PowerStatus: Equatable {
 
 protocol PowerStatusProviding {
     func currentPowerStatus() -> PowerStatus
+}
+
+/// The charge is below the user's limit while running on battery power.
+struct LowBattery: Equatable {
+    var percent: Int
+    var limit: Int
+    /// Found by the check right after the user started a session.
+    var justStarted = false
+
+    var summary: String { "Your battery is at \(percent)%, below your \(limit)% limit." }
 }
 
 /// Pure parsing of IOKit power-source descriptions into a battery snapshot.
@@ -38,22 +44,25 @@ enum BatterySnapshotParser {
 
 final class BatteryMonitor {
     private let log = Logger(subsystem: "com.opencaffeine", category: "battery")
-    private let provider: BatteryProvider
+    private let provider: PowerStatusProviding
     private let threshold: () -> Int
-    private let onLow: () -> Void
+    private let onLow: (LowBattery) -> Void
+    private let onLimitSet: () -> Void
     private let onChange: () -> Void
     private var runLoopSource: CFRunLoopSource?
     private var thresholdObserver: AnyCancellable?
 
     init(
-        provider: BatteryProvider = SystemBatteryProvider(),
+        provider: PowerStatusProviding = SystemBatteryProvider(),
         threshold: @escaping () -> Int,
-        onLow: @escaping () -> Void,
+        onLow: @escaping (LowBattery) -> Void,
+        onLimitSet: @escaping () -> Void = {},
         onChange: @escaping () -> Void = {}
     ) {
         self.provider = provider
         self.threshold = threshold
         self.onLow = onLow
+        self.onLimitSet = onLimitSet
         self.onChange = onChange
     }
 
@@ -65,11 +74,25 @@ final class BatteryMonitor {
         checkCharge()
     }
 
-    private func checkCharge() {
-        let snapshot = provider.currentBattery()
+    /// Set while the battery is too low for a session. Never on a power adapter: there
+    /// the limit has nothing to protect. A charge of 0 means it couldn't be read.
+    var lowBattery: LowBattery? {
         let limit = threshold()
-        guard limit > 0, snapshot.hasBattery, snapshot.percent < limit else { return }
-        onLow()
+        guard limit > 0 else { return nil }
+        let power = provider.currentPowerStatus()
+        guard power.onBattery, power.batteryPercent > 0, power.batteryPercent < limit else { return nil }
+        return LowBattery(percent: power.batteryPercent, limit: limit)
+    }
+
+    /// A session just started: check now, not at the next battery reading.
+    func sessionDidStart() {
+        guard var lowBattery else { return }
+        lowBattery.justStarted = true
+        onLow(lowBattery)
+    }
+
+    private func checkCharge() {
+        if let lowBattery { onLow(lowBattery) }
     }
 
     /// Checks the charge again when the threshold changes, so raising it above the
@@ -89,7 +112,10 @@ final class BatteryMonitor {
             .removeDuplicates()
             .dropFirst()
             .debounce(for: settle, scheduler: RunLoop.main)
-            .sink { [weak self] _ in self?.checkCharge() }
+            .sink { [weak self] limit in
+                self?.checkCharge()
+                if limit > 0 { self?.onLimitSet() }
+            }
     }
 
     func startObserving() {

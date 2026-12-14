@@ -44,6 +44,14 @@ final class ClamshellTests: XCTestCase {
         XCTAssertFalse(Clamshell.hasExternalDisplay(framebuffers: [emptied]))
     }
 
+    /// In case `DisplayAttributes` goes away while the displays sleep.
+    func testEitherSignOfAMonitorIsEnough() {
+        let uuidOnly: [String: Any] = ["external": true, "IOMFBUUID": "1E6D115B-0000-0000-0C1C-0104B53C2278"]
+        XCTAssertTrue(Clamshell.hasExternalDisplay(framebuffers: [uuidOnly]))
+        XCTAssertFalse(Clamshell.hasExternalDisplay(framebuffers: [["external": true, "IOMFBUUID": ""]]))
+        XCTAssertFalse(Clamshell.hasExternalDisplay(framebuffers: [["IOMFBUUID": "built-in"]]))
+    }
+
     /// Intel Macs have no such services.
     func testNoFramebuffersMeansNoExternalDisplay() {
         XCTAssertFalse(Clamshell.hasExternalDisplay(framebuffers: []))

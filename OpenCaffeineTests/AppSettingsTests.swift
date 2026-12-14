@@ -16,6 +16,7 @@ final class AppSettingsTests: XCTestCase {
         let settings = AppSettings(defaults: store.defaults)
         XCTAssertEqual(settings.iconStyleRaw, "macBook")
         XCTAssertFalse(settings.startAtLogin)
+        XCTAssertFalse(settings.startSessionAtLaunch)
         XCTAssertFalse(settings.showIconInDock)
         XCTAssertFalse(settings.showInstructionMessage)
         XCTAssertTrue(settings.showCountdown)
@@ -32,6 +33,7 @@ final class AppSettingsTests: XCTestCase {
     func testEachStoredPropertyPersists() {
         let settings = AppSettings(defaults: store.defaults)
         settings.startAtLogin = true
+        settings.startSessionAtLaunch = true
         settings.showIconInDock = true
         settings.showInstructionMessage = true
         settings.showCountdown = false
@@ -45,6 +47,7 @@ final class AppSettingsTests: XCTestCase {
 
         let reloaded = AppSettings(defaults: store.defaults)
         XCTAssertTrue(reloaded.startAtLogin)
+        XCTAssertTrue(reloaded.startSessionAtLaunch)
         XCTAssertTrue(reloaded.showIconInDock)
         XCTAssertTrue(reloaded.showInstructionMessage)
         XCTAssertFalse(reloaded.showCountdown)

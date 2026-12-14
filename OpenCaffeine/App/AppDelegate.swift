@@ -8,11 +8,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         kind: { [settings] in SleepAssertionKind(keepDisplayAwake: settings.keepDisplayAwake) }
     )
     private(set) lazy var session = CaffeineSession(assertion: assertion)
+    private lazy var starter = SessionStarter(session: session, alert: ModalAlerter())
+    private lazy var lowBattery = LowBatteryHandler(
+        session: session,
+        notifier: SystemNotifier(),
+        alert: ModalAlerter()
+    )
     private lazy var displayOff = DisplayOffAction(session: session, display: PMSetDisplaySleeper())
     private let hasLid = LidMonitor.hasLid
     private lazy var lidHelper = LidSleepHelperClient()
     private lazy var lidSleep = LidSleepController(
         conditions: { [unowned self] in self.lidConditions() },
+        helperIsApproved: { [unowned self] in self.lidHelper.isApproved },
         helper: lidHelper,
         display: PMSetDisplaySleeper(),
         system: PMSetSystemSleeper(),
@@ -20,8 +27,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sleepDisabledNow: { RootDomain.sleepDisabled }
     )
     private var lidMonitor: LidMonitor?
-    private var approvalPoll: Timer?
+    private lazy var approvalPoller = ApprovalPoller(
+        isWaiting: { [unowned self] in self.lidSleep.state.needsRechecking },
+        recheck: { [unowned self] in self.refreshLidMode() },
+        schedule: { delay, work in
+            let timer = Timer(timeInterval: delay, repeats: false) { _ in work() }
+            timer.tolerance = delay / 3
+            RunLoop.main.add(timer, forMode: .common)
+        }
+    )
     private var lidObservers: Set<AnyCancellable> = []
+    private var sessionObservers: Set<AnyCancellable> = []
     private let loginItem = LoginItemManager()
     private var menuBar: MenuBarController?
     private var hotKey: HotKeyService?
@@ -38,10 +54,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyDockVisibility(settings.showIconInDock)
         installMenuBar()
         installHotKey()
+        installSessionClock()
         installBatteryMonitor()
         installLidMode()
-        UpdaterService.shared.automaticallyChecksForUpdates = settings.autoCheckUpdates
+        UpdaterService.shared.start(automaticallyChecks: settings.autoCheckUpdates)
+        startLaunchSessionIfWanted()
         showInstructionMessageIfNeeded()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        recheckApproval()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -67,29 +89,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onStartScreensaver = { ScreenSaverLauncher.launch() }
         controller.onDisplayOff = { [weak self] duration in self?.displayOff.perform(startingWith: duration) }
         controller.onLidModeChange = { [weak self] isOn in self?.setLidMode(isOn) }
-        controller.onApproveLidHelper = { [weak self] in self?.lidHelper.openApprovalSettings() }
+        controller.onApproveLidHelper = { [weak self] in self?.openApprovalSettings() }
         controller.onCustomDurationRequested = { [weak self] in
             guard let self else { return }
             if let duration = CustomDurationPrompt.ask() {
-                try? self.session.start(duration)
+                self.starter.start(duration)
             }
         }
+        controller.onPanelOpen = { [weak self] in self?.recheckApproval() }
         menuBar = controller
     }
 
     private func installHotKey() {
-        hotKey = HotKeyService(session: session, settings: settings)
+        hotKey = HotKeyService(session: session, settings: settings, starter: starter)
+    }
+
+    private func startLaunchSessionIfWanted() {
+        let wanted = settings.startSessionAtLaunch
+        switch AppLaunchLogic.launchSession(wanted: wanted, lowBattery: batteryMonitor?.lowBattery) {
+        case .none: break
+        case .start: starter.start(settings.defaultDuration)
+        case .batteryTooLow(let battery): lowBattery.launchSessionSkipped(battery)
+        }
+    }
+
+    /// The session's expiry timer stands still while the Mac sleeps, and its
+    /// countdown follows the clock.
+    private func installSessionClock() {
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .merge(with: NotificationCenter.default.publisher(for: .NSSystemClockDidChange))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.session.reevaluate() }
+            .store(in: &sessionObservers)
     }
 
     private func installBatteryMonitor() {
         let monitor = BatteryMonitor(
             threshold: { [settings] in settings.sleepBelowBatteryPercent },
-            onLow: { [weak self] in self?.session.stop(reason: .lowBattery) },
+            onLow: { [weak self] battery in self?.lowBattery.batteryIsLow(battery) },
+            onLimitSet: { [weak self] in self?.lowBattery.limitWasSet() },
             onChange: { [weak self] in self?.refreshLidMode() }
         )
         monitor.startObserving()
         monitor.observeThreshold(changes: settings.objectWillChange)
         batteryMonitor = monitor
+        // `$state` emits before `session.state` is set, so check a moment later.
+        session.$state.map(\.isActive)
+            .removeDuplicates()
+            .filter { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.batteryMonitor?.sessionDidStart() }
+            .store(in: &sessionObservers)
     }
 
     // MARK: Lid mode (MacBooks)
@@ -125,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
         lidSleep.$state.receive(on: RunLoop.main)
-            .sink { [weak self] state in self?.pollForApproval(state == .needsApproval) }
+            .sink { [weak self] _ in self?.approvalPoller.restart() }
             .store(in: &lidObservers)
         let monitor = LidMonitor { [weak self] in
             self?.lidSleep.lidDidClose(externalDisplayCount: LidMonitor.externalDisplayCount())
@@ -147,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .approved:
                 break
             case .needsApproval:
-                lidHelper.openApprovalSettings()
+                openApprovalSettings()
             case .failed:
                 LidModePrompt.showUnavailable()
                 return
@@ -156,15 +206,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.stayAwakeWithLidClosed = true
     }
 
-    /// Nothing tells the app when the user allows the helper in System Settings,
-    /// so check every few seconds while waiting for it.
-    private func pollForApproval(_ waiting: Bool) {
-        approvalPoll?.invalidate()
-        approvalPoll = nil
-        guard waiting else { return }
-        approvalPoll = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refreshLidMode() }
-        }
+    private func openApprovalSettings() {
+        lidHelper.openApprovalSettings()
+        approvalPoller.restart()
+    }
+
+    /// The user is looking: show the current state, even if polling gave up.
+    private func recheckApproval() {
+        // Not before launch has finished, nor when hosting the unit tests.
+        guard hasLid, menuBar != nil else { return }
+        approvalPoller.resume()
     }
 
     private func showInstructionMessageIfNeeded() {

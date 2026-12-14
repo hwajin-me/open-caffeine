@@ -11,6 +11,14 @@ final class AppLaunchLogicTests: XCTestCase {
         XCTAssertEqual(AppLaunchLogic.activationPolicy(forDockVisible: false), .accessory)
     }
 
+    func testLaunchSessionStartsOnlyWhenWantedAndTheBatteryAllows() {
+        let low = LowBattery(percent: 10, limit: 20)
+        XCTAssertEqual(AppLaunchLogic.launchSession(wanted: false, lowBattery: nil), .none)
+        XCTAssertEqual(AppLaunchLogic.launchSession(wanted: false, lowBattery: low), .none)
+        XCTAssertEqual(AppLaunchLogic.launchSession(wanted: true, lowBattery: nil), .start)
+        XCTAssertEqual(AppLaunchLogic.launchSession(wanted: true, lowBattery: low), .batteryTooLow(low))
+    }
+
     func testNormalLaunchIsNotATestHost() {
         XCTAssertFalse(AppLaunchLogic.isRunningAsTestHost(environment: [:]))
     }

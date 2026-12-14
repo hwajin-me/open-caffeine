@@ -29,7 +29,7 @@ extension LidSleepControllerTests {
         helper.accepts = false
         controller.helperInvalidated()
         XCTAssertEqual(controller.state, .needsApproval, "no warning: sleep is back")
-        XCTAssertEqual(helper.requests, [true, false])
+        XCTAssertEqual(helper.requests, [true], "nobody to ask without approval")
     }
 
     /// Approval came back before the old connection's invalidation arrived: the
@@ -70,16 +70,38 @@ extension LidSleepControllerTests {
         XCTAssertEqual(system.sleepCount, 0)
     }
 
-    /// Each loss starts its own wait; only the latest one counts.
+    /// Another loss during the wait must neither add a check nor push it back.
     func testLosingTheHelperTwiceSleepsTheMacOnce() {
         loseTheHelperWithTheLidShut()
         controller.helperInvalidated()
+        XCTAssertEqual(scheduled.map(\.delay), [5])
         runScheduled()
         XCTAssertEqual(system.sleepCount, 1)
     }
 
-    /// Approval stays revoked, so every retry loses the helper again: that must not
-    /// sleep a Mac the user has woken since.
+    /// Every request without approval opens a connection that fails: send none.
+    func testDoesNotKeepAskingWhileApprovalIsMissing() {
+        loseTheHelperWithTheLidShut()
+        for _ in 0..<5 {
+            controller.refresh()
+            runScheduled()
+        }
+        XCTAssertEqual(helper.requests, [true])
+        XCTAssertTrue(scheduled.isEmpty)
+    }
+
+    /// A helper being stopped can take a while to put sleep back.
+    func testWaitsForSleepToComeBackBeforeSleepingAShutLid() {
+        kernelSleepDisabled = true
+        loseTheHelperWithTheLidShut()
+        runScheduled()
+        XCTAssertEqual(system.sleepCount, 0)
+        kernelSleepDisabled = false
+        runScheduled()
+        XCTAssertEqual(system.sleepCount, 1)
+    }
+
+    /// Losing the helper again later must not sleep a Mac the user has woken since.
     func testLaterRetriesDoNotSleepTheMacAgain() {
         loseTheHelperWithTheLidShut()
         runScheduled()
@@ -134,8 +156,17 @@ extension LidSleepControllerTests {
     func testDoesNotAskForSleepThatCannotHappen() {
         kernelSleepDisabled = true
         loseTheHelperWithTheLidShut()
-        runScheduled()
+        for _ in 0..<20 { runScheduled() }
         XCTAssertEqual(system.sleepCount, 0)
+        XCTAssertTrue(scheduled.isEmpty, "gives up after a minute")
+    }
+
+    /// With the switch off the release must still reach an approved helper.
+    func testTurningTheSwitchOffReleasesTheHold() {
+        controller.refresh()
+        conditions.enabled = false
+        controller.refresh()
+        XCTAssertEqual(helper.requests, [true, false])
     }
 
     func testLeavesAnOpenLidAwakeWhenTheHelperGoesAway() {
@@ -159,7 +190,10 @@ extension LidSleepControllerTests {
         helper.accepts = false
         controller.helperInvalidated()
         XCTAssertEqual(controller.state, .restoreFailed)
-        XCTAssertEqual(helper.requests, [true, false])
+        XCTAssertEqual(helper.requests, [true])
+        kernelSleepDisabled = false
+        runScheduled()
+        XCTAssertEqual(controller.state, .needsApproval, "the warning goes once sleep is back")
     }
 
     func testAnUnreadableFlagAfterTheHelperIsGoneIsTreatedAsUnknown() {
@@ -167,8 +201,11 @@ extension LidSleepControllerTests {
         conditions.helperApproved = false
         kernelSleepDisabled = nil
         controller.helperInvalidated()
-        XCTAssertEqual(helper.requests, [true, false], "makes sure with a release")
         XCTAssertEqual(controller.state, .needsApproval)
+        conditions.helperApproved = true
+        conditions.sessionActive = false
+        controller.refresh()
+        XCTAssertEqual(helper.requests, [true, false], "makes sure with a release once it can")
     }
 
     // MARK: Closing the lid

@@ -2,11 +2,23 @@ import Combine
 import Foundation
 import os.log
 
+/// A keep-awake session and the assertion behind it.
+///
+/// A session lasts its length in real time, counting time the Mac spends asleep and
+/// ignoring changes to the date and time: neither a forward nor a backward jump
+/// shortens or extends it. `startedAt` is only for showing the countdown, and moves
+/// along with the clock to keep that right.
 final class CaffeineSession: ObservableObject {
+    /// Longest a timed session may get by extending it; the same as for a custom one.
+    static let maxLength = TimeInterval(CustomDurationParser.maxMinutes * 60)
+
     @Published private(set) var state: SessionState = .idle
 
     private let assertion: SleepAssertionProviding
     private let clock: () -> Date
+    /// Seconds that keep counting during sleep and don't follow the date and time.
+    private let elapsedClock: () -> TimeInterval
+    private var startedElapsed: TimeInterval = 0
     private let log = Logger(subsystem: "com.opencaffeine", category: "session")
     private var expiryTimer: Timer?
 
@@ -16,9 +28,16 @@ final class CaffeineSession: ObservableObject {
         case lowBattery
     }
 
-    init(assertion: SleepAssertionProviding, clock: @escaping () -> Date = Date.init) {
+    init(
+        assertion: SleepAssertionProviding,
+        clock: @escaping () -> Date = Date.init,
+        elapsedClock: @escaping () -> TimeInterval = {
+            TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
+        }
+    ) {
         self.assertion = assertion
         self.clock = clock
+        self.elapsedClock = elapsedClock
     }
 
     deinit { stop(reason: .userRequested) }
@@ -27,9 +46,9 @@ final class CaffeineSession: ObservableObject {
     /// running session carries on unchanged, still backed by its assertion.
     func start(_ duration: CaffeineDuration) throws {
         try assertion.acquire()
-        let newState = SessionState.active(duration: duration, startedAt: clock())
-        state = newState
-        scheduleExpiry(for: duration)
+        startedElapsed = elapsedClock()
+        state = .active(duration: duration, startedAt: clock())
+        scheduleExpiry(after: duration.timeInterval)
         log.notice("Session started: \(duration.displayName, privacy: .public)")
     }
 
@@ -41,6 +60,43 @@ final class CaffeineSession: ObservableObject {
         state = .idle
         log.notice("Session stopped: \(String(describing: reason), privacy: .public)")
     }
+
+    /// Whether `extend(by:)` would do anything: a timed session is running and is not
+    /// at `maxLength` yet.
+    var canExtend: Bool {
+        guard case .active(let duration, _) = state, let length = duration.timeInterval else { return false }
+        return length < Self.maxLength
+    }
+
+    /// Makes the running timed session `seconds` longer, up to `maxLength` in total.
+    /// The start stays, so the progress ring shows the time left of the new length.
+    /// The assertion is untouched. Does nothing for Forever or when idle.
+    /// - Returns: whether the session got longer.
+    @discardableResult
+    func extend(by seconds: TimeInterval) -> Bool {
+        reevaluate()  // it may have run out while the Mac slept
+        guard seconds > 0, canExtend,
+              case .active(let duration, let startedAt) = state,
+              let length = duration.timeInterval else { return false }
+        let newLength = min(length + seconds, Self.maxLength)
+        state = .active(duration: .custom(seconds: newLength), startedAt: startedAt)
+        scheduleExpiry(after: newLength - elapsed)
+        log.notice("Session extended to \(newLength, format: .fixed(precision: 0)) s")
+        return true
+    }
+
+    /// Call after the Mac wakes or its clock is changed: the expiry timer stands still
+    /// during sleep, and the countdown follows the clock. Ends a session that ran out,
+    /// otherwise puts the timer and the countdown right.
+    func reevaluate() {
+        guard case .active(let duration, _) = state, let length = duration.timeInterval else { return }
+        let elapsed = elapsed
+        guard elapsed < length else { return stop(reason: .expired) }
+        state = .active(duration: duration, startedAt: clock().addingTimeInterval(-elapsed))
+        scheduleExpiry(after: length - elapsed)
+    }
+
+    private var elapsed: TimeInterval { elapsedClock() - startedElapsed }
 
     /// Re-acquires the assertion in place so a changed keep-display-awake preference
     /// takes effect on a running session. State and any expiry timer are preserved.
@@ -56,11 +112,12 @@ final class CaffeineSession: ObservableObject {
         }
     }
 
-    private func scheduleExpiry(for duration: CaffeineDuration) {
+    /// - Parameter interval: `nil` for no expiry.
+    private func scheduleExpiry(after interval: TimeInterval?) {
         expiryTimer?.invalidate()
         expiryTimer = nil
-        guard let interval = duration.timeInterval else { return }
-        let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+        guard let interval else { return }
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
             self?.stop(reason: .expired)
         }
         RunLoop.main.add(timer, forMode: .common)

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A notification when a low battery ends your session. macOS asks for permission
+  when you set a battery limit.
+- A message when a session can't be started from the hot key or with a custom
+  duration.
+
+### Changed
+- The battery limit now only applies on battery power, as Settings says; a session
+  no longer ends while the Mac is charging.
+- Starting a session with the battery already below the limit now ends it right
+  away and says why, instead of at the next battery reading.
+
+### Fixed
+- A timed session that runs out while the Mac is asleep now ends when it wakes,
+  and changing the date or time no longer shortens or extends a session.
+- With automatic update checks turned off, opening the app no longer risks one.
+- If the lid helper's approval is withdrawn, the app no longer keeps trying to
+  reach it, and a Mac with its lid closed goes to sleep without delay.
+- Waiting for the lid helper's approval no longer wakes the app every 3 seconds
+  for as long as it runs.
+
 ## [1.2.0] - 2026-12-14
 
 ### Added

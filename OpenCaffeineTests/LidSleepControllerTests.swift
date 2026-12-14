@@ -29,6 +29,7 @@ final class LidSleepControllerTests: XCTestCase {
         kernelSleepDisabled = false
         controller = LidSleepController(
             conditions: { [unowned self] in self.conditions },
+            helperIsApproved: { [unowned self] in self.conditions.helperApproved },
             helper: helper,
             display: display,
             system: system,
@@ -192,6 +193,7 @@ final class LidSleepControllerTests: XCTestCase {
         }
         let liveController = LidSleepController(
             conditions: { [unowned self] in self.conditions },
+            helperIsApproved: { [unowned self] in self.conditions.helperApproved },
             helper: helper,
             display: display,
             system: system,

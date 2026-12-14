@@ -31,6 +31,7 @@ final class LidSleepEndToEndTests: XCTestCase {
         core.connectionOpened()
         let endToEnd = LidSleepController(
             conditions: { [unowned self] in self.conditions },
+            helperIsApproved: { true },
             helper: InProcessHelper(core: core),
             display: MockDisplaySleeper(),
             system: MockSystemSleeper(),
@@ -64,6 +65,7 @@ final class LidSleepEndToEndTests: XCTestCase {
         core.connectionOpened()
         let endToEnd = LidSleepController(
             conditions: { [unowned self] in self.conditions },
+            helperIsApproved: { true },
             helper: InProcessHelper(core: core),
             display: MockDisplaySleeper(),
             system: MockSystemSleeper(),

@@ -14,7 +14,7 @@ final class PMSetSleepControlTests: XCTestCase {
     private var savedReads = 0
     private var lidShouldSleep = false
     /// A fake clock: pauses advance it, and so does each saved read by `savedReadCost`.
-    private var clock = Date(timeIntervalSince1970: 0)
+    private var clock: TimeInterval = 0
     private var savedReadCost: TimeInterval = 0
     private var control: PMSetSleepControl!
 
@@ -28,7 +28,7 @@ final class PMSetSleepControlTests: XCTestCase {
         savedReadings = nil
         savedReads = 0
         lidShouldSleep = false
-        clock = Date(timeIntervalSince1970: 0)
+        clock = 0
         savedReadCost = 0
         control = makeControl(marker: folder.appendingPathComponent("Open Caffeine/helper-disabled-sleep"))
     }

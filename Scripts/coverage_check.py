@@ -39,12 +39,12 @@ EXCLUDE = {
     "OpenCaffeine/Settings/UpdatesSettingsView.swift",
     "OpenCaffeine/Settings/MenuBarIconPicker.swift",
     "OpenCaffeine/Settings/SettingsComponents.swift",
-    "OpenCaffeine/Settings/HotKeyRecorderRow.swift",
     "OpenCaffeine/Settings/PreferencesWindowController.swift",
     # Canvas-drawn rating faces (declarative view shell).
     "OpenCaffeine/Settings/RatingFace.swift",
     "OpenCaffeine/Settings/FeedbackSettingsView.swift",
-    # Thin OS-API shims: IOKit / SMAppService / KeyboardShortcuts / NSWorkspace.
+    # Thin OS-API shims: IOKit / SMAppService / KeyboardShortcuts / NSWorkspace /
+    # NSAlert / UserNotifications.
     "OpenCaffeine/Services/SystemAdapters.swift",
     "OpenCaffeine/Services/SystemBatteryProvider.swift",
     "OpenCaffeine/Services/ScreenSaverLauncher.swift",

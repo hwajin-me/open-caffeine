@@ -4,42 +4,92 @@ import XCTest
 
 final class BatteryMonitorTests: XCTestCase {
     func testNoCallbackWhenDisabled() {
-        let provider = FakeBatteryProvider(hasBattery: true, percent: 5)
+        let provider = FakeBatteryProvider(percent: 5)
         var fired = false
-        let monitor = BatteryMonitor(provider: provider, threshold: { 0 }, onLow: { fired = true })
+        let monitor = BatteryMonitor(provider: provider, threshold: { 0 }, onLow: { _ in fired = true })
         monitor.evaluate()
         XCTAssertFalse(fired)
     }
 
     func testCallbackFiresBelowThreshold() {
-        let provider = FakeBatteryProvider(hasBattery: true, percent: 9)
+        let provider = FakeBatteryProvider(percent: 9)
         var fired = false
-        let monitor = BatteryMonitor(provider: provider, threshold: { 10 }, onLow: { fired = true })
+        let monitor = BatteryMonitor(provider: provider, threshold: { 10 }, onLow: { _ in fired = true })
         monitor.evaluate()
         XCTAssertTrue(fired)
     }
 
     func testCallbackDoesNotFireAboveThreshold() {
-        let provider = FakeBatteryProvider(hasBattery: true, percent: 25)
+        let provider = FakeBatteryProvider(percent: 25)
         var fired = false
-        let monitor = BatteryMonitor(provider: provider, threshold: { 10 }, onLow: { fired = true })
+        let monitor = BatteryMonitor(provider: provider, threshold: { 10 }, onLow: { _ in fired = true })
         monitor.evaluate()
         XCTAssertFalse(fired)
     }
 
     func testCallbackNeverFiresWithoutBattery() {
-        let provider = FakeBatteryProvider(hasBattery: false, percent: 0)
+        let provider = FakeBatteryProvider(onBattery: false, percent: 0)
         var fired = false
-        let monitor = BatteryMonitor(provider: provider, threshold: { 20 }, onLow: { fired = true })
+        let monitor = BatteryMonitor(provider: provider, threshold: { 20 }, onLow: { _ in fired = true })
         monitor.evaluate()
         XCTAssertFalse(fired)
     }
 
+    /// Settings promises the limit for battery power only.
+    func testNeverLowOnAPowerAdapter() {
+        let provider = FakeBatteryProvider(onBattery: false, percent: 15)
+        var calls = 0
+        let monitor = BatteryMonitor(provider: provider, threshold: { 20 }, onLow: { _ in calls += 1 })
+        monitor.evaluate()
+        monitor.sessionDidStart()
+        XCTAssertEqual(calls, 0)
+        provider.status.onBattery = true
+        monitor.evaluate()
+        XCTAssertEqual(calls, 1, "unplugged")
+    }
+
+    func testAnUnreadableChargeIsNotLow() {
+        let monitor = BatteryMonitor(provider: FakeBatteryProvider(percent: 0), threshold: { 20 }, onLow: { _ in })
+        XCTAssertNil(monitor.lowBattery)
+    }
+
+    func testChecksAsSoonAsASessionStarts() {
+        let provider = FakeBatteryProvider(percent: 14)
+        var found: [LowBattery] = []
+        let monitor = BatteryMonitor(provider: provider, threshold: { 20 }, onLow: { found.append($0) })
+        monitor.sessionDidStart()
+        XCTAssertEqual(found, [LowBattery(percent: 14, limit: 20, justStarted: true)])
+        monitor.evaluate()
+        XCTAssertEqual(found.last, LowBattery(percent: 14, limit: 20))
+        provider.status.batteryPercent = 20
+        monitor.sessionDidStart()
+        XCTAssertEqual(found.count, 2, "at the limit is not below it")
+    }
+
+    func testReportsALimitBeingSetButNotCleared() {
+        var threshold = 0
+        var limitsSet = 0
+        let changes = PassthroughSubject<Void, Never>()
+        let monitor = BatteryMonitor(
+            provider: FakeBatteryProvider(percent: 80),
+            threshold: { threshold },
+            onLow: { _ in },
+            onLimitSet: { limitsSet += 1 }
+        )
+        monitor.observeThreshold(changes: changes, settle: 0.02)
+        for (limit, expected) in [(20, 1), (0, 1)] {
+            threshold = limit
+            changes.send()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            XCTAssertEqual(limitsSet, expected)
+        }
+    }
+
     /// Unplugging or a new charge reading must reach the lid-sleep policy too.
     func testReportsEveryPowerChange() {
-        let provider = FakeBatteryProvider(hasBattery: true, percent: 50)
+        let provider = FakeBatteryProvider(percent: 50)
         var changes = 0
-        let monitor = BatteryMonitor(provider: provider, threshold: { 0 }, onLow: {}, onChange: { changes += 1 })
+        let monitor = BatteryMonitor(provider: provider, threshold: { 0 }, onLow: { _ in }, onChange: { changes += 1 })
         monitor.evaluate()
         monitor.evaluate()
         XCTAssertEqual(changes, 2)
@@ -51,9 +101,9 @@ final class BatteryMonitorTests: XCTestCase {
         var calls = 0
         let changes = PassthroughSubject<Void, Never>()
         let monitor = BatteryMonitor(
-            provider: FakeBatteryProvider(hasBattery: true, percent: 30),
+            provider: FakeBatteryProvider(percent: 30),
             threshold: { threshold },
-            onLow: { calls += 1 }
+            onLow: { _ in calls += 1 }
         )
         monitor.observeThreshold(changes: changes, settle: 0.05)
         for step in steps {
@@ -82,26 +132,26 @@ final class BatteryMonitorTests: XCTestCase {
     }
 
     func testHandleNotificationEvaluatesReferencedMonitor() {
-        let provider = FakeBatteryProvider(hasBattery: true, percent: 5)
+        let provider = FakeBatteryProvider(percent: 5)
         var fired = false
-        let monitor = BatteryMonitor(provider: provider, threshold: { 10 }, onLow: { fired = true })
+        let monitor = BatteryMonitor(provider: provider, threshold: { 10 }, onLow: { _ in fired = true })
         BatteryMonitor.handleNotification(Unmanaged.passUnretained(monitor).toOpaque())
         XCTAssertTrue(fired)
     }
 
     func testPowerSourceTrampolineEvaluatesReferencedMonitor() {
-        let provider = FakeBatteryProvider(hasBattery: true, percent: 1)
+        let provider = FakeBatteryProvider(percent: 1)
         var fired = false
-        let monitor = BatteryMonitor(provider: provider, threshold: { 5 }, onLow: { fired = true })
+        let monitor = BatteryMonitor(provider: provider, threshold: { 5 }, onLow: { _ in fired = true })
         batteryPowerSourceDidChange(Unmanaged.passUnretained(monitor).toOpaque())
         XCTAssertTrue(fired)
     }
 
     func testStartThenStopObservingIsIdempotent() {
         let monitor = BatteryMonitor(
-            provider: FakeBatteryProvider(hasBattery: false, percent: 0),
+            provider: FakeBatteryProvider(onBattery: false, percent: 0),
             threshold: { 0 },
-            onLow: {}
+            onLow: { _ in }
         )
         monitor.startObserving()
         monitor.startObserving()
@@ -110,14 +160,12 @@ final class BatteryMonitorTests: XCTestCase {
     }
 }
 
-final class FakeBatteryProvider: BatteryProvider {
-    var hasBattery: Bool
-    var percent: Int
-    init(hasBattery: Bool, percent: Int) {
-        self.hasBattery = hasBattery
-        self.percent = percent
+final class FakeBatteryProvider: PowerStatusProviding {
+    var status: PowerStatus
+
+    init(onBattery: Bool = true, percent: Int) {
+        status = PowerStatus(onBattery: onBattery, batteryPercent: percent)
     }
-    func currentBattery() -> (hasBattery: Bool, percent: Int) {
-        (hasBattery, percent)
-    }
+
+    func currentPowerStatus() -> PowerStatus { status }
 }
