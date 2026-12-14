@@ -90,8 +90,16 @@ final class BrightnessAgentCore {
 
     func arm(owner: String, generation: Int, displays: [DimmedDisplay], by connection: Int) -> Bool {
         guard !isTerminating, lease == nil || lease?.connection == connection else { return false }
+        // Read once: what is merged is what was checked.
+        let old = journal.load()
+        guard old != nil || !journal.exists else {
+            log.error("The journal can't be read; no dimming, so that nothing in it is lost")
+            return false
+        }
         do {
-            try journal.save(BrightnessJournal(owner: owner, generation: generation, displays: merged(displays)))
+            try journal.save(BrightnessJournal(
+                owner: owner, generation: generation, displays: merged(displays, into: old?.displays ?? [])
+            ))
         } catch {
             log.error("No journal, so no dimming: \(String(describing: error), privacy: .public)")
             if lease == nil { restore() }
@@ -125,20 +133,31 @@ final class BrightnessAgentCore {
 
     /// launchd is stopping the agent: logout, or the app was updated, removed, or disabled
     /// in Login Items. Restores, reads back once, and reports whether all is well.
+    ///
+    /// With a lease, or while just started again, the app may still be about to darken on
+    /// the strength of a claim. So
+    /// the levels are put back but the journal is kept, and whoever starts next (launchd's
+    /// new agent, the agent at login, or the app) looks again; launchd is told to.
     func terminate(completion: @escaping (Bool) -> Void) {
         isTerminating = true
+        // Just started again, the app may also hold an answer from the agent before.
+        let mayBeDarkened = lease != nil || isStarting
         lease = nil
         expiry.cancel()
         starting.cancel()
         restorer.cancel()
+        if mayBeDarkened {
+            // The first passes never drop an entry, so the journal stays as it is.
+            _ = BrightnessRestoration.pass(journal.load()?.displays ?? [], on: control, attempt: 0)
+            return completion(false)
+        }
         if restorer.isRestored(attempt: 0) { return completion(true) }
         ending.after(0.3) { [restorer] in completion(restorer.isRestored(attempt: 2)) }
     }
 
     /// Never loses an original: an entry whose display is still dark keeps its level, and
     /// one whose display is away stays on the list.
-    private func merged(_ displays: [DimmedDisplay]) -> [DimmedDisplay] {
-        let old = journal.load()?.displays ?? []
+    private func merged(_ displays: [DimmedDisplay], into old: [DimmedDisplay]) -> [DimmedDisplay] {
         let online = control.displays()
         return displays.map { display in
             guard let entry = old.first(where: { $0.id == display.id }),

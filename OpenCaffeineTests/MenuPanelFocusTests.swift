@@ -19,7 +19,7 @@ final class MenuPanelFocusTests: XCTestCase {
     func testRowsMatchThePanel() {
         XCTAssertEqual(
             MenuPanelControl.rows(canExtend: false, hasLid: false, needsLidApproval: true).suffix(4),
-            [[.screensaver, .displayOff], [.keepDisplayAwake], [.dimDisplays], [.settings, .about, .quit]]
+            [[.screensaver, .displayOff, .dimNow], [.keepDisplayAwake], [.dimDisplays], [.settings, .about, .quit]]
         )
         XCTAssertEqual(
             MenuPanelControl.rows(canExtend: false, hasLid: true, needsLidApproval: true).suffix(5),
@@ -98,7 +98,7 @@ final class MenuPanelFocusTests: XCTestCase {
         XCTAssertEqual(focus.current, .displayOff)
         press(.move(.left), .move(.above), on: focus)
         let lastChips = MenuPanelControl.rows(canExtend: false, hasLid: false, needsLidApproval: false)[3]
-        XCTAssertEqual(focus.current, lastChips[1])
+        XCTAssertEqual(focus.current, lastChips[0])
         press(.move(.below), on: focus)
         XCTAssertEqual(focus.current, .screensaver)
     }

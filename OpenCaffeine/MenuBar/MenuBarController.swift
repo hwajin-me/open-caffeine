@@ -24,6 +24,7 @@ final class MenuBarController: NSObject {
     var onAbout: (() -> Void)?
     var onStartScreensaver: (() -> Void)?
     var onDisplayOff: ((CaffeineDuration) -> Void)?
+    var onDimNow: ((CaffeineDuration) -> Void)?
     var onLidModeChange: ((Bool) -> Void)?
     var onApproveLidHelper: (() -> Void)?
     var onCustomDurationRequested: (() -> Void)?
@@ -68,6 +69,7 @@ final class MenuBarController: NSObject {
             hasLid: hasLid,
             onScreensaver: { [weak self] in self?.onStartScreensaver?() },
             onDisplayOff: { [weak self] duration in self?.onDisplayOff?(duration) },
+            onDimNow: { [weak self] duration in self?.onDimNow?(duration) },
             onLidModeChange: { [weak self] isOn in self?.onLidModeChange?(isOn) },
             onApproveLidHelper: { [weak self] in self?.onApproveLidHelper?() },
             onPreferences: { [weak self] in self?.onPreferences?() },

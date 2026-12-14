@@ -8,6 +8,7 @@ final class DisplayDimming {
     private let dimmer: DisplayDimmer
     private let brightness: BrightnessDimmer
     private let registrar: BrightnessAgentRegistrar
+    private let deviceInput = DeviceInputMonitor()
     private var observers: Set<AnyCancellable> = []
 
     init(session: CaffeineSession, settings: AppSettings) {
@@ -32,7 +33,13 @@ final class DisplayDimming {
                     delay: settings.dimDelay.timeInterval
                 )
             },
-            idleTime: IdleTime.current,
+            idleTime: { [deviceInput] in
+                // With a working tap the counters, 38 reads, aren't needed at all.
+                guard settings.ignoreAutomationInput,
+                      let deviceIdle = deviceInput.deviceIdleTime(counters: IdleTime.current())
+                else { return IdleTime.current() }
+                return deviceIdle
+            },
             clock: { ProcessInfo.processInfo.systemUptime },
             cover: BlackScreenCover(),
             brightness: brightness,
@@ -47,6 +54,16 @@ final class DisplayDimming {
     func start() {
         brightness.restoreLeftovers()
         dimmer.refresh()
+    }
+
+    /// "Dim Now", for `DisplayOffAction`: dark until the next input. Unlike display
+    /// sleep it doesn't lock the screen, and automation doesn't light it up when told
+    /// to ignore it.
+    var darkener: DisplaySleeping { DimNowDarkener(dimming: self) }
+
+    fileprivate func dimNow() {
+        registrar.sync(wanted: true)  // so the backlight goes down too, switch or not
+        dimmer.dimNow()
     }
 
     func lidMoved(closed: Bool) {
@@ -75,12 +92,25 @@ final class DisplayDimming {
             .removeDuplicates()
             .sink { [dimmer] _ in dimmer.refresh() }
             .store(in: &observers)
-        // After the dimmer's own observer, so the displays are being lit when it goes.
+        // Registered once dimming is used, and kept: macOS may leave an agent that was
+        // unregistered and registered again disabled until the user allows it in Login
+        // Items. It runs only while needed. Removing the app unregisters it.
         settings.objectWillChange.receive(on: DispatchQueue.main)
             .map { settings.dimDisplaysWhenIdle }
             .prepend(settings.dimDisplaysWhenIdle)
             .removeDuplicates()
-            .sink { [registrar] isOn in registrar.sync(wanted: isOn) }
+            .filter { $0 }
+            .sink { [registrar] _ in registrar.sync(wanted: true) }
+            .store(in: &observers)
+        settings.objectWillChange.receive(on: DispatchQueue.main)
+            .map { settings.ignoreAutomationInput }
+            .prepend(settings.ignoreAutomationInput)
+            .removeDuplicates()
+            .dropFirst()  // only ask when it is switched on
+            .sink { [deviceInput, dimmer] isOn in
+                if isOn { deviceInput.begin() } else { deviceInput.stop() }
+                dimmer.refresh()
+            }
             .store(in: &observers)
 
         on(NSApplication.didChangeScreenParametersNotification, from: .default) { $0.displaysDidChange() }
@@ -99,4 +129,10 @@ final class DisplayDimming {
     ) {
         center.publisher(for: name).sink { [dimmer] _ in action(dimmer) }.store(in: &observers)
     }
+}
+
+private struct DimNowDarkener: DisplaySleeping {
+    weak var dimming: DisplayDimming?
+    func sleepDisplayNow() { MainActor.assumeIsolated { dimming?.dimNow() } }
+    func wakeDisplays() {}
 }

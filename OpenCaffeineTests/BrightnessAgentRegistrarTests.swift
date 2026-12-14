@@ -19,6 +19,26 @@ final class BrightnessAgentRegistrarTests: XCTestCase {
         XCTAssertEqual(service.log, ["register", "unregister"])
     }
 
+    /// "Dim Now" while the switch was just turned off and macOS is still unregistering.
+    func testWantedAgainWhileUnregisteringIsRegisteredOnceThatIsDone() {
+        registrar.sync(wanted: true)
+        service.isSlow = true
+        registrar.sync(wanted: false)
+        registrar.sync(wanted: true)
+        XCTAssertEqual(service.log, ["register", "unregister"])
+        service.finishUnregistering()
+        XCTAssertEqual(service.log, ["register", "unregister", "register"])
+        XCTAssertEqual(service.status, .enabled)
+    }
+
+    func testUnwantedWhileUnregisteringStaysUnregistered() {
+        registrar.sync(wanted: true)
+        service.isSlow = true
+        registrar.sync(wanted: false)
+        service.finishUnregistering()
+        XCTAssertEqual(service.log, ["register", "unregister"])
+    }
+
     func testTheUsersChoiceInLoginItemsIsLeftAlone() {
         service.status = .disabledByUser
         registrar.sync(wanted: true)
@@ -72,15 +92,7 @@ final class BrightnessAgentRegistrarTests: XCTestCase {
         registrar.sync(wanted: true)
         registrar.repair()
         registrar.repair()
-        XCTAssertEqual(service.log, ["unregister", "register"])
-    }
-
-    func testSwitchingOffDuringTheRepairWins() {
-        service.status = .enabled
-        registrar.sync(wanted: true)
-        service.onUnregister = { [unowned self] in registrar.sync(wanted: false) }
-        registrar.repair()
-        XCTAssertEqual(service.log, ["unregister"])
+        XCTAssertEqual(service.log, ["register"], "never unregistered on the way")
     }
 }
 
@@ -88,7 +100,15 @@ private final class FakeAgentService: AgentRegistering {
     var status = BrightnessAgentStatus.notRegistered
     var registerFails = false
     var onUnregister: () -> Void = {}
+    /// macOS takes its time: the status changes only at `finishUnregistering()`.
+    var isSlow = false
+    private var unregistering: (() -> Void)?
     private(set) var log: [String] = []
+
+    func finishUnregistering() {
+        unregistering?()
+        unregistering = nil
+    }
 
     func register() throws {
         if registerFails { throw CocoaError(.featureUnsupported) }
@@ -98,6 +118,13 @@ private final class FakeAgentService: AgentRegistering {
 
     func unregister(_ completion: @escaping () -> Void) {
         log.append("unregister")
+        if isSlow {
+            unregistering = { [self] in
+                status = .notRegistered
+                completion()
+            }
+            return
+        }
         status = .notRegistered
         onUnregister()
         completion()

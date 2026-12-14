@@ -10,7 +10,7 @@ extension IdleTime {
     /// What people do with a mouse, trackpad, tablet or keyboard: buttons, movement,
     /// keys, media keys, scrolling and gestures. Not "any event", which would include
     /// whatever else the system posts.
-    private static let inputTypes = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 22, 23, 24, 25, 26, 27, 29]
+    static let inputTypes = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 22, 23, 24, 25, 26, 27, 29]
         .compactMap(CGEventType.init(rawValue:))
 
     /// Reads counters macOS keeps anyway: sees no keystrokes, so needs no permission.
@@ -18,8 +18,123 @@ extension IdleTime {
         func idle(_ state: CGEventSourceStateID) -> TimeInterval {
             inputTypes.map { CGEventSource.secondsSinceLastEventType(state, eventType: $0) }.min() ?? 0
         }
-        return IdleTime(hardware: idle(.hidSystemState), session: idle(.combinedSessionState))
+        func events(_ state: CGEventSourceStateID) -> UInt64 {
+            inputTypes.reduce(0) { $0 + UInt64(CGEventSource.counterForEventType(state, eventType: $1)) }
+        }
+        // Counted first: input between the reads then shows up in the next count.
+        let hardwareEvents = events(.hidSystemState), sessionEvents = events(.combinedSessionState)
+        return IdleTime(
+            hardware: idle(.hidSystemState), session: idle(.combinedSessionState),
+            hardwareEvents: hardwareEvents, sessionEvents: sessionEvents
+        )
     }
+}
+
+/// Watches input as it leaves the devices, to tell people from automation tools: what
+/// a mouse, trackpad or keyboard sends carries no process, what an app posts carries
+/// its own. Seeing keys takes the Input Monitoring permission; without it this stays
+/// off, since a typist would look idle.
+final class DeviceInputMonitor {
+    private static let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
+    /// How often to look for the permission again while it is missing.
+    private static let permissionRecheck: TimeInterval = 5
+    /// How often a running tap is checked: it may stop without saying so.
+    private static let healthCheck: TimeInterval = 5
+
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    /// System uptime of the last input from a device.
+    private var lastDeviceInput: TimeInterval = 0
+    /// Inputs from devices seen so far.
+    private var deviceEvents: UInt64 = 0
+    private var lastPermissionCheck: TimeInterval = -.infinity
+    private var lastHealthCheck: TimeInterval = -.infinity
+    private var hasAskedForPermission = false
+
+    var hasPermission: Bool { CGPreflightListenEventAccess() }
+
+    /// Idle times that count devices only, or `nil` while those can't be seen.
+    /// - Parameter counters: Read only when the tap is started.
+    func deviceIdleTime(counters: @autoclosure () -> IdleTime) -> IdleTime? {
+        if tap == nil { start(counters: counters(), now: false) }
+        guard let tap else { return nil }
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastHealthCheck >= Self.healthCheck {
+            lastHealthCheck = now
+            // Without events, real input would never light the displays: back to the counters.
+            guard CFMachPortIsValid(tap), CGEvent.tapIsEnabled(tap: tap), hasPermission else {
+                Self.log.error("Can't watch input any more; automation counts as use again")
+                stop()
+                return nil
+            }
+        }
+        return IdleTime.onlyDevices(now - lastDeviceInput, events: deviceEvents)
+    }
+
+    /// When switched on: watches from now on, or asks for the permission once per run
+    /// (the answer is given in System Settings).
+    func begin() {
+        lastPermissionCheck = -.infinity
+        start(counters: IdleTime.current(), now: true)
+        guard tap == nil, !hasPermission, !hasAskedForPermission else { return }
+        hasAskedForPermission = true
+        CGRequestListenEventAccess()
+    }
+
+    func stop() {
+        guard let tap else { return }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        CFMachPortInvalidate(tap)
+        self.tap = nil
+        source = nil
+        lastPermissionCheck = -.infinity
+        Self.log.notice("Stopped telling device input from automation")
+    }
+
+    /// - Parameter now: Whether input until now was the user's own, as it is when the
+    ///   switch was just used; otherwise the counters are the best guess.
+    private func start(counters: @autoclosure () -> IdleTime, now isFresh: Bool) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard tap == nil, now - lastPermissionCheck >= Self.permissionRecheck else { return }
+        lastPermissionCheck = now
+        guard hasPermission else { return }
+        let mask = IdleTime.inputTypes.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
+        guard let tap = CGEvent.tapCreate(
+            tap: .cghidEventTap, place: .tailAppendEventTap, options: .listenOnly,
+            eventsOfInterest: mask, callback: Self.callback,
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) else {
+            return Self.log.error("Couldn't watch input; automation counts as use")
+        }
+        // Until the first event: the counters can only be shorter than the truth.
+        lastDeviceInput = isFresh ? now : now - counters().hardware
+        self.tap = tap
+        source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        Self.log.notice("Telling device input from automation")
+    }
+
+    private static let callback: CGEventTapCallBack = { _, type, event, info in
+        guard let info else { return Unmanaged.passUnretained(event) }
+        let monitor = Unmanaged<DeviceInputMonitor>.fromOpaque(info).takeUnretainedValue()
+        switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            guard let tap = monitor.tap else { break }
+            CGEvent.tapEnable(tap: tap, enable: true)
+            // The permission was taken away, say: back to the counters, which see everything.
+            if !CGEvent.tapIsEnabled(tap: tap) { monitor.stop() }
+        default:
+            if event.getIntegerValueField(.eventSourceUnixProcessID) == 0 {
+                monitor.lastDeviceInput = ProcessInfo.processInfo.systemUptime
+                monitor.deviceEvents &+= 1
+            }
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
+    deinit { stop() }
 }
 
 /// An opaque black window per screen, above everything including the menu bar and

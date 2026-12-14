@@ -111,10 +111,20 @@ final class BrightnessAgentCoreTests: XCTestCase {
         XCTAssertEqual(displays.level("b"), 0, "dark on purpose")
     }
 
+    func testAnUnreadableJournalIsNotWrittenOver() {
+        journal.stored = BrightnessJournal(owner: "old", displays: [entry("away", 0.7)])
+        journal.isUnreadable = true
+        XCTAssertFalse(arm([entry("a", 0.8)]))
+        XCTAssertEqual(journal.stored?.displays, [entry("away", 0.7)])
+        journal.isUnreadable = false
+        XCTAssertTrue(arm([entry("a", 0.8)]))
+        XCTAssertEqual(Set(journal.stored?.displays.map(\.id) ?? []), ["a", "away"])
+    }
+
     // MARK: Being stopped
 
     func testRestoresBeforeItGoes() {
-        XCTAssertTrue(arm([entry("a", 0.8)]))
+        journal.stored = BrightnessJournal(owner: "old", displays: [entry("a", 0.8)])
         displays.screens["a"]?.level = 0
         var result: Bool?
         core.terminate { result = $0 }
@@ -124,6 +134,31 @@ final class BrightnessAgentCoreTests: XCTestCase {
         time.advance(by: 0.3)
         XCTAssertEqual(result, true)
         XCTAssertEqual(exits, 0)
+    }
+
+    /// The app may have its claim's answer still to act on, and darken after this is gone:
+    /// the journal stays for whoever starts next, and launchd is asked to start it again.
+    func testStoppedDuringALeaseRestoresButKeepsTheJournal() {
+        XCTAssertTrue(arm([entry("a", 0.8)]))
+        displays.screens["a"]?.level = 0
+        var result: Bool?
+        core.terminate { result = $0 }
+        XCTAssertEqual(displays.level("a"), 0.8)
+        XCTAssertEqual(result, false)
+        time.advance(by: 5)
+        XCTAssertEqual(journal.stored?.displays, [entry("a", 0.8)])
+        XCTAssertFalse(arm([entry("a", 0.8)]), "takes nothing on any more")
+    }
+
+    /// Started again after it died: the app may still act on what the old one answered.
+    func testStoppedWhileJustStartedKeepsTheJournal() {
+        journal.stored = BrightnessJournal(owner: "app", displays: [entry("a", 0.8)])
+        core.start()
+        var result: Bool?
+        core.terminate { result = $0 }
+        XCTAssertEqual(result, false)
+        time.advance(by: 5)
+        XCTAssertEqual(journal.stored?.displays, [entry("a", 0.8)])
     }
 
     func testReportsADisplayThatStayedDark() {

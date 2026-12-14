@@ -78,6 +78,19 @@ final class BrightnessRestorationTests: XCTestCase {
         XCTAssertEqual(displays.level("twin"), 0.4)
     }
 
+    /// Both identical monitors came back under new ids, still fading in from black.
+    func testTwinsUnderNewIDsEachGetALevelOfTheirOwn() {
+        let displays = FakeDisplays(["x": 0, "y": 0])
+        displays.screens["x"]?.hardware = "lg"
+        displays.screens["y"]?.hardware = "lg"
+        displays.screens["x"]?.isStuck = true  // still reads dark right after being set
+        let left = BrightnessRestoration.pass(
+            [entry("a", 0.7, hardware: "lg"), entry("b", 0.4, hardware: "lg")], on: displays, attempt: 0
+        )
+        XCTAssertEqual(displays.level("y"), 0.4)
+        XCTAssertEqual(left.map(\.id), ["x", "y"])
+    }
+
     // MARK: Working through the journal
 
     private func restore(_ journal: FakeJournal, _ displays: FakeDisplays, for seconds: TimeInterval) -> Bool {

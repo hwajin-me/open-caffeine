@@ -29,6 +29,8 @@ Intel Macs that support Tahoe.
 - Separate control over display sleep and system sleep
 - Display Off: turn the screens off right away while the Mac keeps working
 - Dim displays when idle (optional): darken every display when nobody uses the Mac, without putting them to sleep
+- Dim Now: darken every display right away without locking the screen; the first touch of the mouse or keyboard brings them back
+- Ignore automation tools (optional): only your own mouse, trackpad and keyboard count as use, so the displays stay dark while apps or scripts control the Mac (needs Input Monitoring)
 - Stay awake with the lid closed (MacBooks, optional): keep working with the lid shut, with automatic safety cutoffs
 - Live menu-bar countdown and a customizable global shortcut
 - Optional battery threshold that stops an active session on battery power and
@@ -78,6 +80,7 @@ duration under **Keep awake for**. During a timed session, click **+15 min** to 
 | Let a task run while the display sleeps normally | Turn off **Keep display awake**. |
 | Keep a presentation visible | Turn on **Keep display awake** and turn off **Dim displays when idle**. |
 | Darken the screens without disconnecting them | Turn on **Dim displays when idle**. Choose a delay in **Settings › Sessions & Battery**. Move the mouse or press a key to restore brightness. |
+| Darken the screens now, while an automation keeps running | Click **Dim Now** in the menu, and turn on **Ignore automation tools** in **Settings › Sessions & Battery** so that input from the automation doesn't light them. |
 | Work with a MacBook closed | Turn on **Stay awake with lid closed** and follow the helper approval prompt. Review the [lid safety limits](#how-lid-mode-works). |
 | Share preferences across Macs | Turn on **Sync settings with iCloud** in **Settings › General** on each Mac. [Existing iCloud settings take precedence](#how-settings-sync-works). |
 
@@ -188,6 +191,7 @@ adding one forces a conscious choice: test it, or extract its logic and list the
 - [ ] MacBook on battery below 20% → caption says it's paused and `SleepDisabled` is `0`; plugging in brings it back.
 - [ ] MacBook, lid mode on, 5-minute session, lid closed (no external display) → when the session ends the Mac goes to sleep (`pmset -g log | grep -i " Sleep "`).
 - [ ] Display Off → panel closes, the displays turn off about a second later, and the Mac stays awake (the countdown keeps running). When idle, it first starts a session with the selected duration.
+- [ ] Dim Now → panel closes, every display goes dark about a second later without locking, and the first mouse or key input lights them at their earlier brightness.
 - [ ] Dim displays when idle, 1 minute, session running → all displays go dark after a minute without input and light up at the first mouse movement or key, at the brightness they had. `pmset -g assertions` shows "Open Caffeine keeping dimmed displays on" while dark.
 - [ ] The same with "Keep display awake" off, over a full-screen app, and with a timed session that ends while dark (the displays light up).
 - [ ] While dark: `killall -9 "Open Caffeine"` → the displays light up at once. Kill only `OpenCaffeineBrightnessGuard` → they stay dark and it runs again. `killall -9 "Open Caffeine" OpenCaffeineBrightnessGuard` → they light up after about three seconds.

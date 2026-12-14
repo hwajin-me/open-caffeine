@@ -18,6 +18,8 @@ struct MenuPanelView: View {
     var onScreensaver: () -> Void = {}
     /// Gets the selected duration, used to start a session if none is running.
     var onDisplayOff: (CaffeineDuration) -> Void = { _ in }
+    /// Same, for "Dim Now".
+    var onDimNow: (CaffeineDuration) -> Void = { _ in }
     var onLidModeChange: (Bool) -> Void = { _ in }
     var onApproveLidHelper: () -> Void = {}
     var onPreferences: () -> Void = {}
@@ -79,6 +81,7 @@ struct MenuPanelView: View {
         case .customDuration: onCustom()
         case .screensaver: onScreensaver()
         case .displayOff: onDisplayOff(selected)
+        case .dimNow: onDimNow(selected)
         case .approveLidHelper: onApproveLidHelper()
         case .settings: onPreferences()
         case .about: onAbout()
@@ -173,7 +176,7 @@ struct MenuPanelView: View {
 
     // MARK: Actions
 
-    /// One-shot actions that blank the screen, side by side. Both close the panel;
+    /// One-shot actions that blank the screen, side by side. All close the panel;
     /// the switches below are settings that last for the session.
     private var actionsRow: some View {
         HStack(spacing: Tokens.Panel.gap) {
@@ -187,6 +190,11 @@ struct MenuPanelView: View {
                 help: "Turns the display off now. Your Mac keeps running."
             ) { activate(.displayOff) }
             .modifier(focusTarget(.displayOff, shape: ActionTile.shape))
+            ActionTile(
+                icon: "sun.min", title: "Dim Now", spokenTitle: "Dim Displays Now",
+                help: "Darkens every display until you use your Mac. Doesn't lock it, and apps keep working."
+            ) { activate(.dimNow) }
+            .modifier(focusTarget(.dimNow, shape: ActionTile.shape))
         }
     }
 

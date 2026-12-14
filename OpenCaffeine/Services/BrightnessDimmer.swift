@@ -40,6 +40,14 @@ final class BrightnessDimmer {
     /// Another app syncing brightness between displays (BetterDisplay) may fade one back
     /// up after it was set to 0; by then that has happened.
     static let darkCheck: TimeInterval = 0.5
+    /// A display is set to 0 only this soon after the agent said it answers for it: an app
+    /// that stalled may have lost the lease, and the journal with it, by the time it goes
+    /// on. Shorter than any way the journal can be emptied meanwhile, even by an agent that
+    /// was killed and started again at once (see `BrightnessAgentFailureTests`).
+    static let freshFor: TimeInterval = 1.5
+    /// Reading a display that just came back may fail for a moment.
+    static let rereadInterval: TimeInterval = 1
+    private static let maxRereads = 5
 
     /// The agent should be there but didn't answer.
     var onUnreachable: () -> Void = {}
@@ -52,6 +60,8 @@ final class BrightnessDimmer {
     private let renewal: Rescheduler
     private let answer: Rescheduler
     private let darkCheck: Rescheduler
+    private let reread: Rescheduler
+    private let clock: () -> TimeInterval
     private let leftovers: BrightnessRestorer
     private let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
 
@@ -71,14 +81,20 @@ final class BrightnessDimmer {
     private var releasePending = false
     /// Darkened displays still to be checked once more.
     private var toKeepDark: Set<String> = []
+    /// When the request was sent that the agent last confirmed; it renewed the lease
+    /// after that.
+    private var confirmedAt: TimeInterval = -.infinity
+    private var rereads = 0
 
     init(
         control: BrightnessControlling,
         journal: BrightnessJournalStoring,
         guardian: BrightnessGuarding,
         owner: String = UUID().uuidString,
+        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         schedule: @escaping Rescheduler.Scheduler
     ) {
+        self.clock = clock
         self.control = control
         self.journal = journal
         self.guardian = guardian
@@ -87,6 +103,7 @@ final class BrightnessDimmer {
         renewal = Rescheduler(schedule)
         answer = Rescheduler(schedule)
         darkCheck = Rescheduler(schedule)
+        reread = Rescheduler(schedule)
         leftovers = BrightnessRestorer(journal: journal, control: control, schedule: schedule)
         guardian.onLost = { [weak self] in self?.leaseLost() }
     }
@@ -94,6 +111,7 @@ final class BrightnessDimmer {
     /// Darkens the displays that are on. Call again when displays come or go: only new
     /// ones (or ones that were away) are touched.
     func darken() {
+        rereads = 0  // displays changed: a new round for one that can't be read yet
         darkenNewDisplays()
     }
 
@@ -106,8 +124,21 @@ final class BrightnessDimmer {
         leftovers.cancel()
         let online = control.displays()
         let new = online.filter { !handled.contains($0.id) }
-        handled = Set(online.map(\.id))
-        let dimmable = new.filter(prepare)
+        let levels = new.map { control.brightness(of: $0) }
+        // One that can't be read yet is looked at again, instead of being left lit.
+        let unreadable = Set(zip(new, levels).filter { $0.1 == nil }.map(\.0.id))
+        handled = Set(online.map(\.id)).subtracting(unreadable)
+        if unreadable.isEmpty { rereads = 0 }
+        if !unreadable.isEmpty, rereads < Self.maxRereads {
+            rereads += 1
+            reread.after(Self.rereadInterval) { [weak self] in
+                guard let self, wantsDark else { return }
+                darkenNewDisplays()
+            }
+        }
+        let dimmable = zip(new, levels).compactMap { display, level in
+            level.flatMap { prepare(display, level: $0) ? display : nil }
+        }
         guard !dimmable.isEmpty else {
             releaseIfPending()
             return false
@@ -116,6 +147,12 @@ final class BrightnessDimmer {
         targets.formUnion(dimmable.map(\.id))
         claim()
         return true
+    }
+
+    /// Displays that are gone now count as new when they come back, even if that is before
+    /// the next `darken()`: a monitor replugged within a moment may come back bright.
+    func forgetAbsentDisplays() {
+        handled.formIntersection(control.displays().map(\.id))
     }
 
     /// Gives every darkened display its brightness back now, and checks on them later.
@@ -128,7 +165,10 @@ final class BrightnessDimmer {
         renewal.cancel()
         answer.cancel()
         darkCheck.cancel()
+        reread.cancel()
+        rereads = 0
         toKeepDark = []
+        confirmedAt = -.infinity
         releasePending = true
         restore(attempt: 0)
     }
@@ -160,12 +200,12 @@ final class BrightnessDimmer {
         retry.cancel()
         renewal.cancel()
         darkCheck.cancel()
+        reread.cancel()
         _ = BrightnessRestoration.pass(entries, on: control, attempt: 0)
     }
 
     /// Remembers the display's level. `false` if there is nothing to darken.
-    private func prepare(_ display: ControllableDisplay) -> Bool {
-        guard let level = control.brightness(of: display) else { return false }
+    private func prepare(_ display: ControllableDisplay, level: Float) -> Bool {
         if let index = entries.firstIndex(where: { $0.id == display.id }) {
             // Still dark from last time: that isn't its real level, the entry has it.
             if BrightnessRestoration.isTooDark(level, original: entries[index].level) { return true }
@@ -179,16 +219,22 @@ final class BrightnessDimmer {
     private func claim() {
         generation += 1
         let generation = generation
+        let sentAt = clock()
         renewal.cancel()
         answer.after(Self.answerTime) { [weak self] in self?.claimAnswered(.unreachable, generation: generation) }
         guardian.arm(owner: owner, generation: generation, displays: entries) { [weak self] claim in
-            self?.claimAnswered(claim, generation: generation)
+            self?.claimAnswered(claim, generation: generation, sentAt: sentAt)
         }
     }
 
-    private func claimAnswered(_ claim: BrightnessClaim, generation: Int) {
+    private func claimAnswered(_ claim: BrightnessClaim, generation: Int, sentAt: TimeInterval = -.infinity) {
         guard wantsDark, generation == self.generation else { return }
         answer.cancel()
+        if claim == .held, !isFresh(sentAt) {
+            log.error("The guard's answer came too late to trust; claiming the displays again")
+            return leaseLost()
+        }
+        if claim == .held { confirmedAt = sentAt }
         guard claim == .held else {
             log.error("The brightness guard doesn't answer for the displays, so leaving their brightness alone")
             restore()
@@ -196,7 +242,11 @@ final class BrightnessDimmer {
             if claim == .unreachable { onUnreachable() }
             return
         }
-        for display in control.displays() where targets.contains(display.id) { control.setBrightness(0, of: display) }
+        for display in control.displays() where targets.contains(display.id) {
+            // Reading the displays may have taken a while: still within the lease?
+            guard isFresh(sentAt) else { return leaseLost() }
+            control.setBrightness(0, of: display)
+        }
         log.notice("Darkened \(self.targets.count) display(s)")
         toKeepDark.formUnion(targets)
         targets = []
@@ -211,6 +261,7 @@ final class BrightnessDimmer {
         toKeepDark = []
         for display in control.displays() where ids.contains(display.id) {
             guard let level = control.brightness(of: display), level > 0 else { continue }
+            guard isFresh(confirmedAt) else { return }  // the next renewal sorts it out
             control.setBrightness(0, of: display)
         }
     }
@@ -222,10 +273,12 @@ final class BrightnessDimmer {
     private func renew(unanswered: Int) {
         guard TimeInterval(unanswered) * Self.renewInterval < Self.answerTime else { return leaseLost() }
         let generation = generation
+        let sentAt = clock()
         renewLater(unanswered: unanswered + 1)
         guardian.renew(owner: owner, generation: generation) { [weak self] isHeld in
             guard let self, wantsDark, generation == self.generation else { return }
             if isHeld {
+                confirmedAt = max(confirmedAt, sentAt)
                 losses = 0
                 renewLater(unanswered: 0)
             } else {
@@ -241,7 +294,16 @@ final class BrightnessDimmer {
         losses += 1
         handled = []
         targets = []
+        // Nothing is set to 0 on the strength of the lease that was lost.
+        darkCheck.cancel()
+        toKeepDark = []
+        confirmedAt = -.infinity
         guard losses <= Self.maxLosses, darkenNewDisplays() else { return restore() }
+    }
+
+    /// The agent confirmed a request sent then recently enough that its lease still runs.
+    private func isFresh(_ sentAt: TimeInterval) -> Bool {
+        clock() - sentAt < Self.freshFor
     }
 
     private func restore(attempt: Int) {

@@ -274,9 +274,12 @@ struct ActionTile: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.macControl)
-                .frame(maxWidth: .infinity).frame(height: Tokens.Panel.tile)
+            // Icon above title: three tiles share a row.
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(height: 18)
+                Text(title).font(.macControl).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity).frame(height: Tokens.Panel.tile)
         }
         .buttonStyle(PanelButtonStyle(look: .quiet, shape: Self.shape))
         .help(help)

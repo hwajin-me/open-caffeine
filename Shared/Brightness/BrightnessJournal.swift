@@ -21,8 +21,12 @@ struct BrightnessJournal: Codable, Equatable {
 }
 
 protocol BrightnessJournalStoring {
-    /// `nil` when there is nothing to restore.
+    /// `nil` when there is nothing to restore, or nothing that can be read.
     func load() -> BrightnessJournal?
+    /// There is a journal on disk, readable or not. One that exists but didn't load can't
+    /// be written over: that would lose what it holds, perhaps the level of a monitor that
+    /// is away.
+    var exists: Bool { get }
     /// Once this returns the journal survives a crash or power cut. An empty one is removed.
     func save(_ journal: BrightnessJournal) throws
 }
@@ -38,6 +42,10 @@ struct BrightnessJournalFile: BrightnessJournalStoring {
         return try? JSONDecoder().decode(BrightnessJournal.self, from: data)
     }
 
+    var exists: Bool {
+        FileManager.default.fileExists(atPath: url.path)
+    }
+
     func save(_ journal: BrightnessJournal) throws {
         let files = FileManager.default
         if journal.displays.isEmpty {
@@ -47,10 +55,23 @@ struct BrightnessJournalFile: BrightnessJournalStoring {
         try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         // Written in full next to the old one and then swapped in, so there is never half a journal.
         let draft = url.appendingPathExtension(String(getpid()))
+        defer { try? files.removeItem(at: draft) }  // gone already once renamed
         try JSONEncoder().encode(journal).write(to: draft)
-        let handle = try FileHandle(forWritingTo: draft)
-        _ = fcntl(handle.fileDescriptor, F_FULLFSYNC)
-        try handle.close()
+        try Self.flush(draft)
         guard rename(draft.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        try Self.flush(url.deletingLastPathComponent())  // the rename itself
+    }
+
+    /// To the disk itself, not its cache. A journal that might not survive a power cut
+    /// must not let a display go dark, so a failure is thrown.
+    private static func flush(_ url: URL) throws {
+        let descriptor = open(url.path, O_RDONLY)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { close(descriptor) }
+        if fcntl(descriptor, F_FULLFSYNC) == 0 { return }
+        // Only a file system without F_FULLFSYNC gets fsync instead; any other failure counts.
+        guard [ENOTSUP, ENOTTY, EINVAL].contains(errno), fsync(descriptor) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 }

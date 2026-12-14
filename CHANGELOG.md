@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-15
+
+### Added
+
+- "Dim Now" in the menu darkens every display right away, until you use your Mac. Unlike
+  Display Off it doesn't lock the screen, so apps keep working, and it works whether or
+  not "Dim displays when idle" is on.
+- "Ignore automation tools" (Settings › Sessions & Battery): only your own mouse,
+  trackpad and keyboard count as use, so displays dim and stay dark while apps or
+  scripts control your Mac. Needs the Input Monitoring permission; without it everything counts as before.
+
+### Fixed
+
+- Two identical monitors that come back under new IDs both get a brightness back; before,
+  one could stay black. (If they had different levels, which one gets which can't be
+  told apart.)
+- A monitor replugged within a second while the displays are dark goes dark again, and
+  one whose brightness can't be read at first is tried again instead of staying lit.
+- Dimming no longer sets a display to 0 on the strength of a confirmation the brightness
+  guard may have withdrawn meanwhile (a stalled app, a restarted guard, a recovery in
+  flight), and the record of the levels is flushed to disk before any display goes dark.
+- The brightness guard keeps its record when it is stopped during a dim, so the next
+  start checks again; it stays registered once dimming is used, since macOS may leave an
+  agent that is registered again disabled until it is allowed in Login Items.
+- Input right after dimming, or during a slow check, always lights the displays.
+
 ## [1.4.2] - 2026-12-14
 
 ### Fixed
@@ -195,7 +221,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.4.2...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.4.2...v1.5.0
 [1.4.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.4.1...v1.4.2
 [1.4.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.3.0...v1.4.0

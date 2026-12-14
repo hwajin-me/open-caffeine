@@ -15,7 +15,8 @@ enum BrightnessAgentStatus {
     case notRegistered
 }
 
-/// Has the agent registered exactly while "Dim displays when idle" is on.
+/// Has the agent registered while it is wanted. The app only ever wants it, once dimming
+/// is used (see `DisplayDimming`); `sync(wanted: false)` waits for the journal to empty.
 final class BrightnessAgentRegistrar {
     static let checkInterval: TimeInterval = 0.5
     /// A minute of retries, and some. An entry left after that is for an absent monitor;
@@ -52,11 +53,10 @@ final class BrightnessAgentRegistrar {
     func repair() {
         guard isWanted, !hasRepaired, service.status == .enabled else { return }
         hasRepaired = true
+        // Registering anew without unregistering first: macOS may leave an agent that was
+        // unregistered and registered again disabled until the user allows it.
         log.notice("The brightness guard can't be reached; registering it again")
-        service.unregister { [weak self] in
-            guard let self, isWanted else { return }
-            register()
-        }
+        register()
     }
 
     private func register() {
@@ -68,7 +68,13 @@ final class BrightnessAgentRegistrar {
     }
 
     private func unregisterOnceRestored(checksLeft: Int) {
-        guard !isRestored(), checksLeft > 0 else { return service.unregister {} }
+        guard !isRestored(), checksLeft > 0 else {
+            // "Dim Now" may want it again before the unregistering is done.
+            return service.unregister { [weak self] in
+                guard let self, isWanted, service.status == .notRegistered else { return }
+                register()
+            }
+        }
         wait.after(Self.checkInterval) { [weak self] in self?.unregisterOnceRestored(checksLeft: checksLeft - 1) }
     }
 }

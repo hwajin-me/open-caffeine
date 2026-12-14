@@ -21,7 +21,8 @@ final class DisplayDimmerTests: XCTestCase {
         clock: { [unowned self] in time.now },
         cover: cover,
         brightness: BrightnessDimmer(
-            control: displays, journal: journal, guardian: guardian, schedule: time.schedule
+            control: displays, journal: journal, guardian: guardian,
+            clock: { [time] in time.now }, schedule: time.schedule
         ),
         assertion: assertion,
         schedule: time.schedule

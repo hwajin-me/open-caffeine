@@ -121,7 +121,8 @@ private final class LidTestMac {
         clock: { [unowned self] in time.now },
         cover: FakeCover(),
         brightness: BrightnessDimmer(
-            control: displays, journal: journal, guardian: guardian, owner: "app", schedule: time.schedule
+            control: displays, journal: journal, guardian: guardian, owner: "app", clock: { [time] in time.now },
+            schedule: time.schedule
         ),
         assertion: MockSleepAssertion(),
         schedule: time.schedule

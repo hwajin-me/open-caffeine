@@ -46,10 +46,15 @@ enum BrightnessRestoration {
         _ entries: [DimmedDisplay], on control: BrightnessControlling, attempt: Int
     ) -> [DimmedDisplay] {
         let online = control.displays()
+        /// Each display speaks for one entry: two identical monitors that both got a new
+        /// id must not both be matched to the first, leaving the other one black.
+        var taken = Set<String>()
         return entries.compactMap { entry in
-            guard let display = display(for: entry, in: online, entries: entries, control: control) else {
+            let free = online.filter { !taken.contains($0.id) }
+            guard let display = display(for: entry, in: free, entries: entries, control: control) else {
                 return entry
             }
+            taken.insert(display.id)
             // A level that can't be read counts as dark: better too bright than black.
             if isTooDark(control.brightness(of: display) ?? 0, original: entry.level) {
                 control.setBrightness(entry.level, of: display)
@@ -73,7 +78,7 @@ enum BrightnessRestoration {
         online.first { $0.id == entry.id } ?? online.first { candidate in
             candidate.hardware == entry.hardware
                 && !entries.contains { $0.id == candidate.id }
-                && control.brightness(of: candidate).map { $0 <= dark } == true
+                && isTooDark(control.brightness(of: candidate) ?? 0, original: entry.level)
         }
     }
 }

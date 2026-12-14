@@ -23,6 +23,7 @@ final class AppSettings: ObservableObject {
         case sleepBelowBatteryPercent
         case dimDisplaysWhenIdle
         case dimDelayMinutes
+        case ignoreAutomationInput
         case syncWithICloud
     }
 
@@ -52,6 +53,9 @@ final class AppSettings: ObservableObject {
     /// During a session, darkens every display once nobody has used the Mac for `dimDelay`.
     @AppStorage var dimDisplaysWhenIdle: Bool
     @AppStorage var dimDelayMinutes: Int
+    /// Only the user's own mouse, trackpad and keyboard count as use when dimming, not
+    /// input that automation tools post. Needs the Input Monitoring permission.
+    @AppStorage var ignoreAutomationInput: Bool
     /// Share some settings with the user's other Macs (see `SyncedSetting.all`).
     @AppStorage var syncWithICloud: Bool
 
@@ -76,6 +80,7 @@ final class AppSettings: ObservableObject {
         _sleepBelowBatteryPercent = AppStorage(wrappedValue: 0, Key.sleepBelowBatteryPercent, store: store)
         _dimDisplaysWhenIdle = AppStorage(wrappedValue: false, Key.dimDisplaysWhenIdle, store: store)
         _dimDelayMinutes = AppStorage(wrappedValue: DimDelay.defaultDelay.rawValue, Key.dimDelayMinutes, store: store)
+        _ignoreAutomationInput = AppStorage(wrappedValue: false, Key.ignoreAutomationInput, store: store)
         _syncWithICloud = AppStorage(wrappedValue: false, Key.syncWithICloud, store: store)
 
         // @AppStorage drives SwiftUI view updates but does not forward through

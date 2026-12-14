@@ -13,7 +13,8 @@ final class BrightnessDimmerTests: XCTestCase {
         guardian = FakeGuardian(displays, journal: journal, time: time)
         setUp(guardian)
         return BrightnessDimmer(
-            control: displays, journal: journal, guardian: guardian, owner: owner, schedule: time.schedule
+            control: displays, journal: journal, guardian: guardian, owner: owner, clock: { [time] in time.now },
+            schedule: time.schedule
         )
     }
 

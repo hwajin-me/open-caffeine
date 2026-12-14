@@ -28,7 +28,7 @@ enum Tokens {
         static let section: CGFloat = 16  // between groups
         static let gap: CGFloat = 8       // between controls of a group
         static let chip: CGFloat = 28
-        static let tile: CGFloat = 36
+        static let tile: CGFloat = 52
         static let switchRow: CGFloat = 32  // fits a title and a one-line note
         static let badge: CGFloat = 88
         static let ring: CGFloat = 112

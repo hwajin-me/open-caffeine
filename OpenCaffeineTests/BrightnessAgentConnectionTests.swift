@@ -131,6 +131,19 @@ final class BrightnessAgentConnectionTests: XCTestCase {
         XCTAssertNil(journal.stored)
     }
 
+    /// "Dim Now" right after a recovery was asked for, on the same connection: the
+    /// recovery's answer must not close it, which would end the new lease.
+    func testARecoveryDoesNotEndALeaseTakenMeanwhile() {
+        client.recover()
+        XCTAssertEqual(arm(client), .held)
+        let settled = expectation(description: "the recovery's answer is in")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { settled.fulfill() }
+        wait(for: [settled], timeout: 5)
+        XCTAssertEqual(renew(generation: 1), true)
+        XCTAssertNotNil(journal.stored)
+        client.release(owner: "app")
+    }
+
     func testAGarbledMessageIsRefused() {
         XCTAssertEqual(arm(client, level: .nan), .refused, "there is no JSON for that")
         client.release(owner: "app")

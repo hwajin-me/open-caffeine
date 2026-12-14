@@ -99,7 +99,11 @@ final class FakeJournal: BrightnessJournalStoring {
 
     init(log: DimmingLog = DimmingLog()) { self.log = log }
 
-    func load() -> BrightnessJournal? { stored }
+    /// A journal on disk that can't be read.
+    var isUnreadable = false
+    var exists: Bool { stored != nil }
+
+    func load() -> BrightnessJournal? { isUnreadable ? nil : stored }
 
     func save(_ journal: BrightnessJournal) throws {
         if saveFails { throw CocoaError(.fileWriteOutOfSpace) }

@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         starter: starter,
         display: PMSetDisplaySleeper()
     )
+    private lazy var dimNow = DisplayOffAction(session: session, starter: starter, display: dimming.darkener)
     private let hasLid = LidMonitor.hasLid
     private lazy var lidHelper = LidSleepHelperClient()
     private lazy var lidSleep = LidSleepController(
@@ -132,6 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onAbout = { AboutPanel.show() }
         controller.onStartScreensaver = { ScreenSaverLauncher.launch() }
         controller.onDisplayOff = { [weak self] duration in self?.displayOff.perform(startingWith: duration) }
+        controller.onDimNow = { [weak self] duration in self?.dimNow.perform(startingWith: duration) }
         controller.onLidModeChange = { [weak self] isOn in self?.setLidMode(isOn) }
         controller.onApproveLidHelper = { [weak self] in self?.openApprovalSettings() }
         controller.onCustomDurationRequested = { [weak self] in

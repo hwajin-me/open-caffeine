@@ -59,6 +59,70 @@ final class BrightnessAgentFailureTests: XCTestCase {
         XCTAssertNil(mac.journal.stored)
     }
 
+    /// Stalled before its second look at the displays: by the time it goes on, the agent
+    /// has given them back and forgotten them. The overdue look must not darken them.
+    func testAnAppThatStallsRightAfterDarkeningNeverDarkensWithoutAJournal() {
+        let mac = DarkMac()
+        mac.happen(.hangApp)
+        mac.pass(BrightnessAgentCore.leaseTime + 5)
+        XCTAssertTrue(mac.isLit)
+        XCTAssertNil(mac.journal.stored)
+        mac.happen(.hangAgent)  // so nothing but the overdue look happens
+        mac.resumeApp()
+        mac.time.advance(by: 0)
+        XCTAssertFalse(mac.isDark && mac.journal.stored == nil, "dark, and nobody knows the levels")
+        XCTAssertTrue(mac.isLit)
+    }
+
+    /// A confirmation is trusted for less time than the journal can possibly be emptied:
+    /// by a lease running out, or by an agent that died and was started again at once,
+    /// which waits, restores, and drops an entry from its third look on.
+    func testAConfirmationIsTrustedForLessThanTheJournalCanBeEmptied() {
+        let earliestDrop = BrightnessAgentCore.startGrace
+            + BrightnessRestoration.delays[0] + BrightnessRestoration.delays[1]
+        XCTAssertLessThan(BrightnessDimmer.freshFor, earliestDrop)
+        XCTAssertLessThan(BrightnessDimmer.freshFor, BrightnessAgentCore.leaseTime)
+        XCTAssertGreaterThan(BrightnessDimmer.freshFor, BrightnessDimmer.darkCheck, "the second look still counts")
+    }
+
+    /// The agent died while the app stalled before setting the displays to 0, and launchd
+    /// started it again at once: by the time the app goes on, the new agent may have
+    /// emptied the journal. The app must not set 0 on its old confirmation.
+    func testAnAgentRestartedDuringAStallIsNotTrustedOnTheOldConfirmation() {
+        let mac = DarkMac(dark: false)
+        mac.openApp()
+        mac.guardian.repliesLate = true
+        mac.app?.darken()  // armed: the answer is on its way
+        mac.happen(.hangApp)
+        mac.guardian.kill(respawns: false)
+        mac.guardian.launch()  // started again at once
+        mac.pass(BrightnessAgentCore.startGrace + 1.5)
+        mac.guardian.repliesLate = false
+        mac.happen(.hangAgent)  // only the overdue answer reaches the app
+        mac.guardian.deliverReply()  // before the news that the connection broke
+        XCTAssertFalse(mac.isDark && mac.journal.stored == nil, "dark, and nobody knows the levels")
+        mac.resumeApp()
+        mac.time.advance(by: 0)
+        XCTAssertFalse(mac.isDark && mac.journal.stored == nil, "dark, and nobody knows the levels")
+    }
+
+    /// Another app faded a display back in, then the agent died: until the agent has
+    /// answered the new claim, nothing is set to 0 on the strength of the old one.
+    func testNothingIsSetToZeroOnALostLease() {
+        let mac = DarkMac()
+        mac.displays.screens["a"]?.level = 0.8
+        mac.guardian.repliesLate = true
+        mac.happen(.killAgent)
+        let sets = mac.displays.setCount
+        mac.time.advance(by: 1)
+        XCTAssertEqual(mac.displays.setCount, sets, "set before the agent answered")
+        mac.guardian.repliesLate = false
+        mac.guardian.deliverReply()
+        mac.pass(1)
+        XCTAssertNil(mac.broken)
+        XCTAssertTrue(mac.isDark)
+    }
+
     /// Both at once: the new agent finds nobody who answers, and the app finds out later.
     func testAnAgentKilledWhileTheAppHangs() {
         let mac = DarkMac()
@@ -133,7 +197,8 @@ final class BrightnessAgentFailureTests: XCTestCase {
         let line = FakeGuardian(mac.displays, journal: mac.journal, time: mac.time)
         line.sameAgent(as: mac.guardian)
         let second = BrightnessDimmer(
-            control: mac.displays, journal: mac.journal, guardian: line, owner: "second", schedule: mac.time.schedule
+            control: mac.displays, journal: mac.journal, guardian: line, owner: "second",
+            clock: { [time = mac.time] in time.now }, schedule: mac.time.schedule
         )
         mac.displays.screens["c"] = FakeDisplays.Screen(level: 1)
         second.restoreLeftovers()
@@ -196,8 +261,9 @@ private final class DarkMac {
 
     func openApp() {
         let app = BrightnessDimmer(
-            control: displays, journal: journal, guardian: guardian, owner: "app"
-        ) { [time] in time.schedule($0, tag: "app", $1) }
+            control: displays, journal: journal, guardian: guardian, owner: "app",
+            clock: { [time] in time.now }, schedule: { [time] in time.schedule($0, tag: "app", $1) }
+        )
         app.restoreLeftovers()
         self.app = app
         isAppWell = true

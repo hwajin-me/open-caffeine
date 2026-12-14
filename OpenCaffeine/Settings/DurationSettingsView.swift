@@ -5,6 +5,8 @@ struct DurationSettingsView: View {
     @ObservedObject var settings: AppSettings
     /// The user turned the brightness guard off in System Settings.
     @State private var guardIsOff = false
+    /// "Ignore automation" can't see keys yet.
+    @State private var needsInputMonitoring = false
     /// Looked up once: asking IOKit on every body evaluation made dragging the
     /// slider do needless work, and a Mac doesn't gain or lose its battery.
     var hasBattery = Self.macHasBattery
@@ -43,9 +45,23 @@ struct DurationSettingsView: View {
                     )
                 }
                 .disabled(!settings.dimDisplaysWhenIdle)
-                if settings.dimDisplaysWhenIdle, guardIsOff {
+                if guardIsOff {  // only once dimming was used: Dim Now needs it too
                     SettingsNotice(text: "Allow Open Caffeine in Login Items to dim the backlight too.") {
                         Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                }
+                SettingsToggle(
+                    "Ignore automation tools",
+                    subtitle: "Only your own mouse, trackpad and keyboard light dimmed displays, "
+                        + "not apps or scripts that control your Mac.",
+                    isOn: $settings.ignoreAutomationInput
+                )
+                if settings.ignoreAutomationInput, needsInputMonitoring {
+                    SettingsNotice(
+                        text: "Allow Open Caffeine in Input Monitoring to tell your keys from automation. "
+                            + "If it is allowed already, quit and reopen Open Caffeine."
+                    ) {
+                        Button("Open Input Monitoring…") { NSWorkspace.shared.open(Self.inputMonitoringSettings) }
                     }
                 }
             }
@@ -54,13 +70,26 @@ struct DurationSettingsView: View {
                 BatteryThresholdRow(settings: settings, hasBattery: hasBattery)
             }
         }
+        .task(id: settings.ignoreAutomationInput) {
+            try? await Task.sleep(for: .milliseconds(300))  // the switch asks for the permission
+            checkInputMonitoring()
+        }
         .task(id: settings.dimDisplaysWhenIdle) {
             try? await Task.sleep(for: .milliseconds(300))  // the switch registers the guard
             checkGuard()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             checkGuard()  // perhaps back from System Settings
+            checkInputMonitoring()
         }
+    }
+
+    private static let inputMonitoringSettings = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+    )!
+
+    private func checkInputMonitoring() {
+        needsInputMonitoring = !CGPreflightListenEventAccess()
     }
 
     private func checkGuard() {

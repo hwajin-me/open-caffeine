@@ -11,6 +11,8 @@ final class BrightnessAgentClient: BrightnessGuarding {
     private let connect: () -> NSXPCConnection?
     private let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
     private var connection: NSXPCConnection?
+    /// Counts claims, so a recovery doesn't close a connection a claim has used since.
+    private var claims = 0
 
     /// - Parameter connect: A new connection, pinned to the agent's signature; `nil` if
     ///   this build has no team to pin it to.
@@ -20,6 +22,7 @@ final class BrightnessAgentClient: BrightnessGuarding {
     }
 
     func arm(owner: String, generation: Int, displays: [DimmedDisplay], reply: @escaping (BrightnessClaim) -> Void) {
+        claims += 1
         let data = (try? JSONEncoder().encode(displays)) ?? Data()
         call({ reply($0.map { $0 ? .held : .refused } ?? .unreachable) }, {
             $0.arm(owner: owner, generation: generation, displays: data, withReply: $1)
@@ -38,8 +41,13 @@ final class BrightnessAgentClient: BrightnessGuarding {
     }
 
     /// launchd starts the agent for the message, and starting makes it read the journal.
+    /// Closing the connection afterwards would end a lease taken on it meanwhile.
     func recover() {
-        renew(owner: "", generation: 0) { [weak self] _ in self?.release(owner: "") }
+        let claimsBefore = claims
+        renew(owner: "", generation: 0) { [weak self] _ in
+            guard let self, claims == claimsBefore else { return }
+            release(owner: "")
+        }
     }
 
     /// `reply` gets `nil` if the agent can't be reached.

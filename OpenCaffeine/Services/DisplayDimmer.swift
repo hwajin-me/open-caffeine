@@ -7,6 +7,32 @@ struct IdleTime: Equatable {
     var hardware: TimeInterval
     /// By anyone, also over screen sharing or through another app.
     var session: TimeInterval
+    /// How many such inputs there were so far, as far as known: a change is input for
+    /// certain, however the times were read. `nil` where they aren't counted.
+    var hardwareEvents: UInt64?
+    var sessionEvents: UInt64?
+    /// Counts from devices only (see `onlyDevices`) aren't comparable with the system's.
+    var countsDevicesOnly = false
+
+    /// When only real devices count, given how long ago one was last used. Automation
+    /// tools post synthesized input that resets every idle counter macOS keeps, so this
+    /// is the only way to tell it apart. From elsewhere counts as automation too: screen
+    /// sharing hides the cover anyway.
+    static func onlyDevices(_ sinceDeviceInput: TimeInterval, events: UInt64? = nil) -> IdleTime {
+        let idle = max(sinceDeviceInput, 0)
+        return IdleTime(
+            hardware: idle, session: idle, hardwareEvents: events, sessionEvents: events, countsDevicesOnly: true
+        )
+    }
+
+    /// The counts say there was input since `earlier`.
+    func countsMoved(since earlier: IdleTime) -> (hardware: Bool, session: Bool) {
+        func moved(_ now: UInt64?, _ then: UInt64?) -> Bool {
+            guard let now, let then, countsDevicesOnly == earlier.countsDevicesOnly else { return false }
+            return now != then
+        }
+        return (moved(hardwareEvents, earlier.hardwareEvents), moved(sessionEvents, earlier.sessionEvents))
+    }
 }
 
 /// Seam over the black windows that cover every screen. The live implementation is
@@ -35,6 +61,9 @@ struct DimConditions: Equatable {
 ///
 /// Video and presentations get no exception: other keep-awake tools can't be told
 /// apart from them, and the delay is the user's choice.
+///
+/// "Dim Now" (`dimNow()`) darkens at once, even with the switch off, and lasts until
+/// the next input.
 final class DisplayDimmer {
     /// Times when darkening makes no sense, and a dark display must be lit first.
     enum Blocker {
@@ -45,6 +74,9 @@ final class DisplayDimmer {
 
     /// How often to look for input while dark: quick enough to feel immediate.
     static let pollInterval: TimeInterval = 0.1
+    /// How far "last used" may wobble between two looks without anyone using the Mac, on
+    /// top of how long the reads took: the counters themselves are exact.
+    static let inputTolerance: TimeInterval = 0.002
     /// Displays that just connected need a moment before their brightness can be trusted.
     static let settleTime: TimeInterval = 1
     static let assertionRetry: TimeInterval = 60
@@ -67,12 +99,22 @@ final class DisplayDimmer {
     private let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
 
     private(set) var isDimmed = false
+    /// Dark because of "Dim Now", not the delay: stays so until input, switch or not.
+    private var dimmedOnRequest = false
     private var isCovered = false
     private var blockers: Set<Blocker> = []
     /// When darkening became possible; `nil` while it isn't. Time before doesn't count
     /// as idle, so opening the lid or starting a session gives the full delay.
     private var watchingSince: TimeInterval?
-    private var lastIdle = IdleTime(hardware: 0, session: 0)
+    /// The idle times when darkening or at the last look for input.
+    private var lastLook = Look(idle: IdleTime(hardware: 0, session: 0), time: 0, spread: 0)
+
+    /// The idle times, and when they were read: within `spread / 2` of `time`.
+    private struct Look {
+        let idle: IdleTime
+        let time: TimeInterval
+        let spread: TimeInterval
+    }
     /// Someone is using the Mac from elsewhere, and might see the cover.
     private var usedRemotely = false
 
@@ -99,7 +141,7 @@ final class DisplayDimmer {
     /// Call after the session, the switch or the delay changed.
     func refresh() {
         let conditions = conditions()
-        guard conditions.enabled, conditions.sessionActive, blockers.isEmpty else {
+        guard conditions.enabled || dimmedOnRequest, conditions.sessionActive, blockers.isEmpty else {
             check.cancel()
             watchingSince = nil
             return lightUp()
@@ -119,12 +161,23 @@ final class DisplayDimmer {
         displaysDidChange()  // some may not have taken their brightness back before
     }
 
+    /// "Dim Now": dark right away, until the next input. Needs a session, which keeps
+    /// the Mac awake while the displays are dark.
+    func dimNow() {
+        guard conditions().sessionActive, blockers.isEmpty else {
+            return log.notice("No session, or nothing to dim; leaving the displays lit")
+        }
+        if watchingSince == nil { watchingSince = clock() }
+        dimmedOnRequest = true
+        if !isDimmed { goDark(look()) }
+    }
+
     /// Someone is at the Mac without having touched a key: they opened the lid.
     func userIsBack() {
         guard watchingSince != nil else { return }
         watchingSince = clock()  // the full delay from here
         lightUp()
-        dimIfIdle()
+        refresh()
     }
 
     /// A display was connected, disconnected or rearranged.
@@ -134,6 +187,7 @@ final class DisplayDimmer {
     /// plug it in is at the Mac, and any key or touch lights everything.
     func displaysDidChange() {
         if isCovered { cover.show() }
+        if isDimmed { brightness.forgetAbsentDisplays() }
         settle.after(Self.settleTime) { [weak self] in
             guard let self else { return }
             if isDimmed { return brightness.darken() }
@@ -152,21 +206,34 @@ final class DisplayDimmer {
     /// Sleeps exactly until the delay could be over, so an untouched Mac is woken once.
     private func dimIfIdle() {
         guard let watchingSince else { return }
-        let idle = idleTime()
+        let sample = look()
+        let idle = sample.idle
         let remaining = conditions().delay - min(idle.hardware, clock() - watchingSince)
         guard remaining <= 0 else {
             return check.after(max(remaining, 0.5)) { [weak self] in self?.dimIfIdle() }
         }
+        goDark(sample)
+    }
+
+    private func look() -> Look {
+        let before = clock()
+        let idle = idleTime()
+        let after = clock()
+        return Look(idle: idle, time: (before + after) / 2, spread: after - before)
+    }
+
+    private func goDark(_ sample: Look) {
         do {
             try assertion.acquire()
         } catch {
             log.error("Displays stay lit, they might go to sleep: \(String(describing: error), privacy: .public)")
-            return check.after(Self.assertionRetry) { [weak self] in self?.dimIfIdle() }
+            dimmedOnRequest = false
+            return check.after(Self.assertionRetry) { [weak self] in self?.refresh() }
         }
         isDimmed = true
         reveal.cancel()  // still covered from the last time, if the cover was waiting
         usedRemotely = false
-        lastIdle = idle
+        lastLook = sample
         log.notice("Idle, so darkening the displays")
         updateCover()
         brightness.darken()
@@ -178,15 +245,29 @@ final class DisplayDimmer {
     }
 
     private func lookForInput() {
-        let idle = idleTime()
-        // Idle time only ever grows, unless there was input.
-        if idle.hardware < lastIdle.hardware {
+        let sample = look()
+        let idle = sample.idle
+        // Input for certain where it is counted; besides, when the Mac was last used moved
+        // on. Comparing idle times instead would miss input that came right after a look
+        // that found the Mac just used. A slow read is placed less exactly in time, so it
+        // needs a bigger step, and the counts catch what that step hides.
+        let tolerance = Self.inputTolerance + (sample.spread + lastLook.spread) / 2
+        let counted = idle.countsMoved(since: lastLook.idle)
+        func wasUsed(_ idle: TimeInterval, before: TimeInterval) -> Bool {
+            (sample.time - idle) - (lastLook.time - before) > tolerance
+        }
+        if counted.hardware || wasUsed(idle.hardware, before: lastLook.idle.hardware) {
             log.notice("Input, so lighting the displays")
             lightUp()
-            return dimIfIdle()
+            return refresh()  // "Dim Now" is over: the switch decides again
         }
-        if idle.session < lastIdle.session { usedRemotely = true }
-        lastIdle = idle
+        let usedElsewhere = counted.session || wasUsed(idle.session, before: lastLook.idle.session)
+        if usedElsewhere { usedRemotely = true }
+        // Without input both place the same last use; the more exact one is kept, so a slow
+        // read can't widen what the next look is compared with and swallow input.
+        if sample.spread <= lastLook.spread || usedElsewhere {
+            lastLook = sample
+        }
         updateCover()
         pollForInput()
     }
@@ -202,6 +283,7 @@ final class DisplayDimmer {
     }
 
     private func lightUp() {
+        dimmedOnRequest = false
         guard isDimmed else { return }
         isDimmed = false
         settle.cancel()
