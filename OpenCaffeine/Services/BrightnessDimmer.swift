@@ -261,7 +261,7 @@ final class BrightnessDimmer {
         toKeepDark = []
         for display in control.displays() where ids.contains(display.id) {
             guard let level = control.brightness(of: display), level > 0 else { continue }
-            guard isFresh(confirmedAt) else { return }  // the next renewal sorts it out
+            guard isFresh(confirmedAt) else { return }  // the lease may be gone: best effort, skip
             control.setBrightness(0, of: display)
         }
     }

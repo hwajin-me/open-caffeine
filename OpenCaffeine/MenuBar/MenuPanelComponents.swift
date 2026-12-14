@@ -261,8 +261,8 @@ struct Chip: View {
     }
 }
 
-/// A half-width action button. The visible title is short so two fit side by
-/// side; VoiceOver reads the full `spokenTitle`.
+/// A compact action button. The visible title is short so the tiles of a row fit
+/// side by side; VoiceOver reads the full `spokenTitle`.
 struct ActionTile: View {
     static let shape = Chip.shape
 

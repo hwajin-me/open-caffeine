@@ -52,8 +52,8 @@ struct DurationSettingsView: View {
                 }
                 SettingsToggle(
                     "Ignore automation tools",
-                    subtitle: "Only your own mouse, trackpad and keyboard light dimmed displays, "
-                        + "not apps or scripts that control your Mac.",
+                    subtitle: "Only your own mouse, trackpad and keyboard count as use, so displays "
+                        + "dim and stay dark while apps or scripts control your Mac.",
                     isOn: $settings.ignoreAutomationInput
                 )
                 if settings.ignoreAutomationInput, needsInputMonitoring {
@@ -81,6 +81,9 @@ struct DurationSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             checkGuard()  // perhaps back from System Settings
             checkInputMonitoring()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            checkGuard()  // Dim Now from the menu may have registered the guard meanwhile
         }
     }
 
