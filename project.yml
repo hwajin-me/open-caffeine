@@ -1,5 +1,7 @@
 name: OpenCaffeine
 options:
+  # The first version that adds AppIcon.icon to the project as one file.
+  minimumXcodeGenVersion: "2.45.1"
   bundleIdPrefix: com.opencaffeine
   deploymentTarget:
     macOS: "26.0"
