@@ -19,7 +19,7 @@ full text for the complete expectations and enforcement guidelines:
 
 ## Enforcement
 
-Concerns can be reported privately to the maintainer at **sapsaldog@gmail.com**.
+Concerns can be reported privately to the maintainer at **brightdelusion@gmail.com**.
 All reports are reviewed and handled confidentially. Maintainers may remove,
 edit, or reject contributions and may restrict participants who do not follow
 this Code of Conduct.

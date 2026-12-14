@@ -7,17 +7,17 @@ against the latest released version only.
 
 | Version | Supported |
 | ------- | --------- |
-| 1.0.x   | ✅        |
-| < 1.0   | ❌        |
+| 1.2.x   | ✅        |
+| < 1.2   | ❌        |
 
 ## Reporting a vulnerability
 
 Please **do not** open a public issue for security problems.
 
 Instead, report privately via GitHub's
-[private vulnerability reporting](https://github.com/sapsaldog/open-caffeine/security/advisories/new)
+[private vulnerability reporting](https://github.com/hwajin-me/open-caffeine/security/advisories/new)
 (Security → Report a vulnerability), or email the maintainer at
-**sapsaldog@gmail.com**.
+**brightdelusion@gmail.com**.
 
 Please include:
 
