@@ -69,7 +69,7 @@ struct BrightnessJournalFile: BrightnessJournalStoring {
     static func flush(
         _ url: URL,
         fullSync: (Int32) -> Int32 = { fcntl($0, F_FULLFSYNC) },
-        sync: (Int32) -> Int32 = { fsync($0) }
+        sync: (Int32) -> Int32 = fsync
     ) throws {
         let descriptor = open(url.path, O_RDONLY)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
