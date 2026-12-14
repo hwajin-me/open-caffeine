@@ -23,6 +23,8 @@ final class CaffeineSession: ObservableObject {
 
     deinit { stop(reason: .userRequested) }
 
+    /// Starts a session, or switches a running one to `duration`. If it throws, a
+    /// running session carries on unchanged, still backed by its assertion.
     func start(_ duration: CaffeineDuration) throws {
         try assertion.acquire()
         let newState = SessionState.active(duration: duration, startedAt: clock())
@@ -42,14 +44,15 @@ final class CaffeineSession: ObservableObject {
 
     /// Re-acquires the assertion in place so a changed keep-display-awake preference
     /// takes effect on a running session. State and any expiry timer are preserved.
+    /// If that fails the old assertion is still held, so the session carries on with it:
+    /// ending it could put a Mac with its lid shut to sleep over a display preference.
     func reapplyAssertionIfActive() {
         guard state.isActive else { return }
         do {
             try assertion.acquire()
             log.notice("Re-applied sleep assertion")
         } catch {
-            log.error("Re-acquire failed, stopping: \(String(describing: error), privacy: .public)")
-            stop(reason: .userRequested)
+            log.error("Re-acquire failed, keeping the old one: \(String(describing: error), privacy: .public)")
         }
     }
 

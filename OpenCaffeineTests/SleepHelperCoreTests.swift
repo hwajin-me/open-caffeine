@@ -3,23 +3,23 @@ import XCTest
 
 /// The root helper's rules, exercised with a fake `pmset` and marker file.
 final class SleepHelperCoreTests: XCTestCase {
-    private var control: FakeSleepControl!
-    private var scheduled: [(delay: TimeInterval, work: () -> Void)] = []
-    private var core: SleepHelperCore!
-    private var idleCalls = 0
+    var control: FakeSleepControl!
+    var scheduled: [(delay: TimeInterval, work: () -> Void)] = []
+    var core: SleepHelperCore!
+    var idleCalls = 0
 
     override func setUp() {
         super.setUp()
         control = FakeSleepControl()
         scheduled = []
         idleCalls = 0
-        core = SleepHelperCore(control: control, retryInterval: 5) { [unowned self] delay, work in
+        core = SleepHelperCore(control: control, retryInterval: 5, lidGrace: 3) { [unowned self] delay, work in
             self.scheduled.append((delay, work))
         }
         core.onIdle = { [unowned self] in self.idleCalls += 1 }
     }
 
-    private func runScheduled() {
+    func runScheduled() {
         let work = scheduled
         scheduled = []
         work.forEach { $0.work() }
@@ -73,6 +73,7 @@ final class SleepHelperCoreTests: XCTestCase {
         control.disableWorks = false
         control.calls = []
         XCTAssertFalse(core.request(true, by: 1))
+        runScheduled()
         XCTAssertEqual(control.calls, ["writeMarker", "disable", "restore", "removeMarker", "sleepIfLidIsClosed"])
     }
 
@@ -108,6 +109,7 @@ final class SleepHelperCoreTests: XCTestCase {
         XCTAssertEqual(control.calls, [], "connection 2 still holds it")
 
         XCTAssertTrue(core.request(false, by: 2))
+        runScheduled()
         XCTAssertEqual(control.calls, ["restore", "removeMarker", "sleepIfLidIsClosed"])
     }
 
@@ -116,6 +118,7 @@ final class SleepHelperCoreTests: XCTestCase {
         _ = core.request(true, by: 1)
         control.calls = []
         core.connectionClosed(1)
+        runScheduled()
         XCTAssertEqual(control.calls, ["restore", "removeMarker", "sleepIfLidIsClosed"])
     }
 
@@ -134,6 +137,7 @@ final class SleepHelperCoreTests: XCTestCase {
         XCTAssertTrue(core.request(true, by: 1))
         XCTAssertTrue(core.request(false, by: 1))
         XCTAssertTrue(core.request(false, by: 1))
+        runScheduled()
         XCTAssertEqual(control.calls, ["restore", "removeMarker", "sleepIfLidIsClosed"])
     }
 
@@ -151,6 +155,8 @@ final class SleepHelperCoreTests: XCTestCase {
         XCTAssertEqual(scheduled.map(\.delay), [5])
 
         control.pmsetWorks = true
+        runScheduled()
+        XCTAssertEqual(control.calls, ["restore", "restore", "removeMarker"])
         runScheduled()
         XCTAssertEqual(control.calls, ["restore", "restore", "removeMarker", "sleepIfLidIsClosed"])
         XCTAssertFalse(control.hasMarker)
@@ -205,7 +211,9 @@ final class SleepHelperCoreTests: XCTestCase {
     func testRecoveryRestoresSleepLeftDisabledByAnEarlierRun() {
         control.hasMarker = true
         core.recover()
+        runScheduled()
         XCTAssertEqual(control.calls, ["restore", "removeMarker", "sleepIfLidIsClosed"])
+        XCTAssertEqual(idleCalls, 1, "nobody connected, so nothing is left to do")
     }
 
     func testRecoveryWithoutAMarkerDoesNothing() {
@@ -220,6 +228,8 @@ final class SleepHelperCoreTests: XCTestCase {
         core.connectionClosed(1)
         XCTAssertEqual(idleCalls, 0, "the restore still has to succeed")
         control.pmsetWorks = true
+        runScheduled()
+        XCTAssertEqual(idleCalls, 0, "the lid still has to be checked")
         runScheduled()
         XCTAssertEqual(idleCalls, 1)
     }
@@ -312,47 +322,5 @@ extension SleepHelperCoreTests {
         control.calls = []
         XCTAssertFalse(core.request(true, by: 2))
         XCTAssertEqual(control.calls, [])
-    }
-}
-
-/// Stands in for `pmset` and the marker file; records every call in order.
-final class FakeSleepControl: SleepControlling {
-    var calls: [String] = []
-    var hasMarker = false
-    var markerWritable = true
-    var disableWorks = true
-    var restoreWorks = true
-    /// The setting as the fake kernel holds it.
-    private(set) var disabled = false
-
-    var pmsetWorks: Bool {
-        get { disableWorks && restoreWorks }
-        set {
-            disableWorks = newValue
-            restoreWorks = newValue
-        }
-    }
-
-    func writeMarker() -> Bool {
-        calls.append("writeMarker")
-        guard markerWritable else { return false }
-        hasMarker = true
-        return true
-    }
-
-    func removeMarker() {
-        calls.append("removeMarker")
-        hasMarker = false
-    }
-
-    func setSleepDisabled(_ value: Bool) -> Bool {
-        calls.append(value ? "disable" : "restore")
-        let works = value ? disableWorks : restoreWorks
-        if works { disabled = value }
-        return works
-    }
-
-    func sleepIfLidIsClosed() {
-        calls.append("sleepIfLidIsClosed")
     }
 }

@@ -94,7 +94,7 @@ private let control = PMSetSleepControl(
     now: { Date() },
     pause: { Thread.sleep(forTimeInterval: $0) }
 )
-private let core = SleepHelperCore(control: control, retryInterval: 5) { delay, work in
+private let core = SleepHelperCore(control: control, retryInterval: 5, lidGrace: 5) { delay, work in
     DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
 }
 core.onIdle = {

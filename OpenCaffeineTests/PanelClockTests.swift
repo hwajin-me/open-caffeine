@@ -41,6 +41,13 @@ final class PanelClockTests: XCTestCase {
         XCTAssertEqual(clock.now, date.value)
     }
 
+    func testTimerLeavesMacOSRoomToGroupWakeUps() throws {
+        let clock = makeClock(interval: 1)
+        clock.start()
+        defer { clock.stop() }
+        XCTAssertEqual(try XCTUnwrap(clock.timer).tolerance, 0.1, accuracy: 0.001)
+    }
+
     func testTickRefreshesNow() {
         let clock = makeClock()
         date.advance(by: 1)

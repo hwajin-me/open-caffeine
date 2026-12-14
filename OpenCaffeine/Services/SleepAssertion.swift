@@ -4,6 +4,8 @@ import os.log
 
 protocol SleepAssertionProviding: AnyObject {
     var isActive: Bool { get }
+    /// Takes the assertions for the current settings, replacing any already held with
+    /// no gap in between. If it throws, whatever was held before is still held.
     func acquire() throws
     func release()
 }
@@ -40,7 +42,6 @@ final class SleepAssertion: SleepAssertionProviding {
     deinit { release() }
 
     func acquire() throws {
-        if isActive { release() }
         var acquired: [IOPMAssertionID] = []
         for type in kind().ioKitAssertionTypes {
             var newID: IOPMAssertionID = 0
@@ -52,7 +53,11 @@ final class SleepAssertion: SleepAssertionProviding {
             }
             acquired.append(newID)
         }
+        // Only now let go of the old ones: in a gap with none held the display, or the
+        // whole Mac, could go to sleep.
+        let replaced = assertionIDs
         assertionIDs = acquired
+        releaseAll(replaced)
         log.notice("Acquired sleep assertions \(String(describing: acquired), privacy: .public)")
     }
 

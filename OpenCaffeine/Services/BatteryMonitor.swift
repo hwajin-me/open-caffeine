@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import IOKit.ps
 import os.log
@@ -42,6 +43,7 @@ final class BatteryMonitor {
     private let onLow: () -> Void
     private let onChange: () -> Void
     private var runLoopSource: CFRunLoopSource?
+    private var thresholdObserver: AnyCancellable?
 
     init(
         provider: BatteryProvider = SystemBatteryProvider(),
@@ -60,10 +62,34 @@ final class BatteryMonitor {
     /// Called synchronously by tests and by the IOPS callback (which runs on the main runloop).
     func evaluate() {
         onChange()
+        checkCharge()
+    }
+
+    private func checkCharge() {
         let snapshot = provider.currentBattery()
         let limit = threshold()
         guard limit > 0, snapshot.hasBattery, snapshot.percent < limit else { return }
         onLow()
+    }
+
+    /// Checks the charge again when the threshold changes, so raising it above the
+    /// current charge takes effect now rather than at the next battery reading.
+    ///
+    /// - Parameters:
+    ///   - changes: Fires after any setting changed; ignored if the threshold didn't.
+    ///   - settle: How long the threshold must stay put first, so dragging the slider
+    ///     past the current charge and back doesn't end the session.
+    func observeThreshold<Changes: Publisher>(
+        changes: Changes,
+        settle: RunLoop.SchedulerTimeType.Stride = 1
+    ) where Changes.Failure == Never {
+        thresholdObserver = changes
+            .map { [threshold] _ in threshold() }
+            .prepend(threshold())
+            .removeDuplicates()
+            .dropFirst()
+            .debounce(for: settle, scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.checkCharge() }
     }
 
     func startObserving() {

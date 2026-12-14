@@ -1,3 +1,4 @@
+import Combine
 @testable import OpenCaffeine
 import XCTest
 
@@ -42,6 +43,38 @@ final class BatteryMonitorTests: XCTestCase {
         monitor.evaluate()
         monitor.evaluate()
         XCTAssertEqual(changes, 2)
+    }
+
+    /// Counts low-battery calls at 30% charge while `steps` set the threshold in turn.
+    private func lowCalls(startingAt start: Int, steps: [Int]) -> Int {
+        var threshold = start
+        var calls = 0
+        let changes = PassthroughSubject<Void, Never>()
+        let monitor = BatteryMonitor(
+            provider: FakeBatteryProvider(hasBattery: true, percent: 30),
+            threshold: { threshold },
+            onLow: { calls += 1 }
+        )
+        monitor.observeThreshold(changes: changes, settle: 0.05)
+        for step in steps {
+            threshold = step
+            changes.send()
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        return calls
+    }
+
+    func testRaisingTheThresholdAboveTheChargeTakesEffect() {
+        XCTAssertEqual(lowCalls(startingAt: 10, steps: [50]), 1)
+    }
+
+    func testDraggingTheThresholdChecksOnlyWhereItEndsUp() {
+        XCTAssertEqual(lowCalls(startingAt: 10, steps: [20, 40, 60]), 1)
+        XCTAssertEqual(lowCalls(startingAt: 10, steps: [40, 20]), 0, "passed over the charge and came back")
+    }
+
+    func testOtherSettingsDoNotTriggerACheck() {
+        XCTAssertEqual(lowCalls(startingAt: 50, steps: [50, 50]), 0)
     }
 
     func testHandleNotificationWithNilContextIsNoOp() {

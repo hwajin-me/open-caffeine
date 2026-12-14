@@ -60,6 +60,29 @@ final class SleepAssertionTests: XCTestCase {
         XCTAssertTrue(assertion.isActive)
     }
 
+    /// A moment with nothing held could let the display or the Mac go to sleep.
+    func testReacquireLeavesNoGap() throws {
+        let api = FakePowerAssertionAPI()
+        let assertion = SleepAssertion(api: api)
+        try assertion.acquire()
+        try assertion.acquire()
+        XCTAssertEqual(api.events, ["create 1", "create 2", "create 3", "create 4", "release 1", "release 2"])
+        assertion.release()
+        XCTAssertEqual(api.releasedIDs, [1, 2, 3, 4], "nothing leaks")
+    }
+
+    func testAFailedReacquireKeepsWhatWasHeld() throws {
+        let api = FakePowerAssertionAPI()
+        let assertion = SleepAssertion(api: api)
+        try assertion.acquire()
+        api.failingCreateCall = 4
+        XCTAssertThrowsError(try assertion.acquire())
+        XCTAssertTrue(assertion.isActive)
+        XCTAssertEqual(api.releasedIDs, [3], "only the new half goes")
+        assertion.release()
+        XCTAssertEqual(api.releasedIDs, [3, 1, 2])
+    }
+
     func testReacquireSwitchesToTheCurrentKind() throws {
         let api = FakePowerAssertionAPI()
         var kind = SleepAssertionKind.displayAndSystem
@@ -113,18 +136,22 @@ final class FakePowerAssertionAPI: PowerAssertionAPI {
     var releaseResult: IOReturn = kIOReturnSuccess
     private(set) var createdTypes: [String] = []
     private(set) var releasedIDs: [IOPMAssertionID] = []
+    /// Successful creations and all releases, in order.
+    private(set) var events: [String] = []
     private var nextID: IOPMAssertionID = 1
 
     func create(type: String, reason: String, id: inout IOPMAssertionID) -> IOReturn {
         createdTypes.append(type)
         if createdTypes.count == failingCreateCall { return kIOReturnError }
         id = nextID
+        events.append("create \(id)")
         nextID += 1
         return kIOReturnSuccess
     }
 
     func release(id: IOPMAssertionID) -> IOReturn {
         releasedIDs.append(id)
+        events.append("release \(id)")
         return releaseResult
     }
 }

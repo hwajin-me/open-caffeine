@@ -9,7 +9,7 @@ final class PanelClock: ObservableObject {
 
     private let interval: TimeInterval
     private let currentDate: () -> Date
-    private var timer: Timer?
+    private(set) var timer: Timer?
 
     init(interval: TimeInterval = 1, currentDate: @escaping () -> Date = Date.init) {
         self.interval = interval
@@ -27,6 +27,7 @@ final class PanelClock: ObservableObject {
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        timer.tolerance = interval / 10  // lets macOS group the wake-up with others
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }

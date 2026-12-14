@@ -131,8 +131,27 @@ final class AppSettingsTests: XCTestCase {
         let settings = AppSettings(defaults: store.defaults)
         let changed = expectation(description: "objectWillChange forwarded")
         settings.objectWillChange.sink { _ in changed.fulfill() }.store(in: &cancellables)
-        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: store.defaults)
         wait(for: [changed], timeout: 2.0)
+    }
+
+    func testObjectWillChangeFollowsARealWrite() {
+        let settings = AppSettings(defaults: store.defaults)
+        let changed = expectation(description: "objectWillChange forwarded")
+        changed.assertForOverFulfill = false
+        settings.objectWillChange.sink { _ in changed.fulfill() }.store(in: &cancellables)
+        store.defaults.set(30, forKey: "sleepBelowBatteryPercent")
+        wait(for: [changed], timeout: 2.0)
+        XCTAssertEqual(settings.sleepBelowBatteryPercent, 30)
+    }
+
+    func testObjectWillChangeIgnoresOtherStores() {
+        let settings = AppSettings(defaults: store.defaults)
+        let changed = expectation(description: "nothing of ours changed")
+        changed.isInverted = true
+        settings.objectWillChange.sink { _ in changed.fulfill() }.store(in: &cancellables)
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults())
+        wait(for: [changed], timeout: 0.3)
     }
 
     func testWritesGoToTheInjectedStore() {

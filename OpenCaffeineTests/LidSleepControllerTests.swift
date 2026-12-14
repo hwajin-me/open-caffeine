@@ -2,22 +2,22 @@
 import XCTest
 
 final class LidSleepControllerTests: XCTestCase {
-    private var conditions = LidSleepConditions(
+    var conditions = LidSleepConditions(
         enabled: true,
         sessionActive: true,
         helperApproved: true,
         power: PowerStatus(onBattery: false, batteryPercent: 80),
         thermal: .nominal
     )
-    private var helper: MockSleepDisabler!
-    private var display: MockDisplaySleeper!
-    private var system: MockSystemSleeper!
+    var helper: MockSleepDisabler!
+    var display: MockDisplaySleeper!
+    var system: MockSystemSleeper!
     /// What `Clamshell` would say: lid shut and macOS would sleep for it.
-    private var lidClosedAndShouldSleep = false
-    private var scheduled: [(delay: TimeInterval, work: () -> Void)] = []
+    var lidClosedAndShouldSleep = false
+    var scheduled: [(delay: TimeInterval, work: () -> Void)] = []
     /// What the kernel's `SleepDisabled` flag reads.
-    private var kernelSleepDisabled: Bool? = false
-    private var controller: LidSleepController!
+    var kernelSleepDisabled: Bool? = false
+    var controller: LidSleepController!
 
     override func setUp() {
         super.setUp()
@@ -38,7 +38,7 @@ final class LidSleepControllerTests: XCTestCase {
         )
     }
 
-    private func runScheduled() {
+    func runScheduled() {
         let work = scheduled
         scheduled = []
         work.forEach { $0.work() }
@@ -221,139 +221,5 @@ final class LidSleepControllerTests: XCTestCase {
         XCTAssertEqual(controller.state, .off)
         runScheduled()
         XCTAssertEqual(helper.requests, [true, false], "one release to be sure, then nothing more")
-    }
-}
-
-// MARK: - Helper restarts and the lid
-
-extension LidSleepControllerTests {
-
-    /// The helper crashed and launchd restarted it (it put sleep back while recovering).
-    func testReappliesTheHoldAfterTheHelperRestarts() {
-        controller.refresh()
-        controller.helperInterrupted()
-        XCTAssertEqual(helper.requests, [true, true])
-        XCTAssertEqual(controller.state, .active)
-    }
-
-    func testMakesSureSleepIsBackAfterARestartWhileOff() {
-        controller.refresh()
-        conditions.sessionActive = false
-        controller.refresh()
-        controller.helperInterrupted()
-        XCTAssertEqual(helper.requests, [true, false, false])
-    }
-
-    /// Unregistered or refused: what this app holds is unknown now; the kernel's
-    /// flag only decides whether to warn.
-    func testAHelperThatIsGoneAndPutSleepBackHoldsNothing() {
-        controller.refresh()
-        conditions.helperApproved = false
-        kernelSleepDisabled = false
-        helper.accepts = false
-        controller.helperInvalidated()
-        XCTAssertEqual(controller.state, .needsApproval, "no warning: sleep is back")
-        XCTAssertEqual(helper.requests, [true, false])
-    }
-
-    /// Approval came back before the old connection's invalidation arrived: the
-    /// kernel still says disabled, but the hold must come from the new connection.
-    func testAskedAgainForTheHoldWhenStillWantedAfterTheHelperIsGone() {
-        controller.refresh()
-        kernelSleepDisabled = true
-        controller.helperInvalidated()
-        XCTAssertEqual(helper.requests, [true, true])
-        XCTAssertEqual(controller.state, .active)
-    }
-
-    /// The helper went away while the app runs (approval revoked) with the lid shut:
-    /// nothing may re-check the lid, so the app puts the Mac to sleep.
-    func testSleepsAShutLidWhenTheHelperGoesAwayWhileTheAppRuns() {
-        controller.refresh()
-        lidClosedAndShouldSleep = true
-        kernelSleepDisabled = false
-        controller.helperInvalidated()
-        XCTAssertEqual(system.sleepCount, 1)
-    }
-
-    /// Quitting or a system shutdown also closes the connection: no sleep then.
-    func testDoesNotSleepTheMacWhileTheAppIsQuitting() {
-        controller.refresh()
-        lidClosedAndShouldSleep = true
-        controller.appWillTerminate()
-        controller.helperInvalidated()
-        XCTAssertEqual(system.sleepCount, 0)
-    }
-
-    func testDoesNotAskForSleepThatCannotHappen() {
-        controller.refresh()
-        lidClosedAndShouldSleep = true
-        kernelSleepDisabled = true
-        controller.helperInvalidated()
-        XCTAssertEqual(system.sleepCount, 0)
-    }
-
-    func testLeavesAnOpenLidAwakeWhenTheHelperGoesAway() {
-        controller.refresh()
-        controller.helperInvalidated()
-        XCTAssertEqual(system.sleepCount, 0)
-    }
-
-    func testSurvivesASystemSleepFailure() {
-        controller.refresh()
-        lidClosedAndShouldSleep = true
-        system.error = NSError(domain: "test", code: 4)
-        controller.helperInvalidated()
-        XCTAssertEqual(system.sleepCount, 1)
-    }
-
-    func testAHelperThatIsGoneButLeftSleepDisabledIsShown() {
-        controller.refresh()
-        conditions.helperApproved = false
-        kernelSleepDisabled = true
-        helper.accepts = false
-        controller.helperInvalidated()
-        XCTAssertEqual(controller.state, .restoreFailed)
-        XCTAssertEqual(helper.requests, [true, false])
-    }
-
-    func testAnUnreadableFlagAfterTheHelperIsGoneIsTreatedAsUnknown() {
-        controller.refresh()
-        conditions.helperApproved = false
-        kernelSleepDisabled = nil
-        controller.helperInvalidated()
-        XCTAssertEqual(helper.requests, [true, false], "makes sure with a release")
-        XCTAssertEqual(controller.state, .needsApproval)
-    }
-
-    // MARK: Closing the lid
-
-    /// With nothing else lit, the built-in display goes dark instead of glowing under the lid.
-    func testClosingTheLidTurnsTheDisplayOffWhileActive() {
-        controller.refresh()
-        controller.lidDidClose(externalDisplayCount: 0)
-        XCTAssertEqual(display.sleepCount, 1)
-    }
-
-    /// `displaysleepnow` would blank an external monitor too (closed-display setups).
-    func testClosingTheLidLeavesExternalDisplaysOn() {
-        controller.refresh()
-        controller.lidDidClose(externalDisplayCount: 1)
-        XCTAssertEqual(display.sleepCount, 0)
-    }
-
-    func testClosingTheLidDoesNothingWhenLidModeIsOff() {
-        conditions.enabled = false
-        controller.refresh()
-        controller.lidDidClose(externalDisplayCount: 0)
-        XCTAssertEqual(display.sleepCount, 0)
-    }
-
-    func testClosingTheLidSurvivesADisplaySleepFailure() {
-        display.error = NSError(domain: "test", code: 1)
-        controller.refresh()
-        controller.lidDidClose(externalDisplayCount: 0)
-        XCTAssertEqual(display.sleepCount, 1)
-        XCTAssertEqual(controller.state, .active)
     }
 }

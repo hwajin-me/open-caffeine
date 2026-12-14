@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- With the lid closed, an external display connected and the Mac on power,
+  starting, stopping or switching a session no longer puts the Mac to sleep.
+- Stopping a session and starting another within a few seconds no longer puts a
+  Mac with its lid closed to sleep in between.
+- Changing a running session's duration or display setting no longer leaves a
+  moment in which the Mac isn't kept awake.
+- Raising the low-battery limit above the current charge now ends a running
+  session right away instead of at the next battery reading.
+
 ## [1.1.0] - 2026-11-25
 
 ### Added

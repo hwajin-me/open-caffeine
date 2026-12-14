@@ -22,6 +22,7 @@ final class LidMonitor {
     }
 
     private let onClose: () -> Void
+    private var lid = LidTransition(closed: false)
     private var port: IONotificationPortRef?
     private var notifier: io_object_t = 0
 
@@ -33,6 +34,7 @@ final class LidMonitor {
 
     func start() {
         guard port == nil, let port = IONotificationPortCreate(kIOMainPortDefault) else { return }
+        lid = LidTransition(closed: Clamshell.current()?.closed ?? false)
         IONotificationPortSetDispatchQueue(port, .main)
         let context = Unmanaged.passUnretained(self).toOpaque()
         let result = Self.withRootDomain { root in
@@ -58,7 +60,7 @@ final class LidMonitor {
 
     fileprivate func handle(message: UInt32, argument: UnsafeMutableRawPointer?) {
         guard message == Self.clamshellStateChange else { return }
-        if Int(bitPattern: argument) & Int(kClamshellStateBit) != 0 { onClose() }
+        if lid.justClosed(Int(bitPattern: argument) & Int(kClamshellStateBit) != 0) { onClose() }
     }
 
     private static func withRootDomain<T>(_ body: (io_service_t) -> T) -> T? {

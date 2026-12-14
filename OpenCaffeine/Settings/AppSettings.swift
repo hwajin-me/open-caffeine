@@ -67,9 +67,10 @@ final class AppSettings: ObservableObject {
 
         // @AppStorage drives SwiftUI view updates but does not forward through
         // ObservableObject.objectWillChange. Bridge UserDefaults changes so
-        // non-View subscribers (menubar controller, etc.) get Combine signals.
+        // non-View subscribers (menubar controller, etc.) get Combine signals. Only
+        // this store's: other suites in the process hold none of these settings.
         defaultsObserver = NotificationCenter.default
-            .publisher(for: UserDefaults.didChangeNotification)
+            .publisher(for: UserDefaults.didChangeNotification, object: store)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.objectWillChange.send() }
     }

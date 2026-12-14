@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onChange: { [weak self] in self?.refreshLidMode() }
         )
         monitor.startObserving()
+        monitor.observeThreshold(changes: settings.objectWillChange)
         batteryMonitor = monitor
     }
 

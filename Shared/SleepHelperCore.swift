@@ -20,27 +20,40 @@ protocol SleepControlling: AnyObject {
 /// or crashes). The marker is written before disabling and removed only once sleep
 /// is confirmed back, a failed restore is retried until it works, and a launch that
 /// finds a marker undoes the earlier run. macOS decides about sleep when the lid
-/// closes, so after an owned restore a shut lid gets the Mac to sleep.
+/// closes, so after an owned restore a shut lid gets the Mac to sleep — once
+/// `lidGrace` has passed with nobody holding sleep again, so stopping a session and
+/// starting another doesn't sleep the Mac in between.
 final class SleepHelperCore {
     typealias Scheduler = (TimeInterval, @escaping () -> Void) -> Void
 
-    /// Runs when there is nothing left to do: no connections, holders, or pending restore.
+    /// Runs when there is nothing left to do: no connections, holders, pending
+    /// restore, or lid check.
     var onIdle: () -> Void = {}
 
     private let control: SleepControlling
     private let retryInterval: TimeInterval
+    private let lidGrace: TimeInterval
     private let schedule: Scheduler
     private var holders: Set<Int> = []
     private var openConnections = 0
     private var restorePending = false
-    /// Set by an owned release (or recovery): once sleep is back, sleep a shut lid.
+    /// Set by an owned release (or recovery) until the lid has been checked: once
+    /// sleep has been back for `lidGrace`, sleep a shut lid.
     private var sleepAfterRestore = false
+    /// Bumped for every new lid check, so one left from an earlier release does nothing.
+    private var lidCheckGeneration = 0
     private var retryScheduled = false
     private var terminating = false
 
-    init(control: SleepControlling, retryInterval: TimeInterval, schedule: @escaping Scheduler) {
+    init(
+        control: SleepControlling,
+        retryInterval: TimeInterval,
+        lidGrace: TimeInterval,
+        schedule: @escaping Scheduler
+    ) {
         self.control = control
         self.retryInterval = retryInterval
+        self.lidGrace = lidGrace
         self.schedule = schedule
     }
 
@@ -77,7 +90,7 @@ final class SleepHelperCore {
     }
 
     func idleCheck() {
-        guard openConnections <= 0, holders.isEmpty, !restorePending else { return }
+        guard openConnections <= 0, holders.isEmpty, !restorePending, !sleepAfterRestore else { return }
         onIdle()
     }
 
@@ -87,9 +100,12 @@ final class SleepHelperCore {
     ///
     /// It never puts the Mac to sleep here: it can't tell a revoked approval (macOS
     /// keeps running) from a shutdown. The app can, and sleeps a shut lid itself
-    /// when the helper goes away while it is still running.
+    /// when the helper goes away holding sleep for it. So a lid check still waiting,
+    /// or one a pending restore would start, is dropped: sleeping now could stall a
+    /// shutdown, and with sleep back the Mac still idles to sleep.
     func terminate(attempts: Int, retryInterval: TimeInterval, completion: @escaping (Bool) -> Void) {
         terminating = true
+        sleepAfterRestore = false
         let wasHeld = !holders.isEmpty
         holders.removeAll()
         guard wasHeld || restorePending || control.hasMarker else { return completion(true) }
@@ -104,7 +120,6 @@ final class SleepHelperCore {
     ) {
         if control.setSleepDisabled(false) {
             restorePending = false
-            sleepAfterRestore = false
             control.removeMarker()
             return completion(true)
         }
@@ -144,11 +159,21 @@ final class SleepHelperCore {
         }
         restorePending = false
         control.removeMarker()
-        if sleepAfterRestore {
+        if sleepAfterRestore { scheduleLidCheck() }
+        return true
+    }
+
+    /// Disabling sleep again or terminating clears `sleepAfterRestore`, which calls
+    /// the check off; if sleep is off again for now, the next restore starts a new one.
+    private func scheduleLidCheck() {
+        lidCheckGeneration += 1
+        let generation = lidCheckGeneration
+        schedule(lidGrace) { [weak self] in
+            guard let self, generation == lidCheckGeneration, sleepAfterRestore, !restorePending else { return }
             sleepAfterRestore = false
             control.sleepIfLidIsClosed()
+            idleCheck()
         }
-        return true
     }
 
     private func scheduleRetry() {

@@ -25,7 +25,9 @@ final class LidSleepEndToEndTests: XCTestCase {
     func testReenablingAfterAFailedReleaseKeepsSleepBlockedEndToEnd() {
         let power = FakeSleepControl()
         var helperRetries: [() -> Void] = []
-        let core = SleepHelperCore(control: power, retryInterval: 5) { _, work in helperRetries.append(work) }
+        let core = SleepHelperCore(control: power, retryInterval: 5, lidGrace: 3) { _, work in
+            helperRetries.append(work)
+        }
         core.connectionOpened()
         let endToEnd = LidSleepController(
             conditions: { [unowned self] in self.conditions },
@@ -48,6 +50,32 @@ final class LidSleepEndToEndTests: XCTestCase {
         helperRetries.forEach { $0() }
         runScheduled()
         XCTAssertEqual(endToEnd.state, .active)
+        XCTAssertTrue(power.disabled)
+        XCTAssertFalse(power.calls.contains("sleepIfLidIsClosed"))
+    }
+
+    /// The reported bug: stop a session, start another a moment later, lid shut.
+    func testStoppingAndStartingAgainDoesNotSleepTheMac() {
+        let power = FakeSleepControl()
+        var helperWork: [() -> Void] = []
+        let core = SleepHelperCore(control: power, retryInterval: 5, lidGrace: 3) { _, work in
+            helperWork.append(work)
+        }
+        core.connectionOpened()
+        let endToEnd = LidSleepController(
+            conditions: { [unowned self] in self.conditions },
+            helper: InProcessHelper(core: core),
+            display: MockDisplaySleeper(),
+            system: MockSystemSleeper(),
+            closedLidShouldSleep: { true },
+            sleepDisabledNow: { power.disabled },
+            schedule: { [unowned self] delay, work in self.scheduled.append((delay, work)) }
+        )
+        for sessionActive in [true, false, true] {
+            conditions.sessionActive = sessionActive
+            endToEnd.refresh()
+        }
+        helperWork.forEach { $0() }
         XCTAssertTrue(power.disabled)
         XCTAssertFalse(power.calls.contains("sleepIfLidIsClosed"))
     }

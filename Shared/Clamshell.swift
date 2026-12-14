@@ -1,19 +1,34 @@
 import Foundation
-import IOKit.pwr_mgt
 
-/// A MacBook's lid as IOPMrootDomain reports it. Used by the app and the helper.
+/// A MacBook's lid, and whether macOS should be asleep because it is shut. Used by
+/// the app and the helper; `current()` (ClamshellReader) fills it in from IOKit.
 struct Clamshell: Equatable {
     /// The lid is shut.
     var closed: Bool
-    /// macOS sleeps for a shut lid — false in closed-display mode (external display on power).
+    /// The kernel's `AppleClamshellCausesSleep`. Not enough on its own: it has been
+    /// seen at "yes" with the lid shut, external displays in use and AC power.
     var causesSleep: Bool
+    var externalDisplayConnected: Bool
+    var onACPower: Bool
+
+    /// Closed-display mode: Macs keep running shut with an external display on AC power.
+    var inClosedDisplayMode: Bool { closed && externalDisplayConnected && onACPower }
 
     /// A shut lid that should have the Mac asleep.
-    var shouldSleep: Bool { closed && causesSleep }
+    var shouldSleep: Bool { closed && causesSleep && !inClosedDisplayMode }
 
-    /// `nil` on Macs without a lid.
-    static func current() -> Clamshell? {
-        guard let closed = RootDomain.flag(kAppleClamshellStateKey) else { return nil }
-        return Clamshell(closed: closed, causesSleep: RootDomain.flag(kAppleClamshellCausesSleepKey) ?? true)
+    /// Whether any of these `IOMobileFramebuffer` property sets is an external output
+    /// with a monitor attached. Apple silicon lists every external output whether or
+    /// not it is in use; only those with a monitor describe it in `DisplayAttributes`.
+    /// Intel Macs have no such services, which leaves the decision to `causesSleep`.
+    static func hasExternalDisplay(framebuffers: [[String: Any]]) -> Bool {
+        framebuffers.contains { framebuffer in
+            guard framebuffer[externalKey] as? Bool == true,
+                  let attributes = framebuffer[displayAttributesKey] as? [String: Any] else { return false }
+            return !attributes.isEmpty
+        }
     }
+
+    static let externalKey = "external"
+    static let displayAttributesKey = "DisplayAttributes"
 }

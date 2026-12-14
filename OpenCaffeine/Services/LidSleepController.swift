@@ -46,12 +46,19 @@ final class LidSleepController: ObservableObject {
     private var confirmed: Bool? = false
     /// The request on the wire, if any.
     private var inFlight: Bool?
+    /// This app asked for a hold and no release of it has been confirmed since.
+    private var mayHold = false
     /// Consecutive refused requests: drive the backoff and the warnings.
     private var failures = 0
     private var retryPending = false
     /// Bumped to cancel a waiting retry.
     private var retryGeneration = 0
     private var appTerminating = false
+    /// How long a lost helper may take to put sleep back, or a new one to hold it
+    /// again, before a shut lid sleeps the Mac.
+    private static let lidGrace: TimeInterval = 5
+    /// Bumped for every new lid check, so only the latest one counts.
+    private var lidCheckGeneration = 0
 
     init(
         conditions: @escaping () -> LidSleepConditions,
@@ -99,18 +106,32 @@ final class LidSleepController: ObservableObject {
     ///
     /// If the app keeps running (approval revoked, not quitting or a shutdown) and
     /// the lid is shut with sleep back, nothing may re-check the lid, so put the Mac
-    /// to sleep as the closed lid would have.
+    /// to sleep as the closed lid would have — unless the hold is back in a moment,
+    /// or this app wasn't keeping the Mac awake in the first place.
     func helperInvalidated() {
+        let mayHaveHeld = mayHold
         confirmed = nil
-        if !appTerminating, closedLidShouldSleep(), sleepDisabledNow() == false {
-            log.notice("Helper gone with the lid shut; sleeping now")
-            do {
-                try system.sleepNow()
-            } catch {
-                log.error("Sleep request failed: \(String(describing: error), privacy: .public)")
-            }
-        }
         refresh()
+        guard mayHaveHeld else { return }
+        lidCheckGeneration += 1
+        let generation = lidCheckGeneration
+        schedule(Self.lidGrace) { [weak self] in
+            guard let self, generation == lidCheckGeneration else { return }
+            sleepAShutLidWithoutHelper()
+        }
+    }
+
+    private func sleepAShutLidWithoutHelper() {
+        guard !appTerminating, confirmed != true, sleepDisabledNow() == false else { return }
+        // The hold is gone. Retries may keep losing the helper; sleep only once for it.
+        mayHold = false
+        guard closedLidShouldSleep() else { return }
+        log.notice("Helper gone with the lid shut; sleeping now")
+        do {
+            try system.sleepNow()
+        } catch {
+            log.error("Sleep request failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// The app is quitting (or the Mac shutting down): the helper connection is about
@@ -135,6 +156,7 @@ final class LidSleepController: ObservableObject {
         guard inFlight == nil, !retryPending, confirmed != desired else { return }
         let value = desired
         inFlight = value
+        if value { mayHold = true }
         helper.setSleepDisabled(value) { [weak self] accepted in
             self?.finish(value, accepted: accepted)
         }
@@ -144,6 +166,7 @@ final class LidSleepController: ObservableObject {
         inFlight = nil
         if accepted {
             confirmed = value
+            if !value { mayHold = false }
             failures = 0
         } else {
             // A refusal says nothing reliable about what this app still holds (the

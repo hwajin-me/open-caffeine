@@ -109,11 +109,24 @@ final class CaffeineSessionTests: XCTestCase {
         XCTAssertTrue(session.state.isActive)
     }
 
-    func testReapplyFailureStopsSession() throws {
+    /// The old assertion is still held, so the session is still true to its word.
+    func testReapplyFailureKeepsTheSessionAndItsAssertion() throws {
         try session.start(.forever)
         assertion.acquireError = NSError(domain: "test", code: 1)
         session.reapplyAssertionIfActive()
-        XCTAssertEqual(session.state, .idle)
+        XCTAssertTrue(session.state.isActive)
+        XCTAssertTrue(assertion.isActive)
+        session.stop()
+        XCTAssertFalse(assertion.isActive)
+    }
+
+    func testAFailedSwitchOfDurationLeavesTheRunningSessionAlone() throws {
+        try session.start(.forever)
+        let before = session.state
+        assertion.acquireError = NSError(domain: "test", code: 1)
+        XCTAssertThrowsError(try session.start(.minutes(5)))
+        XCTAssertEqual(session.state, before)
+        XCTAssertTrue(assertion.isActive)
     }
 }
 

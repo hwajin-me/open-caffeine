@@ -6,17 +6,16 @@ import IOKit.ps
 /// in `BatterySnapshotParser` and is fully unit-tested.
 struct SystemBatteryProvider: BatteryProvider, PowerStatusProviding {
     func currentBattery() -> (hasBattery: Bool, percent: Int) {
-        BatterySnapshotParser.parse(Self.powerSourceDescriptions())
+        BatterySnapshotParser.parse(Self.descriptions(in: IOPSCopyPowerSourcesInfo().takeRetainedValue()))
     }
 
     func currentPowerStatus() -> PowerStatus {
         let snapshot = IOPSCopyPowerSourcesInfo().takeRetainedValue()
         let type = IOPSGetProvidingPowerSourceType(snapshot)?.takeUnretainedValue() as String?
-        return BatterySnapshotParser.powerStatus(providingType: type, descriptions: Self.powerSourceDescriptions())
+        return BatterySnapshotParser.powerStatus(providingType: type, descriptions: Self.descriptions(in: snapshot))
     }
 
-    static func powerSourceDescriptions() -> [[String: AnyObject]] {
-        let snapshot = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+    private static func descriptions(in snapshot: CFTypeRef) -> [[String: AnyObject]] {
         let sources = IOPSCopyPowerSourcesList(snapshot).takeRetainedValue() as [CFTypeRef]
         return sources.compactMap {
             IOPSGetPowerSourceDescription(snapshot, $0)?.takeUnretainedValue() as? [String: AnyObject]
