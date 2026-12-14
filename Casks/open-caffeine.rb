@@ -1,6 +1,6 @@
 cask "open-caffeine" do
-  version "1.3.0"
-  sha256 "60fc85fe56221c7e0e04e7c07adaf1bbef732d2ad48bd7bf8418661eac669ece"
+  version "1.4.0"
+  sha256 "5e11a4d323bf7a3a25f257992c7862c5837fd5523aee598e15a3d8bcea407e60"
 
   url "https://github.com/hwajin-me/open-caffeine/releases/download/v#{version}/Open-Caffeine-#{version}.zip"
   name "Open Caffeine"
@@ -17,7 +17,27 @@ cask "open-caffeine" do
 
   app "Open Caffeine.app"
 
-  uninstall quit: "com.opencaffeine.OpenCaffeine"
+  # Homebrew runs this on upgrade and reinstall too, where the app keeps the lid
+  # helper's approval; it finds out by itself (see CommandLineMode.swift). The shell is
+  # there because a missing script, if the app was deleted by hand, is an error.
+  uninstall quit:   "com.opencaffeine.OpenCaffeine",
+            script: {
+              executable: "/bin/sh",
+              args:       ["-c", '[ ! -x "$0" ] || exec "$0" --remove-system-items --if-uninstalling',
+                           "#{appdir}/Open Caffeine.app/Contents/MacOS/Open Caffeine"],
+            }
 
-  zap trash: "~/Library/Preferences/com.opencaffeine.OpenCaffeine.plist"
+  zap script: {
+        executable: "/bin/sh",
+        args:       ["-c", '[ ! -x "$0" ] || exec "$0" --remove-everything',
+                     "#{appdir}/Open Caffeine.app/Contents/MacOS/Open Caffeine"],
+      },
+      trash:  [
+        "~/Library/Application Support/com.opencaffeine.OpenCaffeine",
+        "~/Library/Caches/com.opencaffeine.OpenCaffeine",
+        "~/Library/HTTPStorages/com.opencaffeine.OpenCaffeine",
+        "~/Library/HTTPStorages/com.opencaffeine.OpenCaffeine.binarycookies",
+        "~/Library/Preferences/com.opencaffeine.OpenCaffeine.plist",
+        "~/Library/Saved Application State/com.opencaffeine.OpenCaffeine.savedState",
+      ]
 end
