@@ -23,6 +23,7 @@ final class DisplayDimming {
             guardian: BrightnessAgentClient(
                 enabled: { agent.status == .enabled }, connect: BrightnessAgentRegistration.connect
             ),
+            clock: { ProcessInfo.processInfo.systemUptime },  // stands still in sleep, like the agent's
             schedule: scheduleOnMainRunLoop
         )
         dimmer = DisplayDimmer(

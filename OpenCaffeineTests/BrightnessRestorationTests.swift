@@ -91,6 +91,15 @@ final class BrightnessRestorationTests: XCTestCase {
         XCTAssertEqual(left.map(\.id), ["x", "y"])
     }
 
+    /// A twin whose level can't be read counts as dark: better too bright than black.
+    func testAnUnreadableTwinIsTakenForTheDisconnectedDisplay() {
+        let displays = FakeDisplays(["new": 0])
+        displays.screens["new"]?.hardware = "lg"
+        displays.screens["new"]?.isReadable = false
+        _ = BrightnessRestoration.pass([entry("old", 0.7, hardware: "lg")], on: displays, attempt: 0)
+        XCTAssertEqual(displays.level("new"), 0.7)
+    }
+
     // MARK: Working through the journal
 
     private func restore(_ journal: FakeJournal, _ displays: FakeDisplays, for seconds: TimeInterval) -> Bool {
@@ -133,11 +142,13 @@ final class BrightnessRestorationTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = BrightnessJournalFile(url: folder.appending(path: "new/journal.json"))
         XCTAssertNil(file.load())
+        XCTAssertFalse(file.exists)
         try file.save(BrightnessJournal(owner: "x", displays: []))  // nothing there to remove
 
         let first = BrightnessJournal(owner: "x", displays: [entry("a", 0.7)])
         try file.save(first)
         XCTAssertEqual(file.load(), first)
+        XCTAssertTrue(file.exists)
         let second = BrightnessJournal(owner: "x", displays: [entry("a", 0.7), entry("b", 1)])
         try file.save(second)
         XCTAssertEqual(file.load(), second)
@@ -158,5 +169,6 @@ final class BrightnessRestorationTests: XCTestCase {
         )
         XCTAssertThrowsError(try file.save(BrightnessJournal(owner: "x", displays: [entry("a", 1)])))
         XCTAssertNil(file.load())
+        XCTAssertTrue(file.exists, "there, but unreadable")
     }
 }

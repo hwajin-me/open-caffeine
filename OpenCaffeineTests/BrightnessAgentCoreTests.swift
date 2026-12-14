@@ -151,6 +151,14 @@ final class BrightnessAgentCoreTests: XCTestCase {
     }
 
     /// Started again after it died: the app may still act on what the old one answered.
+    func testStoppedDuringALeaseWithTheJournalGoneMeanwhile() {
+        XCTAssertTrue(arm([entry("a", 0.8)]))
+        journal.stored = nil
+        var result: Bool?
+        core.terminate { result = $0 }
+        XCTAssertEqual(result, false)
+    }
+
     func testStoppedWhileJustStartedKeepsTheJournal() {
         journal.stored = BrightnessJournal(owner: "app", displays: [entry("a", 0.8)])
         core.start()

@@ -68,10 +68,9 @@ struct BrightnessJournalFile: BrightnessJournalStoring {
         let descriptor = open(url.path, O_RDONLY)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
         defer { close(descriptor) }
-        if fcntl(descriptor, F_FULLFSYNC) == 0 { return }
         // Only a file system without F_FULLFSYNC gets fsync instead; any other failure counts.
-        guard [ENOTSUP, ENOTTY, EINVAL].contains(errno), fsync(descriptor) == 0 else {
-            throw CocoaError(.fileWriteUnknown)
-        }
+        let isFlushed = fcntl(descriptor, F_FULLFSYNC) == 0
+            || ([ENOTSUP, ENOTTY, EINVAL].contains(errno) && fsync(descriptor) == 0)
+        guard isFlushed else { throw CocoaError(.fileWriteUnknown) }
     }
 }

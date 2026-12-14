@@ -91,7 +91,7 @@ final class BrightnessDimmer {
         journal: BrightnessJournalStoring,
         guardian: BrightnessGuarding,
         owner: String = UUID().uuidString,
-        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        clock: @escaping () -> TimeInterval,
         schedule: @escaping Rescheduler.Scheduler
     ) {
         self.clock = clock
