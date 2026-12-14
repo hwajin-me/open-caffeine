@@ -159,6 +159,19 @@ final class BrightnessRestorationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.path))
     }
 
+    func testOnlyAFileSystemWithoutFullSyncFallsBackToFsync() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func failing(_ code: Int32) -> (Int32) -> Int32 { { _ in errno = code; return -1 } }
+        XCTAssertNoThrow(try BrightnessJournalFile.flush(folder, fullSync: failing(ENOTSUP), sync: { _ in 0 }))
+        XCTAssertThrowsError(try BrightnessJournalFile.flush(folder, fullSync: failing(ENOTSUP), sync: { _ in -1 }))
+        XCTAssertThrowsError(
+            try BrightnessJournalFile.flush(folder, fullSync: failing(EIO), sync: { _ in 0 }), "a real failure counts"
+        )
+        XCTAssertThrowsError(try BrightnessJournalFile.flush(folder.appending(path: "missing")))
+    }
+
     func testAJournalThatCannotBeWrittenOrReadIsReported() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

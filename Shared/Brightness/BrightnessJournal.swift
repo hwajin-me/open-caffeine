@@ -64,13 +64,20 @@ struct BrightnessJournalFile: BrightnessJournalStoring {
 
     /// To the disk itself, not its cache. A journal that might not survive a power cut
     /// must not let a display go dark, so a failure is thrown.
-    private static func flush(_ url: URL) throws {
+    ///
+    /// - Parameters: fullSync, sync: The system calls, replaceable to try out failures.
+    static func flush(
+        _ url: URL,
+        fullSync: (Int32) -> Int32 = { fcntl($0, F_FULLFSYNC) },
+        sync: (Int32) -> Int32 = { fsync($0) }
+    ) throws {
         let descriptor = open(url.path, O_RDONLY)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
         defer { close(descriptor) }
+        if fullSync(descriptor) == 0 { return }
         // Only a file system without F_FULLFSYNC gets fsync instead; any other failure counts.
-        let isFlushed = fcntl(descriptor, F_FULLFSYNC) == 0
-            || ([ENOTSUP, ENOTTY, EINVAL].contains(errno) && fsync(descriptor) == 0)
-        guard isFlushed else { throw CocoaError(.fileWriteUnknown) }
+        guard [ENOTSUP, ENOTTY, EINVAL].contains(errno), sync(descriptor) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 }
