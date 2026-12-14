@@ -29,6 +29,23 @@ struct DurationSettingsView: View {
                     subtitle: "When off, the display can sleep while your Mac stays awake.",
                     isOn: $settings.keepDisplayAwake
                 )
+                SettingsRow(
+                    "Dim displays when idle",
+                    subtitle: "Darkens all displays during a session until you use the mouse or keyboard.",
+                    isOn: $settings.dimDisplaysWhenIdle
+                )
+                SettingsRow(
+                    "Dim after",
+                    subtitle: "Monitors whose brightness your Mac can't set turn black but stay backlit."
+                ) {
+                    Picker("Dim after", selection: $settings.dimDelay) {
+                        ForEach(DimDelay.allCases, id: \.self) { delay in
+                            Text(delay.label).tag(delay)
+                        }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                .disabled(!settings.dimDisplaysWhenIdle)
             }
 
             SettingsGroupLabel(text: "Countdown")

@@ -35,7 +35,10 @@ cask "open-caffeine" do
 
   uninstall quit: "com.opencaffeine.OpenCaffeine"
 
-  zap trash: "~/Library/Preferences/com.opencaffeine.OpenCaffeine.plist"
+  zap trash: [
+    "~/Library/Application Support/com.opencaffeine.OpenCaffeine",
+    "~/Library/Preferences/com.opencaffeine.OpenCaffeine.plist",
+  ]
 end
 CASK
 echo "✓ $OUT: $VERSION ($SHA)"

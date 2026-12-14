@@ -62,6 +62,11 @@ targets:
         codeSign: true
         copy:
           destination: executables
+      - target: OpenCaffeineBrightnessGuard
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
     preBuildScripts:
       - name: SwiftLint
         script: |
@@ -74,15 +79,17 @@ targets:
     postBuildScripts:
       # Xcode gives team-signed command-line tools a com.apple.application-identifier
       # entitlement. Without a provisioning profile macOS may refuse to launch the
-      # helper (it runs as root under launchd), and it needs no entitlements at all.
-      # Re-sign the embedded copy without entitlements but keep its identifier and
+      # helper (it runs as root under launchd), and neither tool needs entitlements.
+      # Re-sign the embedded copies without entitlements but keep their identifier and
       # signing flags (hardened runtime); the app's own signature, made after this
       # phase, then seals that version.
       - name: Strip helper entitlements
         script: |
-          helper="${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/OpenCaffeineHelper"
-          codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" \
-            --preserve-metadata=identifier,flags,runtime "$helper"
+          for tool in OpenCaffeineHelper OpenCaffeineBrightnessGuard; do
+            codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" \
+              --preserve-metadata=identifier,flags,runtime \
+              "${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/$tool"
+          done
         basedOnDependencyAnalysis: false
 
   # Root helper behind "Stay awake with lid closed": runs `pmset -a disablesleep`.
@@ -94,10 +101,27 @@ targets:
         excludes:
           - "*.plist"
       - path: Shared
+        excludes:
+          - Brightness  # no business of a root process
     settings:
       base:
         PRODUCT_NAME: OpenCaffeineHelper
         PRODUCT_BUNDLE_IDENTIFIER: com.opencaffeine.OpenCaffeine.helper
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        SKIP_INSTALL: YES
+
+  # Gives darkened displays their brightness back if the app dies ("Dim displays when idle").
+  OpenCaffeineBrightnessGuard:
+    type: tool
+    platform: macOS
+    sources:
+      - path: OpenCaffeineBrightnessGuard
+      - path: Shared/Brightness
+    settings:
+      base:
+        PRODUCT_NAME: OpenCaffeineBrightnessGuard
+        PRODUCT_BUNDLE_IDENTIFIER: com.opencaffeine.OpenCaffeine.brightness-guard
         GENERATE_INFOPLIST_FILE: YES
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
         SKIP_INSTALL: YES

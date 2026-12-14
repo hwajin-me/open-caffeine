@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarController?
     private var hotKey: HotKeyService?
     private var batteryMonitor: BatteryMonitor?
+    private lazy var dimming = DisplayDimming(session: session, settings: settings)
     private lazy var preferencesWindow = PreferencesWindowController(
         onDockVisibilityChange: { [weak self] visible in self?.applyDockVisibility(visible) }
     )
@@ -61,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installSessionClock()
         installBatteryMonitor()
         installLidMode()
+        dimming.start()
         UpdaterService.shared.start(automaticallyChecks: settings.autoCheckUpdates)
         startLaunchSessionIfWanted()
         showInstructionMessageIfNeeded()
@@ -71,6 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Also called when hosting the unit tests, which never started any of this.
+        if menuBar != nil { dimming.appWillTerminate() }
         if hasLid { lidSleep.appWillTerminate() }
         session.stop()
         // Lid mode needs nothing here: when this process's connection closes, the

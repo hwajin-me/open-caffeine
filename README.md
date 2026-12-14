@@ -21,6 +21,7 @@ Built for Apple Silicon and macOS 26 (Tahoe) or newer with a native Liquid Glass
 - "+15 min" to make a running timed session longer
 - Separate control over display sleep and system sleep
 - Display Off: turn the screens off right away while the Mac keeps working
+- Dim displays when idle (optional): darken every display when nobody uses the Mac, without putting them to sleep
 - Stay awake with the lid closed (MacBooks, optional): keep working with the lid shut, with automatic safety cutoffs
 - Live menu-bar countdown and a customizable global shortcut
 - Optional battery threshold that stops an active session on battery power and
@@ -138,6 +139,11 @@ adding one forces a conscious choice: test it, or extract its logic and list the
 - [ ] MacBook on battery below 20% → caption says it's paused and `SleepDisabled` is `0`; plugging in brings it back.
 - [ ] MacBook, lid mode on, 5-minute session, lid closed (no external display) → when the session ends the Mac goes to sleep (`pmset -g log | grep -i " Sleep "`).
 - [ ] Display Off → panel closes, the displays turn off about a second later, and the Mac stays awake (the countdown keeps running). When idle, it first starts a session with the selected duration.
+- [ ] Dim displays when idle, 1 minute, session running → all displays go dark after a minute without input and light up at the first mouse movement or key, at the brightness they had. `pmset -g assertions` shows "Open Caffeine keeping dimmed displays on" while dark.
+- [ ] The same with "Keep the screen on" off, over a full-screen app, and with a timed session that ends while dark (the displays light up).
+- [ ] While dark: `killall -9 "Open Caffeine"` → the displays light up at once. Also kill `OpenCaffeineBrightnessGuard` first → they light up when Open Caffeine is opened again.
+- [ ] While dark: unplug a display and plug it back in, and (MacBook) open and close the lid → after the next input every display has its brightness back.
+- [ ] While dark: press a brightness key → the displays light up and aren't left nearly black.
 - [ ] Custom duration prompt accepts minutes input.
 - [ ] Switching Appearance in Settings changes the menubar icon immediately.
 
@@ -147,12 +153,14 @@ adding one forces a conscious choice: test it, or extract its logic and list the
 OpenCaffeine/
   App/                 # @main, AppDelegate (bootstrap)
   MenuBar/             # NSStatusItem controller, menu builder, countdown formatter, custom-duration prompt
-  Services/            # SleepAssertion, CaffeineSession, DisplayOffAction, LidSleepController, HotKeyService, BatteryMonitor, LoginItemManager, ScreenSaverLauncher
+  Services/            # SleepAssertion, CaffeineSession, DisplayOffAction, DisplayDimmer, BrightnessDimmer, LidSleepController, HotKeyService, BatteryMonitor, LoginItemManager, ScreenSaverLauncher
   Settings/            # SwiftUI Settings window + tabs
   Models/              # CaffeineDuration, SessionState, MenuBarIconStyle, LidSleepState
   Resources/           # Assets.xcassets, About panel
 OpenCaffeineHelper/    # Root helper for lid mode (runs `pmset -a disablesleep`) + its launchd plist
+OpenCaffeineBrightnessGuard/  # Gives darkened displays their brightness back if the app dies
 Shared/                # XPC protocol + trust rules shared by the app and the helper
+  Brightness/          # Brightness journal, restore rules and DisplayServices, shared by the app and the guard
 OpenCaffeineTests/      # XCTest suites + Mocks/
 docs/superpowers/      # Spec + plan that drove this build
 project.yml            # XcodeGen project definition (single source of truth — .xcodeproj is regenerated, not committed)
@@ -207,6 +215,41 @@ xcodebuild … -configuration Release \
 
 Ad-hoc builds can't use the hardened runtime: library validation then refuses the
 embedded `Sparkle.framework`, which has no team ID either.
+
+## How dimming works
+
+"Dim displays when idle" makes the displays dark, not asleep: to macOS they stay on,
+so windows stay put and nothing disconnects. While they are dark, Open Caffeine holds
+its own display assertion, even with "Keep the screen on" off.
+
+- **Built-in, Apple and LG UltraFine displays:** the hardware brightness goes to 0
+  through the private DisplayServices framework, the one the brightness keys use.
+- **Every display:** an opaque black window covers the screen, above the menu bar and
+  full-screen apps; clicks go through it. On other monitors this is all that happens,
+  so their backlight stays on, and the pointer stays visible. DDC/CI is left out on
+  purpose: levels can't be read back reliably, and a monitor stuck at black has no
+  brightness key to rescue it. The cover can't appear over the lock screen.
+- **Idle** means no input from a mouse, trackpad or keyboard connected to the Mac,
+  read from counters that need no permission. Input sent by other apps or over screen
+  sharing doesn't light the displays; it, or a screen recording, only removes the
+  black windows, so nobody elsewhere looks at a black screen.
+- **Videos and presentations** get no exception. Pick a longer delay or turn it off.
+- The displays also light up when the session ends, before the Mac or its displays go
+  to sleep, and when you switch to another user.
+
+Hardware brightness stays as it is when a process dies. So before touching a display,
+Open Caffeine writes its level to
+`~/Library/Application Support/com.opencaffeine.OpenCaffeine/dimmed-displays.json` and
+starts `OpenCaffeineBrightnessGuard`, a small process without special rights that
+restores the levels if the app goes away. If either fails, only the black windows are
+used. A level is checked after it is restored, retried for about a minute, and then
+again when displays change and at the next launch. A display unplugged while dark gets
+its level when it is plugged in again.
+
+Other apps may change the brightness too. Each display is set once when it goes dark
+and never again until it is restored. If by then it has a level of at least 20%, or as
+bright as before, someone chose that and it stays; anything darker gets the original
+back. Gamma tables, which BetterDisplay and f.lux use, are never touched.
 
 ## Architecture
 

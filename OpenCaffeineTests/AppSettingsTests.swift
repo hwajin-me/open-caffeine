@@ -28,6 +28,8 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.updateChannelRaw, "stable")
         XCTAssertEqual(settings.defaultDurationSeconds, -1)
         XCTAssertEqual(settings.sleepBelowBatteryPercent, 0)
+        XCTAssertFalse(settings.dimDisplaysWhenIdle)
+        XCTAssertEqual(settings.dimDelay, .five)
     }
 
     func testEachStoredPropertyPersists() {
@@ -44,6 +46,8 @@ final class AppSettingsTests: XCTestCase {
         settings.autoCheckUpdates = false
         settings.updateChannelRaw = "beta"
         settings.sleepBelowBatteryPercent = 20
+        settings.dimDisplaysWhenIdle = true
+        settings.dimDelay = .fifteen
 
         let reloaded = AppSettings(defaults: store.defaults)
         XCTAssertTrue(reloaded.startAtLogin)
@@ -58,6 +62,8 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(reloaded.autoCheckUpdates)
         XCTAssertEqual(reloaded.updateChannelRaw, "beta")
         XCTAssertEqual(reloaded.sleepBelowBatteryPercent, 20)
+        XCTAssertTrue(reloaded.dimDisplaysWhenIdle)
+        XCTAssertEqual(reloaded.dimDelay, .fifteen)
     }
 
     func testIconStyleGetAndSet() {

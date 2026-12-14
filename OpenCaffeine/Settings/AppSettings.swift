@@ -20,6 +20,8 @@ final class AppSettings: ObservableObject {
         static let updateChannel = "updateChannel"
         static let defaultDurationSeconds = "defaultDurationSeconds"
         static let sleepBelowBatteryPercent = "sleepBelowBatteryPercent"
+        static let dimDisplaysWhenIdle = "dimDisplaysWhenIdle"
+        static let dimDelayMinutes = "dimDelayMinutes"
     }
 
     // Default values live in `init`, where the backing store is chosen.
@@ -45,6 +47,9 @@ final class AppSettings: ObservableObject {
     @AppStorage var defaultDurationSeconds: Int
     /// On battery power, a session ends below this charge. `0` means disabled.
     @AppStorage var sleepBelowBatteryPercent: Int
+    /// During a session, darkens every display once nobody has used the Mac for `dimDelay`.
+    @AppStorage var dimDisplaysWhenIdle: Bool
+    @AppStorage var dimDelayMinutes: Int
 
     private var defaultsObserver: AnyCancellable?
 
@@ -65,6 +70,8 @@ final class AppSettings: ObservableObject {
         _updateChannelRaw = AppStorage(wrappedValue: UpdateChannel.stable.rawValue, Key.updateChannel, store: store)
         _defaultDurationSeconds = AppStorage(wrappedValue: -1, Key.defaultDurationSeconds, store: store)
         _sleepBelowBatteryPercent = AppStorage(wrappedValue: 0, Key.sleepBelowBatteryPercent, store: store)
+        _dimDisplaysWhenIdle = AppStorage(wrappedValue: false, Key.dimDisplaysWhenIdle, store: store)
+        _dimDelayMinutes = AppStorage(wrappedValue: DimDelay.defaultDelay.rawValue, Key.dimDelayMinutes, store: store)
 
         // @AppStorage drives SwiftUI view updates but does not forward through
         // ObservableObject.objectWillChange. Bridge UserDefaults changes so
@@ -89,6 +96,11 @@ final class AppSettings: ObservableObject {
     var updateChannel: UpdateChannel {
         get { UpdateChannel(rawValue: updateChannelRaw) ?? .stable }
         set { updateChannelRaw = newValue.rawValue }
+    }
+
+    var dimDelay: DimDelay {
+        get { DimDelay(rawValue: dimDelayMinutes) ?? .defaultDelay }
+        set { dimDelayMinutes = newValue.rawValue }
     }
 
     /// Round-trips through `defaultDurationSeconds`. Reconstructs canonical

@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A notification when a low battery ends your session. macOS asks for permission
   when you set a battery limit.
 - A message when a session can't be started.
+- "Dim displays when idle" (Settings › Sessions & Battery, off by default): during a
+  session, all displays go dark after 1 to 30 minutes without input and light up
+  again when you use the mouse, trackpad or keyboard. The displays stay on and your
+  Mac stays awake. Their brightness comes back even if Open Caffeine is force-quit.
 
 ### Changed
 - The battery limit now only applies on battery power, as Settings says; a session
