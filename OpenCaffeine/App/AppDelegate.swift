@@ -155,7 +155,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let wanted = resumed != nil || settings.startSessionAtLaunch
         switch AppLaunchLogic.launchSession(wanted: wanted, lowBattery: batteryMonitor?.lowBattery) {
         case .none: break
-        case .start: starter.start(resumed?.duration ?? settings.defaultDuration, elapsed: resumed?.elapsed ?? 0)
+        case .start:
+            let started = starter.start(resumed?.duration ?? settings.defaultDuration, elapsed: resumed?.elapsed ?? 0)
+            // A Mac left alone, or an app relaunched after a crash, may find the
+            // displays asleep already: the assertion only stops them going to sleep.
+            if AppLaunchLogic.wakesDisplays(
+                started: started,
+                keepsDisplayAwake: settings.keepDisplayAwake,
+                displaysAsleep: PMSetDisplaySleeper.anyDisplayAsleep(),
+                // Read here: lid mode hasn't looked at the lid yet this early.
+                nobodySees: Clamshell.current()?.closed == true && !LidMonitor.externalDisplayInUse()
+            ) {
+                PMSetDisplaySleeper().wakeDisplays()
+            }
         case .batteryTooLow(let battery): lowBattery.launchSessionSkipped(battery)
         }
     }

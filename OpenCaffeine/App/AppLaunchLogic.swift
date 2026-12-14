@@ -21,6 +21,16 @@ enum AppLaunchLogic {
         return lowBattery.map(LaunchSession.batteryTooLow) ?? .start
     }
 
+    /// Whether to wake the displays after the launch session started. Its display
+    /// assertion keeps a lit display on but doesn't light one already asleep, so
+    /// without this "Awake" would sit behind a dark, locked screen.
+    /// A shut lid with no external display in use has no screen to wake.
+    static func wakesDisplays(
+        started: Bool, keepsDisplayAwake: Bool, displaysAsleep: Bool, nobodySees: Bool
+    ) -> Bool {
+        started && keepsDisplayAwake && displaysAsleep && !nobodySees
+    }
+
     /// True when the app was launched only to host the unit tests. Its normal
     /// startup (menu-bar item, global hot key, updater, login item) would then run
     /// against the developer's real Mac and preferences, so `AppDelegate` skips it.

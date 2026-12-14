@@ -11,6 +11,19 @@ final class AppLaunchLogicTests: XCTestCase {
         XCTAssertEqual(AppLaunchLogic.activationPolicy(forDockVisible: false), .accessory)
     }
 
+    func testWakesAsleepDisplaysOnlyForAStartedDisplayKeepingSession() {
+        func wakes(_ started: Bool, _ keeps: Bool, _ asleep: Bool, _ nobodySees: Bool) -> Bool {
+            AppLaunchLogic.wakesDisplays(
+                started: started, keepsDisplayAwake: keeps, displaysAsleep: asleep, nobodySees: nobodySees
+            )
+        }
+        XCTAssertTrue(wakes(true, true, true, false))
+        XCTAssertFalse(wakes(true, true, false, false), "already lit")
+        XCTAssertFalse(wakes(true, false, true, false), "the display may sleep")
+        XCTAssertFalse(wakes(false, true, true, false), "no session")
+        XCTAssertFalse(wakes(true, true, true, true), "shut lid, no external display")
+    }
+
     func testLaunchSessionStartsOnlyWhenWantedAndTheBatteryAllows() {
         let low = LowBattery(percent: 10, limit: 20)
         XCTAssertEqual(AppLaunchLogic.launchSession(wanted: false, lowBattery: nil), .none)

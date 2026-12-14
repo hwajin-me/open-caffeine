@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   start checks again; it stays registered once dimming is used, since macOS may leave an
   agent that is registered again disabled until it is allowed in Login Items.
 - Input right after dimming, or during a slow check, always lights the displays.
+- A session started when Open Caffeine opens wakes displays that are already asleep, so
+  it no longer sits behind a dark, locked screen (for example after a crash and
+  relaunch). It doesn't wake a screen under a shut lid.
 
 ## [1.4.2] - 2026-12-14
 

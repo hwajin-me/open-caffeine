@@ -60,9 +60,19 @@ struct PMSetDisplaySleeper: DisplaySleeping {
 
     func wakeDisplays() {
         var assertion = IOPMAssertionID(0)
-        IOPMAssertionDeclareUserActivity(
-            "Open Caffeine: a display was connected" as CFString, kIOPMUserActiveLocal, &assertion
+        let result = IOPMAssertionDeclareUserActivity(
+            "Open Caffeine: waking the displays" as CFString, kIOPMUserActiveLocal, &assertion
         )
+        if result != kIOReturnSuccess { Self.log.error("Waking the displays failed: \(result, format: .decimal)") }
+    }
+
+    /// Whether any online display is asleep.
+    static func anyDisplayAsleep() -> Bool {
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return false }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return false }
+        return ids.prefix(Int(count)).contains { CGDisplayIsAsleep($0) != 0 }
     }
 
     func sleepDisplayNow() throws {
