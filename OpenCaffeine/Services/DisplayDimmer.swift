@@ -48,6 +48,10 @@ final class DisplayDimmer {
     /// Displays that just connected need a moment before their brightness can be trusted.
     static let settleTime: TimeInterval = 1
     static let assertionRetry: TimeInterval = 60
+    /// While lighting up, how often to see whether the backlight is back.
+    static let revealInterval: TimeInterval = 1.0 / 60
+    /// The longest the cover waits for the backlight, which may be faded in by another app.
+    static let revealTimeout: TimeInterval = 0.8
 
     private let conditions: () -> DimConditions
     private let idleTime: () -> IdleTime
@@ -58,6 +62,8 @@ final class DisplayDimmer {
     /// The next look at the idle time, light or dark.
     private let check: Rescheduler
     private let settle: Rescheduler
+    /// Takes the cover away once the backlight is back, so the screen comes on at once.
+    private let reveal: Rescheduler
     private let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
 
     private(set) var isDimmed = false
@@ -87,6 +93,7 @@ final class DisplayDimmer {
         self.assertion = assertion
         self.check = Rescheduler(schedule)
         self.settle = Rescheduler(schedule)
+        self.reveal = Rescheduler(schedule)
     }
 
     /// Call after the session, the switch or the delay changed.
@@ -138,6 +145,7 @@ final class DisplayDimmer {
     func appWillTerminate() {
         check.cancel()
         settle.cancel()
+        reveal.cancel()
         brightness.appWillTerminate()
     }
 
@@ -156,6 +164,7 @@ final class DisplayDimmer {
             return check.after(Self.assertionRetry) { [weak self] in self?.dimIfIdle() }
         }
         isDimmed = true
+        reveal.cancel()  // still covered from the last time, if the cover was waiting
         usedRemotely = false
         lastIdle = idle
         log.notice("Idle, so darkening the displays")
@@ -196,9 +205,22 @@ final class DisplayDimmer {
         guard isDimmed else { return }
         isDimmed = false
         settle.cancel()
-        if isCovered { cover.hide() }
-        isCovered = false
         brightness.restore()
         assertion.release()
+        guard isCovered else { return }
+        revealWhenBright(until: clock() + Self.revealTimeout)
+    }
+
+    /// Showing the screen while the backlight still climbs from black looks like a
+    /// stutter: the content appears dim, then brightens. So the cover stays until the
+    /// backlight is back, and the screen appears at full brightness in one go.
+    private func revealWhenBright(until deadline: TimeInterval) {
+        guard clock() < deadline, !brightness.isBright else {
+            isCovered = false
+            return cover.hide()
+        }
+        reveal.after(Self.revealInterval) { [weak self] in
+            self?.revealWhenBright(until: deadline)
+        }
     }
 }

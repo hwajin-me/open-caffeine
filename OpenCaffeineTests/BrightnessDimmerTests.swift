@@ -25,6 +25,54 @@ final class BrightnessDimmerTests: XCTestCase {
         XCTAssertEqual(journal.stored?.displays.map(\.level), [0.8, 0.4])
     }
 
+    func testADisplayAnotherAppBringsBackUpGoesDarkOnceMore() {
+        let displays = FakeDisplays(["a": 0.8, "b": 0.4])
+        let dimmer = makeDimmer(displays)
+        dimmer.darken()
+        displays.screens["b"]?.level = 0.01  // brightness sync fading it back in
+        time.advance(by: BrightnessDimmer.darkCheck)
+        XCTAssertEqual(displays.level("a"), 0)
+        XCTAssertEqual(displays.level("b"), 0)
+        displays.screens["b"]?.level = 0.3  // later changes are somebody's choice
+        time.advance(by: 30)
+        XCTAssertEqual(displays.level("b"), 0.3)
+        XCTAssertFalse(dimmer.isBright)
+    }
+
+    func testIsBrightIgnoresDisplaysThatAreAwayOrUnreadable() {
+        let displays = FakeDisplays(["a": 0.8, "b": 0.4])
+        let dimmer = makeDimmer(displays)
+        dimmer.darken()
+        dimmer.restore()
+        displays.screens["a"]?.level = 0.1
+        XCTAssertFalse(dimmer.isBright)
+        displays.screens["a"]?.isOnline = false
+        displays.screens["b"]?.isReadable = false
+        XCTAssertTrue(dimmer.isBright)
+    }
+
+    func testDisplayChangesWhileRestoringLeaveTheLeaseToItsRelease() {
+        let displays = FakeDisplays(["a": 0.8], log: log)
+        let dimmer = makeDimmer(displays)
+        dimmer.darken()
+        dimmer.restore()
+        dimmer.restoreLeftovers()
+        XCTAssertNotNil(journal.stored, "not recovered early")
+        time.advance(by: 2)
+        XCTAssertNil(journal.stored)
+    }
+
+    func testTheAgentIsReleasedOnlyAfterTheAppHasRestored() {
+        let displays = FakeDisplays(["a": 0.8, "b": 0.4], log: log)
+        let dimmer = makeDimmer(displays)
+        dimmer.darken()
+        dimmer.restore()
+        XCTAssertNotNil(guardian.core, "still holding the lease while the app restores")
+        time.advance(by: 2)
+        XCTAssertEqual(log.events.filter { $0.hasPrefix("set") && !$0.hasSuffix(" 0.0") }, ["set a 0.8", "set b 0.4"])
+        XCTAssertNil(journal.stored)
+    }
+
     func testRestoresEveryLevelThenForgetsThem() {
         let displays = FakeDisplays(["a": 0.8, "b": 0.4])
         let dimmer = makeDimmer(displays)

@@ -36,6 +36,10 @@ final class BrightnessDimmer {
     /// How long an answer may take; launchd may need a second to restart the agent.
     static let answerTime: TimeInterval = 4
     private static let maxLosses = 5
+    private static let brightTolerance: Float = 0.05
+    /// Another app syncing brightness between displays (BetterDisplay) may fade one back
+    /// up after it was set to 0; by then that has happened.
+    static let darkCheck: TimeInterval = 0.5
 
     /// The agent should be there but didn't answer.
     var onUnreachable: () -> Void = {}
@@ -47,6 +51,7 @@ final class BrightnessDimmer {
     private let retry: Rescheduler
     private let renewal: Rescheduler
     private let answer: Rescheduler
+    private let darkCheck: Rescheduler
     private let leftovers: BrightnessRestorer
     private let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
 
@@ -61,6 +66,9 @@ final class BrightnessDimmer {
     /// Numbers the claims, so an answer to an earlier one is recognised.
     private var generation = 0
     private var losses = 0
+    /// The agent is told only once the app is done restoring, so the two don't set the
+    /// same level over each other (which restarts another app's fade).
+    private var releasePending = false
 
     init(
         control: BrightnessControlling,
@@ -76,6 +84,7 @@ final class BrightnessDimmer {
         retry = Rescheduler(schedule)
         renewal = Rescheduler(schedule)
         answer = Rescheduler(schedule)
+        darkCheck = Rescheduler(schedule)
         leftovers = BrightnessRestorer(journal: journal, control: control, schedule: schedule)
         guardian.onLost = { [weak self] in self?.leaseLost() }
     }
@@ -97,7 +106,11 @@ final class BrightnessDimmer {
         let new = online.filter { !handled.contains($0.id) }
         handled = Set(online.map(\.id))
         let dimmable = new.filter(prepare)
-        guard !dimmable.isEmpty else { return false }
+        guard !dimmable.isEmpty else {
+            releaseIfPending()
+            return false
+        }
+        releasePending = false
         targets.formUnion(dimmable.map(\.id))
         claim()
         return true
@@ -112,8 +125,20 @@ final class BrightnessDimmer {
         targets = []
         renewal.cancel()
         answer.cancel()
+        darkCheck.cancel()
+        releasePending = true
         restore(attempt: 0)
-        guardian.release(owner: owner)
+    }
+
+    /// Every darkened display that is on shows its level again, near enough. Another app
+    /// (BetterDisplay's brightness sync, say) may hold one down and fade it in.
+    var isBright: Bool {
+        let online = control.displays()
+        return entries.allSatisfy { entry in
+            guard let display = online.first(where: { $0.id == entry.id }),
+                  let level = control.brightness(of: display) else { return true }
+            return level >= entry.level - Self.brightTolerance
+        }
     }
 
     /// At launch and when displays change: an earlier run may have left displays dark, or
@@ -123,13 +148,15 @@ final class BrightnessDimmer {
         guard !wantsDark else { return }
         restore(attempt: 0)
         guard journal.load() != nil else { return }
-        if guardian.isEnabled { guardian.recover() } else { leftovers.start() }
+        // Recovering now would end the lease early; the agent gets the release soon anyway.
+        if guardian.isEnabled { if !releasePending { guardian.recover() } } else { leftovers.start() }
     }
 
     /// No time to check the result: the agent notices the app is gone and does that.
     func appWillTerminate() {
         retry.cancel()
         renewal.cancel()
+        darkCheck.cancel()
         _ = BrightnessRestoration.pass(entries, on: control, attempt: 0)
     }
 
@@ -167,8 +194,20 @@ final class BrightnessDimmer {
         }
         for display in control.displays() where targets.contains(display.id) { control.setBrightness(0, of: display) }
         log.notice("Darkened \(self.targets.count) display(s)")
+        let darkened = targets
         targets = []
         renewLater(unanswered: 0)
+        darkCheck.after(Self.darkCheck) { [weak self] in self?.keepDark(darkened) }
+    }
+
+    /// Once, a moment after darkening: what another app brought back up goes to 0 again.
+    /// Later changes are left alone, so this never fights over a level.
+    private func keepDark(_ ids: Set<String>) {
+        guard wantsDark else { return }
+        for display in control.displays() where ids.contains(display.id) {
+            guard let level = control.brightness(of: display), level > 0 else { continue }
+            control.setBrightness(0, of: display)
+        }
     }
 
     private func renewLater(unanswered: Int) {
@@ -201,13 +240,23 @@ final class BrightnessDimmer {
     }
 
     private func restore(attempt: Int) {
-        guard !entries.isEmpty else { return }
+        guard !entries.isEmpty else { return releaseIfPending() }
         entries = BrightnessRestoration.pass(entries, on: control, attempt: attempt)
-        guard !entries.isEmpty else { return }
+        guard !entries.isEmpty else { return releaseIfPending() }
+        // The first passes are over well within the unrenewed lease. A display that takes
+        // longer is the agent's as well, as it was before.
+        if attempt >= 2 { releaseIfPending() }
         if attempt < BrightnessRestoration.delays.count {
             retry.after(BrightnessRestoration.delays[attempt]) { [weak self] in self?.restore(attempt: attempt + 1) }
         } else {
             log.error("\(self.entries.count) display(s) not restored; trying again when displays change or at launch")
         }
+    }
+
+    /// Until then the lease runs on unrenewed: if the app dies meanwhile, the agent restores.
+    private func releaseIfPending() {
+        guard releasePending else { return }
+        releasePending = false
+        guardian.release(owner: owner)
     }
 }

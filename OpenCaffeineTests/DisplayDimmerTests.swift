@@ -119,6 +119,29 @@ final class DisplayDimmerTests: XCTestCase {
         assertDark()
     }
 
+    func testTheCoverStaysUntilTheBacklightIsBackSoTheScreenComesOnAtOnce() {
+        startAndDim()
+        displays.screens["b"]?.isStuck = true  // another app holds it down and fades it in
+        lastInput = time.now
+        time.advance(by: 0.1)
+        XCTAssertFalse(dimmer.isDimmed)
+        XCTAssertTrue(cover.isShown)
+        displays.screens["b"]?.isStuck = false
+        displays.screens["b"]?.level = 0.39
+        time.advance(by: DisplayDimmer.revealInterval)
+        XCTAssertFalse(cover.isShown)
+    }
+
+    func testTheCoverGivesUpWaitingForABacklightThatStaysDown() {
+        startAndDim()
+        displays.screens["b"]?.isStuck = true
+        lastInput = time.now
+        time.advance(by: 0.1)
+        XCTAssertTrue(cover.isShown)
+        time.advance(by: DisplayDimmer.revealTimeout + 0.05)
+        XCTAssertFalse(cover.isShown)
+    }
+
     func testEveryWayASessionEndsLightsTheDisplays() throws {
         for reason in [CaffeineSession.StopReason.userRequested, .expired, .lowBattery] {
             let session = CaffeineSession(assertion: MockSleepAssertion())
