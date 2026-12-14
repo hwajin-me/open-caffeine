@@ -1,7 +1,12 @@
 # Open Caffeine
 
-An open-source macOS menu-bar utility that keeps your Mac awake for a chosen duration.
-Built for Apple Silicon and macOS 26 (Tahoe) or newer with a native Liquid Glass UI.
+Keep your Mac awake while a download, render, or presentation runs. Start a timed
+session from the menu bar or keep your Mac awake until you stop it.
+
+**Requires macOS 26 (Tahoe) or later.** The universal app runs on Apple silicon and
+Intel Macs that support Tahoe.
+
+[Download the latest release](https://github.com/hwajin-me/open-caffeine/releases/latest) · [What's new in 1.4.0](https://github.com/hwajin-me/open-caffeine/releases/tag/v1.4.0)
 
 <p align="center">
   <a href="https://www.producthunt.com/products/open-caffeine?utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-open-caffeine" target="_blank">
@@ -41,11 +46,28 @@ brew trust --cask hwajin-me/open-caffeine/open-caffeine
 brew install --cask hwajin-me/open-caffeine/open-caffeine
 ```
 
-Or by hand:
+To update an existing Homebrew installation, run:
 
-Download the latest archive from [GitHub Releases](https://github.com/hwajin-me/open-caffeine/releases/latest), extract it, and move **Open Caffeine.app** to `/Applications`.
+```bash
+brew upgrade --cask --greedy hwajin-me/open-caffeine/open-caffeine
+```
 
-Releases are signed with Developer ID and notarized by Apple (since 1.1.0), so macOS opens them normally. Sparkle updates are also EdDSA-signed and checked before they install. (1.0.x releases weren't notarized: on first launch macOS asked for **System Settings → Privacy & Security → Open Anyway**.)
+For a manual install, download the ZIP from [GitHub Releases](https://github.com/hwajin-me/open-caffeine/releases/latest),
+extract it, and move **Open Caffeine.app** to `/Applications`. The app is signed
+with Developer ID and notarized by Apple. To update it, choose **Settings › Updates › Check Now**.
+
+## Start a session
+
+Open the menu bar panel and click the cup to start or stop a session. Choose a
+duration under **Keep awake for**. During a timed session, click **+15 min** to extend it.
+
+| What you want | What to do |
+| --- | --- |
+| Let a task run while the display sleeps normally | Turn off **Keep display awake**. |
+| Keep a presentation visible | Turn on **Keep display awake** and turn off **Dim displays when idle**. |
+| Darken the screens without disconnecting them | Turn on **Dim displays when idle**. Choose a delay in **Settings › Sessions & Battery**. Move the mouse or press a key to restore brightness. |
+| Work with a MacBook closed | Turn on **Stay awake with lid closed** and follow the helper approval prompt. Review the [lid safety limits](#how-lid-mode-works). |
+| Share preferences across Macs | Turn on **Sync settings with iCloud** in **Settings › General** on each Mac. [Existing iCloud settings take precedence](#how-settings-sync-works). |
 
 ## Uninstall
 
@@ -115,7 +137,7 @@ coverage and fails if any non-excluded file under `OpenCaffeine/` or `Shared/` d
 Scripts/coverage-gate.sh
 ```
 
-It is enforced on `git push` via a pre-push hook. Enable it once per clone:
+GitHub Actions runs the gate on pull requests and pushes to `main`. To run it locally before each push, enable the hook once per clone:
 
 ```bash
 git config core.hooksPath Scripts/hooks
@@ -137,14 +159,14 @@ adding one forces a conscious choice: test it, or extract its logic and list the
 - [ ] Start for 5 min → countdown begins at 5:00 next to icon.
 - [ ] After 5 min, icon reverts and sleep works again.
 - [ ] Forever → still awake after 30 min idle.
-- [ ] Forever + "Keep the screen on" ON (default) → screen stays on past the display-sleep timer.
-- [ ] "Keep the screen on" OFF → display may sleep, but the Mac stays awake.
-- [ ] Toggling "Keep the screen on" during an active session takes effect immediately.
+- [ ] Forever + "Keep display awake" ON (default) → screen stays on past the display-sleep timer.
+- [ ] "Keep display awake" OFF → display may sleep, but the Mac stays awake.
+- [ ] Toggling "Keep display awake" during an active session takes effect immediately.
 - [ ] Hotkey toggles caffeine on/off.
 - [ ] Start-at-login toggle survives reboot.
 - [ ] Show-in-dock toggle takes effect immediately.
 - [ ] Battery threshold triggers stop (use `pmset` if hard to drain).
-- [ ] `pmset -g assertions` shows both `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` while active (only `…SystemSleep` when "Keep the screen on" is off).
+- [ ] `pmset -g assertions` shows both `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` while active (only `…SystemSleep` when "Keep display awake" is off).
 - [ ] About menu shows custom Open Caffeine panel.
 - [ ] Screensaver button launches the screen saver.
 - [ ] Desktop Mac (no lid) → no "Stay awake with lid closed" switch in the panel.
@@ -155,7 +177,7 @@ adding one forces a conscious choice: test it, or extract its logic and list the
 - [ ] MacBook, lid mode on, 5-minute session, lid closed (no external display) → when the session ends the Mac goes to sleep (`pmset -g log | grep -i " Sleep "`).
 - [ ] Display Off → panel closes, the displays turn off about a second later, and the Mac stays awake (the countdown keeps running). When idle, it first starts a session with the selected duration.
 - [ ] Dim displays when idle, 1 minute, session running → all displays go dark after a minute without input and light up at the first mouse movement or key, at the brightness they had. `pmset -g assertions` shows "Open Caffeine keeping dimmed displays on" while dark.
-- [ ] The same with "Keep the screen on" off, over a full-screen app, and with a timed session that ends while dark (the displays light up).
+- [ ] The same with "Keep display awake" off, over a full-screen app, and with a timed session that ends while dark (the displays light up).
 - [ ] While dark: `killall -9 "Open Caffeine"` → the displays light up at once. Kill only `OpenCaffeineBrightnessGuard` → they stay dark and it runs again. `killall -9 "Open Caffeine" OpenCaffeineBrightnessGuard` → they light up after about three seconds.
 - [ ] While dark: `killall -STOP "Open Caffeine"` → after ten seconds the brightness is back behind the black windows; `killall -CONT` → input lights everything up. Turn Open Caffeine off in Login Items › Allow in the Background → Settings says displays only turn black, and they do.
 - [ ] While dark: unplug a display and plug it back in, and (MacBook) open and close the lid → after the next input every display has its brightness back.
@@ -178,14 +200,14 @@ OpenCaffeine/
   App/                 # @main, AppDelegate (bootstrap)
   MenuBar/             # NSStatusItem controller, menu builder, countdown formatter, custom-duration prompt
   Services/            # SleepAssertion, CaffeineSession, DisplayOffAction, DisplayDimmer, BrightnessDimmer, LidSleepController, HotKeyService, BatteryMonitor, LoginItemManager, ScreenSaverLauncher
-  Settings/            # SwiftUI Settings window + tabs
+  Settings/            # SwiftUI settings window and sidebar
   Sync/                # Settings sync through iCloud Drive: file format, merge rules, file access
   Models/              # CaffeineDuration, SessionState, MenuBarIconStyle, LidSleepState
   Resources/           # Assets.xcassets, About panel
 OpenCaffeineHelper/    # Root helper for lid mode (runs `pmset -a disablesleep`) + its launchd plist
 OpenCaffeineBrightnessGuard/  # launchd agent that gives darkened displays their brightness back if the app dies, + its plist
 Shared/                # XPC protocol + trust rules shared by the app and the helper
-  Brightness/          # Brightness journal, the agent's and the restore rules, and DisplayServices, shared by the app and the guard
+  Brightness/          # Shared brightness journal, recovery logic, and DisplayServices access
 OpenCaffeineTests/      # XCTest suites + Mocks/
 docs/superpowers/      # Spec + plan that drove this build
 project.yml            # XcodeGen project definition (single source of truth — .xcodeproj is regenerated, not committed)
@@ -194,7 +216,7 @@ project.yml            # XcodeGen project definition (single source of truth —
 
 ## How settings sync works
 
-Off by default; turn on "Sync settings with iCloud" in Settings > General on each Mac.
+Off by default; turn on "Sync settings with iCloud" in Settings › General on each Mac.
 The settings are kept in one readable file in your own iCloud Drive:
 `Open Caffeine/Settings.json`
 (`~/Library/Mobile Documents/com~apple~CloudDocs/Open Caffeine/Settings.json`).
@@ -299,7 +321,7 @@ embedded `Sparkle.framework`, which has no team ID either.
 
 "Dim displays when idle" makes the displays dark, not asleep: to macOS they stay on,
 so windows stay put and nothing disconnects. While they are dark, Open Caffeine holds
-its own display assertion, even with "Keep the screen on" off.
+its own display assertion, even with "Keep display awake" off.
 
 - **Built-in, Apple and LG UltraFine displays:** the hardware brightness goes to 0
   through the private DisplayServices framework, the one the brightness keys use.
