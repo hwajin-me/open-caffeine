@@ -7,8 +7,8 @@ against the latest released version only.
 
 | Version | Supported |
 | ------- | --------- |
-| 1.2.x   | ✅        |
-| < 1.2   | ❌        |
+| 1.3.x   | ✅        |
+| < 1.3   | ❌        |
 
 ## Reporting a vulnerability
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
 ### Added
 - "+15 min" next to the countdown makes a running timed session longer.
 - Open Caffeine can start a session when it opens, with your default duration.
@@ -141,7 +143,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/hwajin-me/open-caffeine/releases/tag/v1.2.0
 [1.1.0]: https://github.com/sapsaldog/open-caffeine/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/sapsaldog/open-caffeine/compare/v1.0.2...v1.0.3
