@@ -38,15 +38,20 @@ final class MenuBarController: NSObject {
         configureButton()
         observeSession()
         observeSettings()
+        observeClockChanges()
         applyAppearance()
     }
 
     private func configurePanel() {
         let clock = PanelClock()
+        let focus = MenuPanelFocus(rows: { [lidSleep, hasLid] in
+            MenuPanelControl.rows(hasLid: hasLid, needsLidApproval: lidSleep.state == .needsApproval)
+        })
         let root = MenuPanelView(
             session: session,
             settings: settings,
             clock: clock,
+            focus: focus,
             lidSleep: lidSleep,
             hasLid: hasLid,
             onScreensaver: { [weak self] in self?.onStartScreensaver?() },
@@ -61,6 +66,7 @@ final class MenuBarController: NSObject {
         )
         panel = MenuPanelController(
             rootView: root,
+            focus: focus,
             onOpen: { [weak self] in
                 clock.start()
                 self?.onPanelOpen?()
@@ -123,6 +129,18 @@ final class MenuBarController: NSObject {
                 self.applyAppearance()
                 self.reapplyAssertionIfDisplayPreferenceChanged()
                 self.rescheduleTickIfCountdownPreferenceChanged()
+            }
+            .store(in: &cancellables)
+    }
+
+    /// After sleep or a clock change the countdown text is out of date and its timer
+    /// no longer fires when the text changes, so start it afresh.
+    private func observeClockChanges() {
+        ClockChanges.publisher()
+            .sink { [weak self] in
+                guard let self else { return }
+                self.refreshTitle(for: self.session.state)
+                self.scheduleTickIfNeeded(for: self.session.state)
             }
             .store(in: &cancellables)
     }

@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 /// A screenshot already uploaded to Usero (POST /api/screenshots), attached
 /// verbatim to a feedback submission's `screenshots` array.
@@ -28,14 +29,27 @@ struct PendingScreenshot: Identifiable, Equatable {
     /// Largest image accepted, in bytes (10 MB).
     static let maxFileSize = 10 * 1024 * 1024
 
-    /// Reads an image file, or returns nil if its type isn't supported or it is too
-    /// big. Checks the size first, so an oversized file is never loaded into memory.
+    /// Reads an image file, or returns nil if its type isn't supported, it is too big
+    /// or it isn't a working image. Checks the size first, so an oversized file is
+    /// never loaded into memory.
     static func load(from url: URL) -> PendingScreenshot? {
         guard let mimeType = imageMimeType(forPathExtension: url.pathExtension),
               let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               size <= maxFileSize,
-              let data = try? Data(contentsOf: url) else { return nil }
+              let data = try? Data(contentsOf: url),
+              isImage(data) else { return nil }
         return PendingScreenshot(data: data, fileName: url.lastPathComponent, mimeType: mimeType)
+    }
+
+    /// Whether the data can be drawn as a picture. Decodes a small version of it, as
+    /// a damaged file can still have a good header.
+    static func isImage(_ data: Data) -> Bool {
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 64
+        ] as CFDictionary
+        return CGImageSourceCreateWithData(data as CFData, nil)
+            .flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options) } != nil
     }
 
     /// Maps a file extension to an `image/*` MIME type, or nil if unsupported.
@@ -83,7 +97,7 @@ enum FeedbackError: LocalizedError, Equatable {
 }
 
 /// The user's in-progress feedback. Owns validation; the UI binds to it.
-struct FeedbackDraft {
+struct FeedbackDraft: Equatable {
     static let maxScreenshots = 3
 
     var rating: Int?

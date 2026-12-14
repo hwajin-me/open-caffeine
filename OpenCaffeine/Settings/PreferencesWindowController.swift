@@ -25,8 +25,7 @@ final class PreferencesWindowController {
     func show() {
         let window = window ?? makeWindow()
         self.window = window
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        FrontPresenter.show(window)
     }
 
     private func makeWindow() -> NSWindow {

@@ -136,10 +136,8 @@ struct MacSwitch: View {
     }
 
     var body: some View {
-        // Driven by a Button rather than `.onTapGesture`: the menu-bar surface is
-        // hosted in a borderless, non-activating NSPanel that never becomes key,
-        // and gesture recognizers don't fire in a non-key window — but buttons do.
-        // This keeps the switch tappable both in the panel and the Settings window.
+        // Driven by a Button rather than `.onTapGesture`: gesture recognizers don't
+        // fire in a window without the keyboard, and buttons also take key presses.
         Button { isOn.toggle() } label: {
             Capsule()
                 .fill(isOn ? Color.accentColor : Color.primary.opacity(0.16))
@@ -155,11 +153,11 @@ struct MacSwitch: View {
                 }
                 .animation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.22), value: isOn)
                 .contentShape(Capsule())
+                .contentShape(.focusEffect, Capsule())
         }
         .buttonStyle(.plain)
-        // Focusable so keyboard users can Tab to it in Settings (the menu-bar panel
-        // never becomes key, so it never shows focus there). VoiceOver sees a real
-        // labeled switch with an on/off value rather than an unnamed button.
+        // VoiceOver sees a real labeled switch with an on/off value rather than an
+        // unnamed button.
         .accessibilityRepresentation {
             Toggle(title, isOn: $isOn)
                 .toggleStyle(.switch)

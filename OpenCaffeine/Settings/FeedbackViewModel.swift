@@ -16,49 +16,84 @@ final class FeedbackViewModel: ObservableObject {
     }
     @Published private(set) var phase: Phase = .idle
     @Published var attachmentNotice: String?
+    @Published private(set) var isLoadingScreenshots = false
 
     private let service: FeedbackSubmitting
+    private let loadScreenshot: @Sendable (URL) -> PendingScreenshot?
 
-    init(service: FeedbackSubmitting, draft: FeedbackDraft = FeedbackDraft()) {
+    init(
+        service: FeedbackSubmitting,
+        draft: FeedbackDraft = FeedbackDraft(),
+        loadScreenshot: @escaping @Sendable (URL) -> PendingScreenshot? = { PendingScreenshot.load(from: $0) }
+    ) {
         self.service = service
         self.draft = draft
+        self.loadScreenshot = loadScreenshot
     }
 
+    /// Waits for images that are still loading, so none is left out.
     var canSend: Bool {
-        draft.canSend && phase != .sending
+        draft.canSend && canEdit && !isLoadingScreenshots
+    }
+
+    /// What is being sent must not change under the user's hands.
+    var canEdit: Bool { phase != .sending }
+
+    var canAddScreenshots: Bool {
+        canEdit && !isLoadingScreenshots && freeSlots > 0
+    }
+
+    private var freeSlots: Int {
+        max(0, FeedbackDraft.maxScreenshots - draft.screenshots.count)
     }
 
     func selectRating(_ value: Int) {
+        guard canEdit else { return }
         draft.rating = (draft.rating == value) ? nil : value
     }
 
-    func addScreenshots(_ shots: [PendingScreenshot], rejectedCount: Int = 0) {
-        let remaining = FeedbackDraft.maxScreenshots - draft.screenshots.count
-        if remaining > 0 {
-            draft.screenshots.append(contentsOf: shots.prefix(remaining))
-        }
-        let overflow = max(0, shots.count - max(0, remaining))
-        attachmentNotice = attachmentMessage(rejected: rejectedCount, overflow: overflow)
+    /// Reads the picked files in the background and attaches as many as fit.
+    func attachScreenshots(from urls: [URL]) async {
+        guard canEdit, !isLoadingScreenshots, !urls.isEmpty else { return }
+        isLoadingScreenshots = true
+        let slots = freeSlots
+        let batch = await Task.detached(priority: .userInitiated) { [loadScreenshot] in
+            ScreenshotBatch.load(urls, slots: slots, using: loadScreenshot)
+        }.value
+        isLoadingScreenshots = false
+        addScreenshots(batch.accepted, rejectedCount: batch.rejectedCount, unreadCount: batch.unreadCount)
+    }
+
+    /// Checks the free slots itself: they may have changed while the images loaded.
+    func addScreenshots(_ shots: [PendingScreenshot], rejectedCount: Int = 0, unreadCount: Int = 0) {
+        guard canEdit else { return }
+        let fitting = shots.prefix(freeSlots)
+        if !fitting.isEmpty { draft.screenshots.append(contentsOf: fitting) }
+        attachmentNotice = attachmentMessage(
+            rejected: rejectedCount, overflow: shots.count - fitting.count + unreadCount
+        )
     }
 
     func removeScreenshot(_ id: UUID) {
+        guard canEdit else { return }
         draft.screenshots.removeAll { $0.id == id }
         attachmentNotice = nil
     }
 
     func send() async {
-        guard draft.canSend, phase != .sending else { return }
+        guard canSend else { return }
+        let sent = draft  // one consistent version, whatever happens to `draft` meanwhile
         phase = .sending
         do {
             var refs: [ScreenshotRef] = []
-            for shot in draft.screenshots {
+            for shot in sent.screenshots {
                 refs.append(try await service.uploadScreenshot(shot))
             }
-            let comment = draft.trimmedComment.isEmpty ? nil : draft.trimmedComment
-            let email = draft.trimmedEmail.isEmpty ? nil : draft.trimmedEmail
-            _ = try await service.submit(rating: draft.rating, comment: comment,
+            let comment = sent.trimmedComment.isEmpty ? nil : sent.trimmedComment
+            let email = sent.trimmedEmail.isEmpty ? nil : sent.trimmedEmail
+            _ = try await service.submit(rating: sent.rating, comment: comment,
                                          email: email, screenshots: refs)
-            draft = FeedbackDraft()
+            if draft == sent { draft = FeedbackDraft() }  // keep text that was never sent
             attachmentNotice = nil
             phase = .success
         } catch {
@@ -69,7 +104,8 @@ final class FeedbackViewModel: ObservableObject {
     private func attachmentMessage(rejected: Int, overflow: Int) -> String? {
         var parts: [String] = []
         if rejected > 0 {
-            parts.append("Skipped \(rejected) file(s) — images must be under 10 MB.")
+            let files = rejected == 1 ? "1 file" : "\(rejected) files"
+            parts.append("Skipped \(files). Attach working images under 10 MB.")
         }
         if overflow > 0 {
             parts.append("You can attach up to \(FeedbackDraft.maxScreenshots) screenshots.")

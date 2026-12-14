@@ -10,8 +10,11 @@ struct FeedbackSettingsView: View {
 
     var body: some View {
         SettingsPage {
-            ratingSection
-            tellUsMoreSection
+            Group {
+                ratingSection
+                tellUsMoreSection
+            }
+            .disabled(!model.canEdit)
             sendSection
             footer
         }
@@ -86,10 +89,15 @@ struct FeedbackSettingsView: View {
                        caption: "Optional — attach what you're looking at.") {
             VStack(alignment: .leading, spacing: 8) {
                 if !model.draft.screenshots.isEmpty { thumbnails }
-                Button { pickScreenshots() } label: {
-                    Label("Choose Image…", systemImage: "camera")
+                HStack(spacing: 8) {
+                    Button { pickScreenshots() } label: {
+                        Label("Choose Image…", systemImage: "camera")
+                    }
+                    .disabled(!model.canAddScreenshots)
+                    if model.isLoadingScreenshots {
+                        ProgressView().controlSize(.small).accessibilityLabel("Loading images")
+                    }
                 }
-                .disabled(model.draft.screenshots.count >= FeedbackDraft.maxScreenshots)
                 if let notice = model.attachmentNotice {
                     Text(notice).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
@@ -100,22 +108,21 @@ struct FeedbackSettingsView: View {
     private var thumbnails: some View {
         HStack(spacing: 8) {
             ForEach(model.draft.screenshots) { shot in
-                if let image = NSImage(data: shot.data) {
-                    Image(nsImage: image)
-                        .resizable().scaledToFill()
-                        .frame(width: 48, height: 48)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .accessibilityLabel(shot.fileName)
-                        .overlay(alignment: .topTrailing) {
-                            Button { model.removeScreenshot(shot.id) } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.white, .black.opacity(0.65))
-                            }
-                            .buttonStyle(.plain).padding(2)
-                            .help("Remove \(shot.fileName)")
-                            .accessibilityLabel("Remove \(shot.fileName)")
+                // Every attachment shows, so every one can be removed.
+                Image(nsImage: NSImage(data: shot.data) ?? NSImage())
+                    .resizable().scaledToFill()
+                    .frame(width: 48, height: 48)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .accessibilityLabel(shot.fileName)
+                    .overlay(alignment: .topTrailing) {
+                        Button { model.removeScreenshot(shot.id) } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.white, .black.opacity(0.65))
                         }
-                }
+                        .buttonStyle(.plain).padding(2)
+                        .help("Remove \(shot.fileName)")
+                        .accessibilityLabel("Remove \(shot.fileName)")
+                    }
             }
         }
     }
@@ -188,8 +195,7 @@ struct FeedbackSettingsView: View {
         panel.allowedContentTypes = [.png, .jpeg, .gif, .heic, .heif, .tiff]
         guard panel.runModal() == .OK else { return }
         let urls = panel.urls
-        let accepted = urls.compactMap(PendingScreenshot.load(from:))
-        model.addScreenshots(accepted, rejectedCount: urls.count - accepted.count)
+        Task { await model.attachScreenshots(from: urls) }
     }
 
     private func openUsero() {

@@ -8,6 +8,8 @@ struct MenuPanelView: View {
     @ObservedObject var settings: AppSettings
     /// Ticks only while the panel is open (see `PanelClock`).
     @ObservedObject var clock: PanelClock
+    /// Which control the keyboard is on.
+    @ObservedObject var focus: MenuPanelFocus
     @ObservedObject var lidSleep: LidSleepController
     /// MacBooks only: shows "Stay awake with lid closed".
     var hasLid = false
@@ -23,6 +25,8 @@ struct MenuPanelView: View {
     var dismiss: () -> Void = {}
 
     @State private var selected: CaffeineDuration = .forever
+    /// Makes VoiceOver follow the keyboard from control to control.
+    @AccessibilityFocusState private var spokenControl: MenuPanelControl?
 
     private var active: Bool { session.state.isActive }
     private var remaining: TimeInterval? { session.state.remaining(now: clock.now) }
@@ -47,6 +51,42 @@ struct MenuPanelView: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22))
         .onAppear { selected = settings.defaultDuration }
         .onChange(of: settings.defaultDuration) { _, duration in selected = duration }
+        .onChange(of: focus.current) { _, control in spokenControl = control }
+        .onReceive(focus.activations, perform: activate)
+    }
+
+    /// What a control does, whether it is clicked or used from the keyboard.
+    private func activate(_ control: MenuPanelControl) {
+        switch control {
+        case .stayAwake: if active { session.stop() } else { try? session.start(selected) }
+        case .duration(let duration): if active { try? session.start(duration) } else { selected = duration }
+        case .keepDisplayAwake: settings.keepDisplayAwake.toggle()
+        case .lidMode: onLidModeChange(!settings.stayAwakeWithLidClosed)
+        default:
+            dismiss()
+            activateAfterClosing(control)
+        }
+    }
+
+    private func activateAfterClosing(_ control: MenuPanelControl) {
+        switch control {
+        case .stayAwake, .duration, .keepDisplayAwake, .lidMode: break  // these keep the panel open
+        case .customDuration: onCustom()
+        case .screensaver: onScreensaver()
+        case .displayOff: onDisplayOff(selected)
+        case .approveLidHelper: onApproveLidHelper()
+        case .settings: onPreferences()
+        case .about: onAbout()
+        case .quit: onQuit()
+        }
+    }
+
+    private func focusTarget(
+        _ control: MenuPanelControl, shape: some InsettableShape
+    ) -> some ViewModifier {
+        PanelFocusTarget(
+            control: control, isFocused: focus.current == control, spokenControl: $spokenControl, shape: shape
+        )
     }
 
     // MARK: Header
@@ -67,21 +107,22 @@ struct MenuPanelView: View {
 
     private var hero: some View {
         VStack(spacing: 4) {
-            Button(action: toggle) {
+            Button { activate(.stayAwake) } label: {
                 ZStack {
                     ProgressRing(progress: session.state.progressShown(now: clock.now), size: 120, lineWidth: 6)
                     CupBadge(active: active)
                 }
             }
             .buttonStyle(.plain)
-            .focusable(false)
             // The cup is an on/off control drawn as artwork: present it to
             // VoiceOver as a named switch instead of an unlabeled button.
             .accessibilityRepresentation {
-                Toggle("Stay awake", isOn: Binding(get: { active }, set: { _ in toggle() }))
+                Toggle("Stay awake", isOn: Binding(get: { active }, set: { _ in activate(.stayAwake) }))
                     .toggleStyle(.switch)
                     .labelsHidden()
             }
+            // Outside the progress ring, whose line reaches past the button's edge.
+            .modifier(focusTarget(.stayAwake, shape: Circle().inset(by: -4)))
 
             Text(active ? countdownText : "Asleep")
                 .font(.macCountdown(26))
@@ -105,24 +146,30 @@ struct MenuPanelView: View {
 
     // MARK: Durations
 
+    private let chipColumns = Array(
+        repeating: GridItem(.flexible(), spacing: 6), count: MenuPanelControl.chipsPerRow
+    )
+
     private var durationSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("KEEP AWAKE FOR")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+            LazyVGrid(columns: chipColumns, spacing: 6) {
                 ForEach(CaffeineDuration.standardPresets, id: \.self) { duration in
                     Chip(
                         label: duration.chipLabel,
                         spokenLabel: duration.displayName,
                         selected: selection == .preset(duration)
-                    ) { tapChip(duration) }
+                    ) { activate(.duration(duration)) }
+                    .modifier(focusTarget(.duration(duration), shape: Chip.shape))
                 }
                 Chip(
                     label: "···",
                     spokenLabel: "Custom duration",
                     selected: selection == .custom
-                ) { dismiss(); onCustom() }
+                ) { activate(.customDuration) }
+                .modifier(focusTarget(.customDuration, shape: Chip.shape))
             }
         }
         .padding(.top, 4)
@@ -130,10 +177,6 @@ struct MenuPanelView: View {
 
     private var selection: DurationSelection {
         .current(state: session.state, chosen: selected)
-    }
-
-    private func tapChip(_ duration: CaffeineDuration) {
-        if active { try? session.start(duration) } else { selected = duration }
     }
 
     // MARK: Actions + footer
@@ -145,11 +188,13 @@ struct MenuPanelView: View {
             ActionTile(
                 icon: "moon", title: "Screensaver", spokenTitle: "Start Screensaver",
                 help: "Starts the screen saver."
-            ) { dismiss(); onScreensaver() }
+            ) { activate(.screensaver) }
+            .modifier(focusTarget(.screensaver, shape: ActionTile.shape))
             ActionTile(
                 icon: "display", title: "Display Off", spokenTitle: "Turn Display Off",
                 help: "Turns the display off now. Your Mac keeps running."
-            ) { dismiss(); onDisplayOff(selected) }
+            ) { activate(.displayOff) }
+            .modifier(focusTarget(.displayOff, shape: ActionTile.shape))
         }
         .padding(.top, 12)
     }
@@ -163,6 +208,7 @@ struct MenuPanelView: View {
                 get: { settings.keepDisplayAwake },
                 set: { settings.keepDisplayAwake = $0 }
             ))
+            .modifier(focusTarget(.keepDisplayAwake, shape: Capsule()))
         }
         .padding(.top, 8)
     }
@@ -180,6 +226,7 @@ struct MenuPanelView: View {
                         get: { settings.stayAwakeWithLidClosed },
                         set: { onLidModeChange($0) }
                     ))
+                    .modifier(focusTarget(.lidMode, shape: Capsule()))
                 }
                 lidCaption
             }
@@ -190,13 +237,13 @@ struct MenuPanelView: View {
     @ViewBuilder private var lidCaption: some View {
         if let caption = lidSleep.state.caption {
             if lidSleep.state == .needsApproval {
-                Button { dismiss(); onApproveLidHelper() } label: {
+                Button { activate(.approveLidHelper) } label: {
                     Text(caption).font(.system(size: 11)).foregroundStyle(Color.accentColor)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .buttonStyle(.plain)
-                .focusable(false)
+                .modifier(focusTarget(.approveLidHelper, shape: RoundedRectangle(cornerRadius: 4)))
             } else {
                 Text(caption)
                     .font(.system(size: 11))
@@ -210,184 +257,16 @@ struct MenuPanelView: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 4) {
-                FootButton(icon: "gearshape", title: "Settings") { dismiss(); onPreferences() }
-                FootButton(icon: "info.circle", title: "About") { dismiss(); onAbout() }
+                FootButton(icon: "gearshape", title: "Settings") { activate(.settings) }
+                    .modifier(focusTarget(.settings, shape: FootButton.shape))
+                FootButton(icon: "info.circle", title: "About") { activate(.about) }
+                    .modifier(focusTarget(.about, shape: FootButton.shape))
                 Spacer()
-                FootButton(icon: "power", title: "Quit") { dismiss(); onQuit() }
+                FootButton(icon: "power", title: "Quit") { activate(.quit) }
+                    .modifier(focusTarget(.quit, shape: FootButton.shape))
             }
             .padding(.top, 10)
         }
         .padding(.top, 12)
-    }
-
-    private func toggle() {
-        if active { session.stop() } else { try? session.start(selected) }
-    }
-}
-
-// MARK: - Components
-
-private struct StatusPill: View {
-    let active: Bool
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(active ? Color.green : Color.secondary)
-                .frame(width: 7, height: 7)
-                .shadow(color: active ? .green.opacity(0.8) : .clear, radius: 2.5)
-            Text(active ? "Awake" : "Idle").font(.system(size: 11.5, weight: .medium))
-        }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 9).frame(height: 22)
-        .background(.quaternary, in: Capsule())
-    }
-}
-
-struct ProgressRing: View {
-    var progress: Double
-    var size: CGFloat
-    var lineWidth: CGFloat
-    var body: some View {
-        ZStack {
-            Circle().stroke(Color.primary.opacity(0.08), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: progress)
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: progress)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-/// The prototype's line-art cup glyph (ported from the design's `cup` SVG path,
-/// 20×20 viewBox): a mug body + handle, drawn stroked rather than filled.
-struct CupShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let scale = min(rect.width, rect.height) / 20
-        func pt(_ unitX: CGFloat, _ unitY: CGFloat) -> CGPoint {
-            CGPoint(x: unitX * scale, y: unitY * scale)
-        }
-        var path = Path()
-        // Cup body: flat top, straight sides, rounded bottom.
-        path.move(to: pt(4, 8))
-        path.addLine(to: pt(15, 8))
-        path.addLine(to: pt(15, 12.5))
-        path.addQuadCurve(to: pt(10.5, 17), control: pt(15, 17))
-        path.addLine(to: pt(8.5, 17))
-        path.addQuadCurve(to: pt(4, 12.5), control: pt(4, 17))
-        path.addLine(to: pt(4, 8))
-        path.closeSubpath()
-        // Handle loop on the right.
-        path.move(to: pt(15, 9.5))
-        path.addLine(to: pt(17, 9.5))
-        path.addQuadCurve(to: pt(17, 13.9), control: pt(19.2, 11.7))
-        path.addLine(to: pt(15, 13.9))
-        // Two steam wisps above the cup.
-        path.move(to: pt(7, 2.5))
-        path.addCurve(to: pt(7, 5), control1: pt(6.3, 3.3), control2: pt(6.3, 4.2))
-        path.move(to: pt(10.5, 2.5))
-        path.addCurve(to: pt(10.5, 5), control1: pt(9.8, 3.3), control2: pt(9.8, 4.2))
-        return path
-    }
-}
-
-private struct CupBadge: View {
-    let active: Bool
-    var body: some View {
-        CupShape()
-            .stroke(
-                active ? Color.accentColor : Color.secondary,
-                style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
-            )
-            .frame(width: 46, height: 46)
-            .frame(width: 90, height: 90)
-            .background(
-                Circle().fill(active ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06))
-            )
-    }
-}
-
-private struct Chip: View {
-    let label: String
-    /// What VoiceOver reads: "5 min" rather than "5m", "Forever" rather than "∞".
-    let spokenLabel: String
-    let selected: Bool
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Text(label)
-                .font(.system(size: 12.5, weight: .medium))
-                .frame(maxWidth: .infinity).frame(height: Tokens.Space.chip)
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .background {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(selected ? Color.accentColor : Color.primary.opacity(0.06))
-                }
-                .overlay {
-                    if !selected {
-                        RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.08))
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .accessibilityLabel(spokenLabel)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// A half-width action button. The visible title is short so two fit side by
-/// side; VoiceOver reads the full `spokenTitle`.
-private struct ActionTile: View {
-    let icon: String
-    let title: String
-    let spokenTitle: String
-    let help: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).foregroundStyle(.secondary)
-                Text(title).font(.macControl).foregroundStyle(.primary)
-            }
-            .frame(maxWidth: .infinity).frame(height: 42)
-            .background(RoundedRectangle(cornerRadius: 10).fill(.primary.opacity(0.05)))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .help(help)
-        .accessibilityLabel(spokenTitle)
-    }
-}
-
-private struct FootButton: View {
-    let icon: String
-    let title: String
-    let action: () -> Void
-    @State private var hovering = false
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 12))
-                Text(title).font(.system(size: 12, weight: .medium))
-            }
-            .padding(.horizontal, 8).frame(height: 26)
-            .foregroundStyle(hovering ? Color.primary : Color.secondary)
-            .background {
-                if hovering { RoundedRectangle(cornerRadius: 7).fill(.quaternary) }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .onHover { hovering = $0 }
     }
 }

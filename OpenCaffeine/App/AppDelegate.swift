@@ -116,10 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The session's expiry timer stands still while the Mac sleeps, and its
     /// countdown follows the clock.
     private func installSessionClock() {
-        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
-            .merge(with: NotificationCenter.default.publisher(for: .NSSystemClockDidChange))
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.session.reevaluate() }
+        ClockChanges.publisher()
+            .sink { [weak self] in self?.session.reevaluate() }
             .store(in: &sessionObservers)
     }
 
@@ -167,7 +165,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         session.$state.receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
+        // Only the lid switch matters here; other settings would just re-read the battery.
         settings.objectWillChange.receive(on: RunLoop.main)
+            .map { [settings] _ in settings.stayAwakeWithLidClosed }
+            .prepend(settings.stayAwakeWithLidClosed)
+            .removeDuplicates()
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
@@ -227,7 +229,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         You can set a hot key in Settings to do the same with one press.
         """
         alert.addButton(withTitle: "OK")
-        NSApp.activate()
-        alert.runModal()
+        FrontPresenter.runModal(alert)
     }
 }
