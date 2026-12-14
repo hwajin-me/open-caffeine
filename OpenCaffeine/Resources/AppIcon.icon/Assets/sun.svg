@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g transform="translate(0 20)">
+  <path d="M585 421A154 154 0 1 1 277 421A154 154 0 1 1 585 421Z"/>
+  <rect x="402" y="125" width="58" height="94" rx="29"/>
+  <rect x="402" y="125" width="58" height="94" rx="29" transform="rotate(-50 431 421)"/>
+  <rect x="402" y="125" width="58" height="94" rx="29" transform="rotate(50 431 421)"/>
+  </g>
+</svg>

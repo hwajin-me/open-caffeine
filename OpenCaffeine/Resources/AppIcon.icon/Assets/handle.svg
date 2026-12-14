@@ -1,3 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <path fill-rule="evenodd" d="M640 480H756A142 142 0 0 1 756 764H640ZM640 552V692H756A70 70 0 0 0 756 552Z"/>
+  <g transform="translate(0 20)">
+  <path d="M634 468H766A136 136 0 0 1 766 740H558L594 664H766A60 60 0 0 0 766 544H634Z"/>
+  </g>
 </svg>

@@ -6,7 +6,7 @@ session from the menu bar or keep your Mac awake until you stop it.
 **Requires macOS 26 (Tahoe) or later.** The universal app runs on Apple silicon and
 Intel Macs that support Tahoe.
 
-[Download the latest release](https://github.com/hwajin-me/open-caffeine/releases/latest) · [What's new in 1.4.0](https://github.com/hwajin-me/open-caffeine/releases/tag/v1.4.0)
+[Download the latest release](https://github.com/hwajin-me/open-caffeine/releases/latest) · [What's new in 1.4.1](https://github.com/hwajin-me/open-caffeine/releases/tag/v1.4.1)
 
 <p align="center">
   <a href="https://www.producthunt.com/products/open-caffeine?utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-open-caffeine" target="_blank">

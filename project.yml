@@ -11,8 +11,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.4.0"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "1.4.1"
+    CURRENT_PROJECT_VERSION: "9"
     PRODUCT_NAME: "Open Caffeine"
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
