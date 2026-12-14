@@ -31,6 +31,7 @@ With Homebrew (this repository is its own tap):
 
 ```bash
 brew tap hwajin-me/open-caffeine https://github.com/hwajin-me/open-caffeine
+brew trust --cask hwajin-me/open-caffeine/open-caffeine
 brew install --cask hwajin-me/open-caffeine/open-caffeine
 ```
 
