@@ -147,3 +147,21 @@ extension KeyboardShortcuts.Name {
 func registerToggleHotKey(_ handler: @escaping () -> Void) {
     KeyboardShortcuts.onKeyDown(for: .toggleCaffeine, action: handler)
 }
+
+/// The toggle hot key, as KeyboardShortcuts keeps it: JSON text in `UserDefaults.standard`.
+/// `setShortcut` is what the recorder in Settings calls. It saves the hot key, registers
+/// it with the system in place of the old one, and updates a recorder on screen.
+struct ToggleHotKeyStore: HotKeyStoring {
+    func hotKey() -> SyncedHotKey? {
+        KeyboardShortcuts.getShortcut(for: .toggleCaffeine).flatMap {
+            SyncedHotKey(keyCode: $0.carbonKeyCode, carbonModifiers: $0.carbonModifiers)
+        }
+    }
+
+    func setHotKey(_ hotKey: SyncedHotKey?) {
+        KeyboardShortcuts.setShortcut(
+            hotKey.map { .init(carbonKeyCode: $0.keyCode, carbonModifiers: $0.carbonModifiers) },
+            for: .toggleCaffeine
+        )
+    }
+}

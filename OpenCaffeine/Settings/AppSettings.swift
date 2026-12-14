@@ -20,6 +20,7 @@ final class AppSettings: ObservableObject {
         static let updateChannel = "updateChannel"
         static let defaultDurationSeconds = "defaultDurationSeconds"
         static let sleepBelowBatteryPercent = "sleepBelowBatteryPercent"
+        static let syncWithICloud = "syncWithICloud"
     }
 
     // Default values live in `init`, where the backing store is chosen.
@@ -45,6 +46,8 @@ final class AppSettings: ObservableObject {
     @AppStorage var defaultDurationSeconds: Int
     /// On battery power, a session ends below this charge. `0` means disabled.
     @AppStorage var sleepBelowBatteryPercent: Int
+    /// Share some settings with the user's other Macs (see `SyncedSetting.all`).
+    @AppStorage var syncWithICloud: Bool
 
     private var defaultsObserver: AnyCancellable?
 
@@ -65,6 +68,7 @@ final class AppSettings: ObservableObject {
         _updateChannelRaw = AppStorage(wrappedValue: UpdateChannel.stable.rawValue, Key.updateChannel, store: store)
         _defaultDurationSeconds = AppStorage(wrappedValue: -1, Key.defaultDurationSeconds, store: store)
         _sleepBelowBatteryPercent = AppStorage(wrappedValue: 0, Key.sleepBelowBatteryPercent, store: store)
+        _syncWithICloud = AppStorage(wrappedValue: false, Key.syncWithICloud, store: store)
 
         // @AppStorage drives SwiftUI view updates but does not forward through
         // ObservableObject.objectWillChange. Bridge UserDefaults changes so

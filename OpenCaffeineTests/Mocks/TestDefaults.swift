@@ -7,16 +7,19 @@ import Foundation
 struct TestDefaults {
     static let suiteName = "com.opencaffeine.OpenCaffeine.tests"
     let defaults: UserDefaults
+    private let name: String
 
-    init() {
-        guard let defaults = UserDefaults(suiteName: Self.suiteName) else {
-            preconditionFailure("Could not create the test defaults suite \(Self.suiteName)")
+    /// - Parameter name: Only for tests that need more than one store at a time.
+    init(name: String = Self.suiteName) {
+        guard let defaults = UserDefaults(suiteName: name) else {
+            preconditionFailure("Could not create the test defaults suite \(name)")
         }
         self.defaults = defaults
+        self.name = name
         remove()
     }
 
     func remove() {
-        defaults.removePersistentDomain(forName: Self.suiteName)
+        defaults.removePersistentDomain(forName: name)
     }
 }

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Your Macs can share their settings through iCloud Drive: menu bar icon, hot key,
+  appearance, default duration, countdown, keep the screen on, and battery limit. Turn
+  on "Sync settings with iCloud" in Settings > General on each Mac. Settings already in
+  iCloud replace the ones on the Mac you turn it on for.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

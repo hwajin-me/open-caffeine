@@ -27,6 +27,7 @@ Built for Apple Silicon and macOS 26 (Tahoe) or newer with a native Liquid Glass
   tells you with a notification
 - A menu panel that works entirely from the keyboard
 - Launch-at-login, an optional session at launch, Dock visibility, appearance, and menu-bar icon preferences
+- Optional settings sync between your Macs through iCloud Drive
 - EdDSA-verified automatic updates through Sparkle
 
 ## Install
@@ -140,6 +141,9 @@ adding one forces a conscious choice: test it, or extract its logic and list the
 - [ ] Display Off → panel closes, the displays turn off about a second later, and the Mac stays awake (the countdown keeps running). When idle, it first starts a session with the selected duration.
 - [ ] Custom duration prompt accepts minutes input.
 - [ ] Switching Appearance in Settings changes the menubar icon immediately.
+- [ ] Two Macs with "Sync settings with iCloud" on → a change on one (icon, hot key, battery limit) shows up on the other without a relaunch, and the new hot key works there.
+- [ ] Deleting the "Open Caffeine" folder in iCloud Drive while sync is on → it comes back and no setting changes.
+- [ ] Refusing access to iCloud Drive, or turning iCloud Drive off → the line under the switch says so and the app keeps working.
 
 ## Project layout
 
@@ -149,6 +153,7 @@ OpenCaffeine/
   MenuBar/             # NSStatusItem controller, menu builder, countdown formatter, custom-duration prompt
   Services/            # SleepAssertion, CaffeineSession, DisplayOffAction, LidSleepController, HotKeyService, BatteryMonitor, LoginItemManager, ScreenSaverLauncher
   Settings/            # SwiftUI Settings window + tabs
+  Sync/                # Settings sync through iCloud Drive: file format, merge rules, file access
   Models/              # CaffeineDuration, SessionState, MenuBarIconStyle, LidSleepState
   Resources/           # Assets.xcassets, About panel
 OpenCaffeineHelper/    # Root helper for lid mode (runs `pmset -a disablesleep`) + its launchd plist
@@ -158,6 +163,46 @@ docs/superpowers/      # Spec + plan that drove this build
 project.yml            # XcodeGen project definition (single source of truth — .xcodeproj is regenerated, not committed)
 .swiftlint.yml         # Lint config (file_length 500 hard cap)
 ```
+
+## How settings sync works
+
+Off by default; turn on "Sync settings with iCloud" in Settings > General on each Mac.
+The settings are kept in one readable file in your own iCloud Drive:
+`Open Caffeine/Settings.json`
+(`~/Library/Mobile Documents/com~apple~CloudDocs/Open Caffeine/Settings.json`).
+Until sync is on, Open Caffeine doesn't touch iCloud Drive. macOS may ask for
+permission the first time.
+
+| Synced | Stays on each Mac |
+| --- | --- |
+| Menu bar icon, appearance, hot key | Start at login, start a session at launch |
+| Default duration, keep the screen on | Show icon in Dock, instruction message |
+| Show countdown, hide its seconds | Stay awake with the lid closed |
+| Battery limit | Update settings, the sync switch itself |
+
+- **Turning it on.** For each setting, a value already in iCloud replaces the one on
+  this Mac. Settings that aren't in iCloud yet are added from this Mac, if you changed
+  them from the default. Turning sync off leaves the settings and the file as they are;
+  turning it on again works like the first time.
+- **Changes on two Macs.** Settings are merged one by one, so changes to different
+  settings are both kept. For the same setting, the later change wins. A change made
+  after a Mac has seen another Mac's change always counts as later, even if its clock
+  is behind. Only two changes made without seeing each other are compared by clock.
+- **The file.** Each setting has its value, the time it changed, and a random ID of
+  the installation that changed it. There is nothing else about you or your Mac in it.
+  If you delete it, it is made again from what your Macs remember; turn sync off on all
+  of them first to get rid of it. A damaged file is replaced, and a value that makes no
+  sense is ignored.
+- **Versions.** Settings added by a newer version are kept in the file by older ones.
+
+A change made just before quitting is written the next time Open Caffeine opens.
+
+To sync another setting, add a row to `SyncedSetting.all` in
+`OpenCaffeine/Sync/SyncedSetting.swift`. Its check must refuse every value the
+Settings window can't produce.
+
+iCloud key-value storage would need a provisioning profile for this bundle identifier,
+which the project doesn't have. A plain file needs no entitlement.
 
 ## How lid mode works
 
