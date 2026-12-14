@@ -1,3 +1,5 @@
+<img src="OpenCaffeine/Resources/Assets.xcassets/AppGlyph.imageset/app-glyph@2x.png" width="96" height="96" align="right" alt="Sunrise behind a white coffee cup">
+
 # Open Caffeine
 
 Keep your Mac awake while a download, render, or presentation runs. Start a timed
@@ -51,6 +53,16 @@ To update an existing Homebrew installation, run:
 ```bash
 brew upgrade --cask --greedy hwajin-me/open-caffeine/open-caffeine
 ```
+
+To reinstall the app while keeping your settings and lid helper approval, run:
+
+```bash
+brew reinstall --cask hwajin-me/open-caffeine/open-caffeine
+```
+
+Reopen **Open Caffeine** from Applications after the reinstall. The sunrise icon
+introduced in 1.4.1 appears in Finder and About. You can still choose a separate
+menu bar icon in Settings.
 
 For a manual install, download the ZIP from [GitHub Releases](https://github.com/hwajin-me/open-caffeine/releases/latest),
 extract it, and move **Open Caffeine.app** to `/Applications`. The app is signed
