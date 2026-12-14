@@ -5,7 +5,7 @@ enum SettingsWindowSize {
     static let width: CGFloat = 720
     static let minHeight: CGFloat = 460
     /// Tall enough to show the General tab without scrolling.
-    static let height: CGFloat = 640
+    static let height: CGFloat = 690
 }
 
 /// Hosts the SwiftUI `PreferencesScene` in a self-managed AppKit window.

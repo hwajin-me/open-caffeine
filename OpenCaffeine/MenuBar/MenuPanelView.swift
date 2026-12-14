@@ -5,6 +5,7 @@ import SwiftUI
 /// layer (excluded from coverage); state lives in the injected session/settings/clock.
 struct MenuPanelView: View {
     @ObservedObject var session: CaffeineSession
+    let starter: SessionStarter
     @ObservedObject var settings: AppSettings
     /// Ticks only while the panel is open (see `PanelClock`).
     @ObservedObject var clock: PanelClock
@@ -58,8 +59,9 @@ struct MenuPanelView: View {
     /// What a control does, whether it is clicked or used from the keyboard.
     private func activate(_ control: MenuPanelControl) {
         switch control {
-        case .stayAwake: if active { session.stop() } else { try? session.start(selected) }
-        case .duration(let duration): if active { try? session.start(duration) } else { selected = duration }
+        case .stayAwake: if active { session.stop() } else { start(selected) }
+        case .duration(let duration): if active { start(duration) } else { selected = duration }
+        case .extend: session.extend(by: TimeInterval(MenuPanelControl.extensionMinutes * 60))
         case .keepDisplayAwake: settings.keepDisplayAwake.toggle()
         case .lidMode: onLidModeChange(!settings.stayAwakeWithLidClosed)
         default:
@@ -68,9 +70,14 @@ struct MenuPanelView: View {
         }
     }
 
+    /// If it fails, the starter shows an alert; the panel would float above it.
+    private func start(_ duration: CaffeineDuration) {
+        if !starter.start(duration) { dismiss() }
+    }
+
     private func activateAfterClosing(_ control: MenuPanelControl) {
         switch control {
-        case .stayAwake, .duration, .keepDisplayAwake, .lidMode: break  // these keep the panel open
+        case .stayAwake, .extend, .duration, .keepDisplayAwake, .lidMode: break  // these keep the panel open
         case .customDuration: onCustom()
         case .screensaver: onScreensaver()
         case .displayOff: onDisplayOff(selected)
@@ -127,6 +134,14 @@ struct MenuPanelView: View {
             Text(active ? countdownText : "Asleep")
                 .font(.macCountdown(26))
                 .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity)
+                // An overlay, so the panel keeps its height and the countdown its place.
+                .overlay(alignment: .trailing) {
+                    if session.canExtend {
+                        ExtendButton { activate(.extend) }
+                            .modifier(focusTarget(.extend, shape: Capsule()))
+                    }
+                }
                 .padding(.top, 6)
             Text(subtitle)
                 .font(.system(size: 12.5))

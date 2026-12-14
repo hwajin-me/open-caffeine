@@ -29,6 +29,11 @@ struct GeneralSettingsView: View {
             SettingsGroup {
                 SettingsRow("Start at login", first: true, isOn: startAtLoginBinding)
                 SettingsRow(
+                    "Start a session when Open Caffeine opens",
+                    subtitle: "Uses your default duration.",
+                    isOn: $settings.startSessionAtLaunch
+                )
+                SettingsRow(
                     "Show instruction message when Open Caffeine opens",
                     isOn: $settings.showInstructionMessage
                 )

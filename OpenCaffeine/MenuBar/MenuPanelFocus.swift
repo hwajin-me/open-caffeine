@@ -3,6 +3,8 @@ import Combine
 /// Everything in the menu panel that can be clicked or operated from the keyboard.
 enum MenuPanelControl: Hashable {
     case stayAwake
+    /// "+15 min" for the running session.
+    case extend
     case duration(CaffeineDuration)
     case customDuration
     case screensaver
@@ -17,10 +19,14 @@ enum MenuPanelControl: Hashable {
     /// How many duration chips fit in one row of the panel.
     static let chipsPerRow = 4
 
+    /// How much longer `extend` makes the session.
+    static let extensionMinutes = 15
+
     /// The controls as they are laid out: top to bottom, left to right.
-    static func rows(hasLid: Bool, needsLidApproval: Bool) -> [[MenuPanelControl]] {
+    static func rows(canExtend: Bool, hasLid: Bool, needsLidApproval: Bool) -> [[MenuPanelControl]] {
         let chips = CaffeineDuration.standardPresets.map(MenuPanelControl.duration) + [.customDuration]
         var rows: [[MenuPanelControl]] = [[.stayAwake]]
+        if canExtend { rows.append([.extend]) }
         rows += stride(from: 0, to: chips.count, by: chipsPerRow).map {
             Array(chips[$0..<min($0 + chipsPerRow, chips.count)])
         }

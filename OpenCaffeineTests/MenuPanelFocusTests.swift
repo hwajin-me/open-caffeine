@@ -5,7 +5,9 @@ import XCTest
 @MainActor
 final class MenuPanelFocusTests: XCTestCase {
     private func makeFocus(hasLid: Bool = false, needsLidApproval: Bool = false) -> MenuPanelFocus {
-        MenuPanelFocus(rows: { MenuPanelControl.rows(hasLid: hasLid, needsLidApproval: needsLidApproval) })
+        MenuPanelFocus(rows: {
+            MenuPanelControl.rows(canExtend: false, hasLid: hasLid, needsLidApproval: needsLidApproval)
+        })
     }
 
     private func press(_ commands: MenuPanelKeyCommand..., on focus: MenuPanelFocus) {
@@ -16,25 +18,40 @@ final class MenuPanelFocusTests: XCTestCase {
 
     func testRowsMatchThePanel() {
         XCTAssertEqual(
-            MenuPanelControl.rows(hasLid: false, needsLidApproval: true).suffix(3),
+            MenuPanelControl.rows(canExtend: false, hasLid: false, needsLidApproval: true).suffix(3),
             [[.screensaver, .displayOff], [.keepDisplayAwake], [.settings, .about, .quit]]
         )
         XCTAssertEqual(
-            MenuPanelControl.rows(hasLid: true, needsLidApproval: true).suffix(4),
+            MenuPanelControl.rows(canExtend: false, hasLid: true, needsLidApproval: true).suffix(4),
             [[.keepDisplayAwake], [.lidMode], [.approveLidHelper], [.settings, .about, .quit]]
         )
         XCTAssertFalse(
-            MenuPanelControl.rows(hasLid: true, needsLidApproval: false).contains([.approveLidHelper])
+            MenuPanelControl.rows(canExtend: false, hasLid: true, needsLidApproval: false).contains([.approveLidHelper])
         )
     }
 
     func testEveryDurationChipIsReachable() {
-        let controls = MenuPanelControl.rows(hasLid: false, needsLidApproval: false).flatMap { $0 }
+        let controls = MenuPanelControl.rows(canExtend: false, hasLid: false, needsLidApproval: false).flatMap { $0 }
         for duration in CaffeineDuration.standardPresets {
             XCTAssertTrue(controls.contains(.duration(duration)))
         }
         XCTAssertTrue(controls.contains(.customDuration))
         XCTAssertEqual(Set(controls).count, controls.count)
+    }
+
+    func testExtendComesRightAfterTheCupWhenItIsShown() {
+        var canExtend = true
+        let focus = MenuPanelFocus(rows: {
+            MenuPanelControl.rows(canExtend: canExtend, hasLid: false, needsLidApproval: false)
+        })
+        press(.next, .next, on: focus)
+        XCTAssertEqual(focus.current, .extend)
+        press(.next, on: focus)
+        XCTAssertEqual(focus.current, .duration(CaffeineDuration.standardPresets[0]))
+        press(.previous, on: focus)
+        canExtend = false  // the session ended: the button is gone, so start over
+        press(.next, on: focus)
+        XCTAssertEqual(focus.current, .stayAwake)
     }
 
     // MARK: Tab
@@ -52,7 +69,7 @@ final class MenuPanelFocusTests: XCTestCase {
 
     func testTabVisitsEveryControlOnceAndWrapsAround() {
         let focus = makeFocus(hasLid: true, needsLidApproval: true)
-        let controls = MenuPanelControl.rows(hasLid: true, needsLidApproval: true).flatMap { $0 }
+        let controls = MenuPanelControl.rows(canExtend: false, hasLid: true, needsLidApproval: true).flatMap { $0 }
         for control in controls {
             press(.next, on: focus)
             XCTAssertEqual(focus.current, control)
@@ -80,7 +97,7 @@ final class MenuPanelFocusTests: XCTestCase {
         press(.previous, .move(.above), .move(.above), on: focus)  // the one switch is in the middle
         XCTAssertEqual(focus.current, .displayOff)
         press(.move(.left), .move(.above), on: focus)
-        let lastChips = MenuPanelControl.rows(hasLid: false, needsLidApproval: false)[3]
+        let lastChips = MenuPanelControl.rows(canExtend: false, hasLid: false, needsLidApproval: false)[3]
         XCTAssertEqual(focus.current, lastChips[1])
         press(.move(.below), on: focus)
         XCTAssertEqual(focus.current, .screensaver)
@@ -100,7 +117,7 @@ final class MenuPanelFocusTests: XCTestCase {
     func testStartsOverWhenTheFocusedControlIsGone() {
         var needsApproval = true
         let focus = MenuPanelFocus(rows: {
-            MenuPanelControl.rows(hasLid: true, needsLidApproval: needsApproval)
+            MenuPanelControl.rows(canExtend: false, hasLid: true, needsLidApproval: needsApproval)
         })
         press(.previous, .move(.above), on: focus)
         XCTAssertEqual(focus.current, .approveLidHelper)

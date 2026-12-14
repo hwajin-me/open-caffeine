@@ -8,10 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- "+15 min" next to the countdown makes a running timed session longer.
+- Open Caffeine can start a session when it opens, with your default duration.
+  Turn it on in Settings.
+- The menu panel works from the keyboard: Tab or the arrow keys move, Space or
+  Return activates, Esc closes.
 - A notification when a low battery ends your session. macOS asks for permission
   when you set a battery limit.
-- A message when a session can't be started from the hot key or with a custom
-  duration.
+- A message when a session can't be started.
 
 ### Changed
 - The battery limit now only applies on battery power, as Settings says; a session
@@ -21,7 +25,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - A timed session that runs out while the Mac is asleep now ends when it wakes,
-  and changing the date or time no longer shortens or extends a session.
+  and changing the date or time no longer shortens or extends a session. The menu
+  bar countdown is right again straight away in both cases.
+- The menu panel closes when you click in one of Open Caffeine's own windows or
+  switch apps.
+- The custom duration, lid mode and other messages open in front, ready for typing.
+- Settings and About come back on screen after the display they were on is
+  disconnected.
+- Feedback can't be changed while it is being sent, so nothing is lost or mixed up.
+- Choosing many screenshots no longer freezes Settings, files that aren't working
+  images are skipped with a message, and names with quotes or line breaks no
+  longer break the upload.
+- The selected duration is readable with light accent colors, and the focus ring
+  of switches follows their shape.
 - With automatic update checks turned off, opening the app no longer risks one.
 - If the lid helper's approval is withdrawn, the app no longer keeps trying to
   reach it, and a Mac with its lid closed goes to sleep without delay.

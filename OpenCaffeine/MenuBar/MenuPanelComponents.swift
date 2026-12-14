@@ -147,6 +147,25 @@ struct Chip: View {
     }
 }
 
+/// Makes the running session longer. Sits beside the countdown.
+struct ExtendButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("+\(MenuPanelControl.extensionMinutes) min")
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 9).frame(height: 24)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Makes this session \(MenuPanelControl.extensionMinutes) minutes longer.")
+        .accessibilityLabel("Add \(MenuPanelControl.extensionMinutes) minutes")
+    }
+}
+
 /// A half-width action button. The visible title is short so two fit side by
 /// side; VoiceOver reads the full `spokenTitle`.
 struct ActionTile: View {

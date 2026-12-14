@@ -14,7 +14,7 @@ struct DurationSettingsView: View {
             SettingsGroup {
                 SettingsRow(
                     "Default duration",
-                    subtitle: "Used by the hot key and preselected in the menu.",
+                    subtitle: "Used by the hot key, at launch and in the menu.",
                     first: true
                 ) {
                     Picker("Default duration", selection: defaultDurationBinding) {
@@ -79,7 +79,10 @@ private struct BatteryThresholdRow: View {
                 .accessibilityLabel(title)
                 .accessibilityValue(valueLabel)
             Text(hasBattery
-                 ? "On battery power, Open Caffeine steps aside so your Mac can sleep and protect its charge."
+                 ? """
+                 On battery power, Open Caffeine ends the session so your Mac can sleep and protect its charge. \
+                 If you allow notifications, one explains why.
+                 """
                  : "This Mac doesn't have a battery.")
                 .font(.macSubheadline)
                 .foregroundStyle(.secondary)

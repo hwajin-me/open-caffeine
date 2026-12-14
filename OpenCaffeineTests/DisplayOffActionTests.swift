@@ -5,6 +5,8 @@ final class DisplayOffActionTests: XCTestCase {
     private var assertion: MockSleepAssertion!
     private var session: CaffeineSession!
     private var display: MockDisplaySleeper!
+    private var alert: MockUserAlerter!
+    private var starter: SessionStarter { SessionStarter(session: session, alert: alert) }
     private var pending: [(delay: TimeInterval, work: () -> Void)] = []
 
     override func setUp() {
@@ -12,6 +14,7 @@ final class DisplayOffActionTests: XCTestCase {
         assertion = MockSleepAssertion()
         session = CaffeineSession(assertion: assertion)
         display = MockDisplaySleeper()
+        alert = MockUserAlerter()
         pending = []
     }
 
@@ -22,7 +25,7 @@ final class DisplayOffActionTests: XCTestCase {
 
     /// An action whose delayed display-sleep is captured instead of waited for.
     private func makeAction() -> DisplayOffAction {
-        DisplayOffAction(session: session, display: display) { [unowned self] delay, work in
+        DisplayOffAction(session: session, starter: starter, display: display) { [unowned self] delay, work in
             self.pending.append((delay, work))
         }
     }
@@ -55,13 +58,14 @@ final class DisplayOffActionTests: XCTestCase {
     }
 
     /// Without a session the Mac could fall asleep once the screen is dark and
-    /// stop the user's work, so a failed start leaves the display on.
+    /// stop the user's work, so a failed start leaves the display on and says so.
     func testLeavesTheDisplayOnWhenNoSessionCanStart() {
         assertion.acquireError = NSError(domain: "test", code: 1)
 
         makeAction().perform(startingWith: .forever)
 
         XCTAssertEqual(session.state, .idle)
+        XCTAssertEqual(alert.titles, ["Couldn't keep your Mac awake"])
         runPending()
         XCTAssertEqual(display.sleepCount, 0)
     }
@@ -98,7 +102,8 @@ final class DisplayOffActionTests: XCTestCase {
             slept.fulfill()
         }
 
-        DisplayOffAction(session: session, display: display, delay: 0.05).perform(startingWith: .forever)
+        DisplayOffAction(session: session, starter: starter, display: display, delay: 0.05)
+            .perform(startingWith: .forever)
 
         XCTAssertEqual(display.sleepCount, 0, "must not sleep before the delay")
         wait(for: [slept], timeout: 2)

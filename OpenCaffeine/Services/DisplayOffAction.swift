@@ -11,13 +11,14 @@ protocol DisplaySleeping {
 ///
 /// A dark screen with no session could let the Mac fall asleep and stop the
 /// user's work, so when idle it starts a session first and leaves the screen on
-/// if that fails. The display sleeps after a short `delay` so the hand that just
+/// if that fails (the starter tells the user). The display sleeps after a short `delay` so the hand that just
 /// clicked doesn't nudge the mouse and wake it straight back up — unless the
 /// session ended in the meantime, since then nothing would keep the Mac awake.
 struct DisplayOffAction {
     typealias Scheduler = (TimeInterval, @escaping () -> Void) -> Void
 
     private let session: CaffeineSession
+    private let starter: SessionStarter
     private let display: DisplaySleeping
     private let delay: TimeInterval
     private let schedule: Scheduler
@@ -25,6 +26,7 @@ struct DisplayOffAction {
 
     init(
         session: CaffeineSession,
+        starter: SessionStarter,
         display: DisplaySleeping,
         delay: TimeInterval = 1,
         schedule: @escaping Scheduler = { delay, work in
@@ -32,6 +34,7 @@ struct DisplayOffAction {
         }
     ) {
         self.session = session
+        self.starter = starter
         self.display = display
         self.delay = delay
         self.schedule = schedule
@@ -40,13 +43,9 @@ struct DisplayOffAction {
     /// - Parameter duration: Session length to start with when none is running;
     ///   a running session is left exactly as it is.
     func perform(startingWith duration: CaffeineDuration) {
-        if !session.state.isActive {
-            do {
-                try session.start(duration)
-            } catch {
-                log.error("No session, so leaving the display on: \(String(describing: error), privacy: .public)")
-                return
-            }
+        guard session.state.isActive || starter.start(duration) else {
+            log.notice("No session, so leaving the display on")
+            return
         }
         schedule(delay) { [session, display, log] in
             guard session.state.isActive else {

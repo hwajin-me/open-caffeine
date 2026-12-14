@@ -18,13 +18,15 @@ Built for Apple Silicon and macOS 26 (Tahoe) or newer with a native Liquid Glass
 
 - Timed sessions from 5 minutes to 12 hours, custom lengths up to 7 days, plus a
   keep-awake-forever mode
+- "+15 min" to make a running timed session longer
 - Separate control over display sleep and system sleep
 - Display Off: turn the screens off right away while the Mac keeps working
 - Stay awake with the lid closed (MacBooks, optional): keep working with the lid shut, with automatic safety cutoffs
 - Live menu-bar countdown and a customizable global shortcut
 - Optional battery threshold that stops an active session on battery power and
   tells you with a notification
-- Launch-at-login, Dock visibility, appearance, and menu-bar icon preferences
+- A menu panel that works entirely from the keyboard
+- Launch-at-login, an optional session at launch, Dock visibility, appearance, and menu-bar icon preferences
 - EdDSA-verified automatic updates through Sparkle
 
 ## Install

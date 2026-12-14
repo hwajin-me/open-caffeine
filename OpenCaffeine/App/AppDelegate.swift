@@ -14,7 +14,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifier: SystemNotifier(),
         alert: ModalAlerter()
     )
-    private lazy var displayOff = DisplayOffAction(session: session, display: PMSetDisplaySleeper())
+    private lazy var displayOff = DisplayOffAction(
+        session: session,
+        starter: starter,
+        display: PMSetDisplaySleeper()
+    )
     private let hasLid = LidMonitor.hasLid
     private lazy var lidHelper = LidSleepHelperClient()
     private lazy var lidSleep = LidSleepController(
@@ -83,7 +87,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func installMenuBar() {
-        let controller = MenuBarController(session: session, settings: settings, lidSleep: lidSleep, hasLid: hasLid)
+        let controller = MenuBarController(
+            session: session,
+            starter: starter,
+            settings: settings,
+            lidSleep: lidSleep,
+            hasLid: hasLid
+        )
         controller.onPreferences = { [weak self] in self?.showPreferences() }
         controller.onAbout = { AboutPanel.show() }
         controller.onStartScreensaver = { ScreenSaverLauncher.launch() }

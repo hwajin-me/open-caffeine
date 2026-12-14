@@ -67,15 +67,17 @@ struct PMSetSystemSleeper: SystemSleeping {
 // MARK: - Telling the user (NSAlert, Notification Center)
 
 /// Shown on the next run-loop turn, so the caller isn't held up by the modal alert.
+/// Not through the main dispatch queue, which would stand still until it is closed.
 struct ModalAlerter: UserAlerting {
     func showAlert(title: String, message: String) {
-        DispatchQueue.main.async {
-            let alert = NSAlert()
-            alert.messageText = title
-            alert.informativeText = message
-            alert.addButton(withTitle: "OK")
-            NSApp.activate()
-            alert.runModal()
+        RunLoop.main.perform {
+            MainActor.assumeIsolated {
+                let alert = NSAlert()
+                alert.messageText = title
+                alert.informativeText = message
+                alert.addButton(withTitle: "OK")
+                FrontPresenter.runModal(alert)
+            }
         }
     }
 }

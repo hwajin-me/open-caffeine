@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class MenuBarController: NSObject {
     private let session: CaffeineSession
+    private let starter: SessionStarter
     private let settings: AppSettings
     private let lidSleep: LidSleepController
     private let hasLid: Bool
@@ -27,8 +28,15 @@ final class MenuBarController: NSObject {
     var onCustomDurationRequested: (() -> Void)?
     var onPanelOpen: (() -> Void)?
 
-    init(session: CaffeineSession, settings: AppSettings, lidSleep: LidSleepController, hasLid: Bool) {
+    init(
+        session: CaffeineSession,
+        starter: SessionStarter,
+        settings: AppSettings,
+        lidSleep: LidSleepController,
+        hasLid: Bool
+    ) {
         self.session = session
+        self.starter = starter
         self.settings = settings
         self.lidSleep = lidSleep
         self.hasLid = hasLid
@@ -44,11 +52,16 @@ final class MenuBarController: NSObject {
 
     private func configurePanel() {
         let clock = PanelClock()
-        let focus = MenuPanelFocus(rows: { [lidSleep, hasLid] in
-            MenuPanelControl.rows(hasLid: hasLid, needsLidApproval: lidSleep.state == .needsApproval)
+        let focus = MenuPanelFocus(rows: { [session, lidSleep, hasLid] in
+            MenuPanelControl.rows(
+                canExtend: session.canExtend,
+                hasLid: hasLid,
+                needsLidApproval: lidSleep.state == .needsApproval
+            )
         })
         let root = MenuPanelView(
             session: session,
+            starter: starter,
             settings: settings,
             clock: clock,
             focus: focus,
