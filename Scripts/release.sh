@@ -52,12 +52,17 @@ echo "▸ Building Release v${VERSION}…"
 xcodegen generate >/dev/null
 # The scheme gathers test coverage, and Xcode then instruments plain builds too.
 xcodebuild -project OpenCaffeine.xcodeproj -scheme OpenCaffeine -configuration Release \
+    -destination 'generic/platform=macOS' ONLY_ACTIVE_ARCH=NO \
     -derivedDataPath "$REPO/.build/release" \
     ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO build >/dev/null
 APP="$REPO/.build/release/Build/Products/Release/Open Caffeine.app"
 HELPER="$APP/Contents/MacOS/OpenCaffeineHelper"
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 for binary in "$APP/Contents/MacOS/Open Caffeine" "$HELPER"; do
+    # Without a generic destination xcodebuild builds only for this Mac's chip.
+    for arch in arm64 x86_64; do
+        lipo "$binary" -verify_arch "$arch" || fail "${binary##*/} has no $arch code."
+    done
     if nm -m "$binary" | grep __llvm_profile >/dev/null; then
         fail "${binary##*/} still has code-coverage instrumentation."
     fi
