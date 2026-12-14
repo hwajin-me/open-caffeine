@@ -10,18 +10,6 @@
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <enclosure url="https://github.com/hwajin-me/open-caffeine/releases/download/v1.3.0/Open-Caffeine-1.3.0.zip" length="3188382" type="application/octet-stream" sparkle:edSignature="+IrixDsg8IfiZk2dJxgiTbpU7R6pyYD9qzs/Ig88NmV4cVgJ+y7lp4pInoeh4CrlpSfd3M98EtXiVlpJvVL+Bw=="/>
-            <sparkle:deltas>
-                <enclosure url="https://github.com/hwajin-me/open-caffeine/releases/download/v1.3.0/Open%20Caffeine7-6.delta" sparkle:deltaFrom="6" length="258386" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976496" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="m5yaiYzbZh4McAoR3KRA8gsRHP7EilbMNhsyhXrxnSyXwJLimx8EGqQuxKrCSapmiSNBUoGTOEac+FtyovTxCg=="/>
-            </sparkle:deltas>
-        </item>
-        <item>
-            <title>1.2.0</title>
-            <pubDate>Mon, 14 Dec 2026 16:10:48 +0900</pubDate>
-            <sparkle:version>6</sparkle:version>
-            <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/hwajin-me/open-caffeine/releases/download/v1.3.0/Open-Caffeine-1.2.0.zip" length="3116315" type="application/octet-stream" sparkle:edSignature="4bqtvrWD/abdezaRRw5uk0v6f+lDfdmd5SOU49xO5o9wALNMWl0qlpvK9xh6184OsrPVJL5S8mAqFd8bo6hQDg=="/>
         </item>
     </channel>
 </rss>

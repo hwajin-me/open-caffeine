@@ -137,8 +137,12 @@ rm -f "$ZIP"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 
 echo "▸ Generating signed appcast…"
-"$GEN" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$DOWNLOAD_PREFIX" "$DIST"
-cp "$DIST/appcast.xml" "$REPO/appcast.xml"
+# From a folder with only this zip: next to older ones, generate_appcast would list
+# them under this release's URL and add delta updates that are never uploaded.
+mkdir "$WORK/appcast"
+cp "$ZIP" "$WORK/appcast/"
+"$GEN" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$DOWNLOAD_PREFIX" "$WORK/appcast"
+cp "$WORK/appcast/appcast.xml" "$REPO/appcast.xml"
 
 echo "▸ Updating the Homebrew cask…"
 Scripts/update-cask.sh "$VERSION" "$ZIP"
