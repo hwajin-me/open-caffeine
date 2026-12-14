@@ -56,8 +56,9 @@ xcodebuild -project OpenCaffeine.xcodeproj -scheme OpenCaffeine -configuration R
     ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO build >/dev/null
 APP="$REPO/.build/release/Build/Products/Release/Open Caffeine.app"
 HELPER="$APP/Contents/MacOS/OpenCaffeineHelper"
+GUARD="$APP/Contents/MacOS/OpenCaffeineBrightnessGuard"
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
-for binary in "$APP/Contents/MacOS/Open Caffeine" "$HELPER"; do
+for binary in "$APP/Contents/MacOS/Open Caffeine" "$HELPER" "$GUARD"; do
     if nm -m "$binary" | grep __llvm_profile >/dev/null; then
         fail "${binary##*/} still has code-coverage instrumentation."
     fi
@@ -74,8 +75,9 @@ done
 sign "$SPARKLE/Versions/Current/Autoupdate"
 sign "$SPARKLE/Versions/Current/Updater.app"
 sign "$SPARKLE"
-# The app pins the helper's identifier. Neither of them has entitlements.
+# The app pins the helper's identifier. None of these has entitlements.
 sign --preserve-metadata=identifier "$HELPER"
+sign --preserve-metadata=identifier "$GUARD"
 sign "$APP"
 
 echo "▸ Checking signatures…"

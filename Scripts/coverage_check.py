@@ -52,6 +52,12 @@ EXCLUDE = {
     "OpenCaffeine/Services/SystemAdapters.swift",
     "OpenCaffeine/Services/SystemBatteryProvider.swift",
     "OpenCaffeine/Services/ScreenSaverLauncher.swift",
+    # Idle dimming shells: wiring of notifications, event counters, black windows, the
+    # guard process, and the DisplayServices framework. Logic: DisplayDimmer,
+    # BrightnessDimmer, BrightnessRestoration, BrightnessJournal (tested).
+    "OpenCaffeine/App/DisplayDimming.swift",
+    "OpenCaffeine/Services/DisplayDimmingAdapters.swift",
+    "Shared/Brightness/DisplayServicesBrightness.swift",
     # Lid mode shells: SMAppService + NSXPCConnection to the root helper, and IOKit
     # clamshell notifications + CoreGraphics display list. Logic: LidSleepController.
     "OpenCaffeine/Services/LidSleepHelperClient.swift",
