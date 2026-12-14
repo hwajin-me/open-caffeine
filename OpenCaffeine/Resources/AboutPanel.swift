@@ -12,8 +12,7 @@ enum AboutPanel {
     static func show() {
         let window = self.window ?? makeWindow()
         self.window = window
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        FrontPresenter.show(window)
     }
 
     private static func makeWindow() -> NSWindow {

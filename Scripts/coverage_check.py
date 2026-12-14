@@ -23,11 +23,15 @@ EXCLUDE = {
     "OpenCaffeine/MenuBar/MenuBarController.swift",
     # SwiftUI Liquid Glass popover body: declarative view, logic in models.
     "OpenCaffeine/MenuBar/MenuPanelView.swift",
-    # Borderless transparent panel host (NSPanel + click monitor) for the popover.
+    "OpenCaffeine/MenuBar/MenuPanelComponents.swift",
+    # Borderless transparent panel host (NSPanel + event monitors) for the popover.
+    # Logic: MenuPanelFocus, MenuPanelInput (tested).
     "OpenCaffeine/MenuBar/MenuPanelController.swift",
     # NSAlert modal presenter: runModal() blocks the test runner.
     "OpenCaffeine/MenuBar/CustomDurationPrompt.swift",
     "OpenCaffeine/MenuBar/LidModePrompt.swift",
+    # Activates the app and shows a window or NSAlert in front. Logic: WindowPlacement.
+    "OpenCaffeine/App/FrontPresenter.swift",
     # Standard AppKit "About" panel presentation.
     "OpenCaffeine/Resources/AboutPanel.swift",
     # Declarative design tokens (fonts, radii) — no logic.

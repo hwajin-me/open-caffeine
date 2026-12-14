@@ -16,8 +16,7 @@ enum LidModePrompt {
         """
         alert.addButton(withTitle: "Continue")
         alert.addButton(withTitle: "Cancel")
-        NSApp.activate()
-        return alert.runModal() == .alertFirstButtonReturn
+        return FrontPresenter.runModal(alert) == .alertFirstButtonReturn
     }
 
     /// Shown when the helper can't be registered at all (e.g. an unsigned build).
@@ -26,7 +25,6 @@ enum LidModePrompt {
         alert.messageText = "Lid mode isn't available in this build"
         alert.informativeText = "Open Caffeine couldn't set up its helper. This needs a signed build of the app."
         alert.addButton(withTitle: "OK")
-        NSApp.activate()
-        alert.runModal()
+        FrontPresenter.runModal(alert)
     }
 }

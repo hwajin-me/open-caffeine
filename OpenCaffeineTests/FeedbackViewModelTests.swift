@@ -148,4 +148,39 @@ final class FeedbackViewModelTests: XCTestCase {
         model.draft.comment = "more"
         XCTAssertEqual(model.phase, .idle)
     }
+
+    // MARK: Editing while sending
+
+    func testNothingCanBeEditedWhileSending() async {
+        let service = MockFeedbackService()
+        let kept = shot("a.png")
+        let model = FeedbackViewModel(service: service, draft: FeedbackDraft(rating: 4, screenshots: [kept]))
+        var checks = 0
+        service.whileSending = { [shot] in
+            checks += 1
+            XCTAssertFalse(model.canEdit)
+            XCTAssertFalse(model.canSend)
+            XCTAssertFalse(model.canAddScreenshots)
+            model.selectRating(1)
+            model.addScreenshots([shot("late.png")])
+            model.removeScreenshot(kept.id)
+            XCTAssertEqual(model.draft, FeedbackDraft(rating: 4, screenshots: [kept]))
+        }
+        await model.send()
+        XCTAssertEqual(checks, 2)
+        XCTAssertEqual(service.submitCalls.first?.rating, 4)
+        XCTAssertEqual(model.draft, FeedbackDraft())
+        XCTAssertTrue(model.canEdit)
+    }
+
+    func testSendsOneVersionAndKeepsTextTypedMeanwhile() async {
+        let service = MockFeedbackService()
+        let model = FeedbackViewModel(
+            service: service, draft: FeedbackDraft(rating: 4, comment: "first", screenshots: [shot("a.png")]))
+        service.whileSending = { model.draft.comment = "second" }
+        await model.send()
+        XCTAssertEqual(service.submitCalls.first?.comment, "first")
+        XCTAssertEqual(model.draft.comment, "second")
+        XCTAssertEqual(model.phase, .success)
+    }
 }

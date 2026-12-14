@@ -70,6 +70,20 @@ enum FeedbackRequest {
         return request
     }
 
+    /// A quote or line break would end the header early. Escaped the way browsers do
+    /// it in form uploads. Works on scalars: Swift treats CR LF, or a quote with a
+    /// combining accent, as one character that matches neither.
+    static func escapedFileName(_ name: String) -> String {
+        name.unicodeScalars.reduce(into: "") { escaped, scalar in
+            switch scalar {
+            case "\"": escaped += "%22"
+            case "\r": escaped += "%0D"
+            case "\n": escaped += "%0A"
+            default: escaped.unicodeScalars.append(scalar)
+            }
+        }
+    }
+
     private static func multipartBody(
         clientId: String, screenshot: PendingScreenshot, boundary: String
     ) -> Data {
@@ -82,7 +96,7 @@ enum FeedbackRequest {
         append("\(clientId)\r\n")
         append("--\(boundary)\r\n")
         append("Content-Disposition: form-data; name=\"screenshot\"; "
-               + "filename=\"\(screenshot.fileName)\"\r\n")
+               + "filename=\"\(escapedFileName(screenshot.fileName))\"\r\n")
         append("Content-Type: \(screenshot.mimeType)\r\n\r\n")
         body.append(screenshot.data)
         append("\r\n")

@@ -176,7 +176,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         You can set a hot key in Settings to do the same with one press.
         """
         alert.addButton(withTitle: "OK")
-        NSApp.activate()
-        alert.runModal()
+        FrontPresenter.runModal(alert)
     }
 }

@@ -18,10 +18,8 @@ enum CustomDurationPrompt {
             let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
             input.stringValue = text
             alert.accessoryView = input
-            alert.window.initialFirstResponder = input
 
-            NSApp.activate()  // a menu-bar app isn't active, so the field wouldn't get the keyboard
-            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+            guard FrontPresenter.runModal(alert, focusing: input) == .alertFirstButtonReturn else { return nil }
             if let duration = CustomDurationParser.parse(input.stringValue) { return duration }
             text = input.stringValue
             message = "Enter a whole number of minutes from \(range)."

@@ -11,6 +11,8 @@ struct SubmitCall {
 final class MockFeedbackService: FeedbackSubmitting {
     var uploadResult: Result<ScreenshotRef, Error>
     var submitResult: Result<String, Error>
+    /// Runs in the middle of every call, as if the user did something meanwhile.
+    var whileSending: (@MainActor () async -> Void)?
     private(set) var uploadCount = 0
     private(set) var submitCalls: [SubmitCall] = []
 
@@ -26,6 +28,7 @@ final class MockFeedbackService: FeedbackSubmitting {
 
     func uploadScreenshot(_ screenshot: PendingScreenshot) async throws -> ScreenshotRef {
         uploadCount += 1
+        await whileSending?()
         return try uploadResult.get()
     }
 
@@ -33,6 +36,7 @@ final class MockFeedbackService: FeedbackSubmitting {
                 screenshots: [ScreenshotRef]) async throws -> String {
         submitCalls.append(SubmitCall(rating: rating, comment: comment,
                                      email: email, screenshots: screenshots))
+        await whileSending?()
         return try submitResult.get()
     }
 }

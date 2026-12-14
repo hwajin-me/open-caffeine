@@ -73,6 +73,20 @@ final class FeedbackTransportTests: XCTestCase {
         XCTAssertTrue(text.contains("--BND--"))
     }
 
+    func testScreenshotFileNameCannotBreakTheMultipartHeader() throws {
+        let shot = PendingScreenshot(data: Data("PNGBYTES".utf8),
+                                     fileName: "a\"b\r\nX-Evil: 1\n한.png", mimeType: "image/png")
+        let request = FeedbackRequest.screenshot(
+            url: url, clientId: "client_x", screenshot: shot, boundary: "BND")
+        let text = try XCTUnwrap(String(bytes: request.httpBody ?? Data(), encoding: .utf8))
+        XCTAssertTrue(text.contains("filename=\"a%22b%0D%0AX-Evil: 1%0A한.png\"\r\nContent-Type: image/png\r\n"))
+    }
+
+    func testEscapesAQuoteHiddenInACombinedCharacter() {
+        XCTAssertEqual(FeedbackRequest.escapedFileName("a\"\u{301}.png"), "a%22\u{301}.png")
+        XCTAssertEqual(FeedbackRequest.escapedFileName("plain name (1).png"), "plain name (1).png")
+    }
+
     // MARK: response parsers
     func testFeedbackIdSuccess() throws {
         let data = Data(#"{"success":true,"feedbackId":"abc123"}"#.utf8)
