@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A new app icon, made for the current macOS: a white cup whose steam is the first
+  light of morning. It follows the Dark, Clear and Tinted icon styles.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

@@ -1,12 +1,12 @@
 {
   "images" : [
     {
-      "filename" : "tahoe-256.png",
+      "filename" : "app-glyph@1x.png",
       "idiom" : "universal",
       "scale" : "1x"
     },
     {
-      "filename" : "tahoe-512.png",
+      "filename" : "app-glyph@2x.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
