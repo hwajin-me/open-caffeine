@@ -7,8 +7,9 @@ struct SyncedSetting {
     /// isn't offered when sync is turned on, so it can't replace another Mac's choice.
     let isCustomized: () -> Bool
     let read: () -> JSONValue
-    /// Only called with a result of `validated`.
-    let write: (JSONValue) -> Void
+    /// Only called with a result of `validated`. Returns whether this Mac can use the
+    /// value; if not, the setting must stay as it was.
+    let write: (JSONValue) -> Bool
     /// Checks a value from the file and returns it the way `read` would. `nil` if it
     /// makes no sense here: it is then ignored on this Mac but stays in the file, as a
     /// newer version may have written it.
@@ -88,6 +89,7 @@ struct SettingTable {
             read: { [settings] in json(settings[keyPath: path]) },
             write: { [settings] in
                 if let new = value($0) { settings[keyPath: path] = new }
+                return true
             },
             validated: { value($0).flatMap { isValid($0) ? json($0) : nil } }
         )

@@ -82,6 +82,21 @@ final class LowBatteryHandlerTests: XCTestCase {
         XCTAssertEqual(notifier.posts.count, 1)
     }
 
+    func testLimitFromAnotherMacEndsTheSessionWithoutAsking() throws {
+        var remote = low
+        remote.limitCameFromAnotherMac = true
+        notifier.currentPermission = .notAsked
+        try session.start(.forever)
+        handler.batteryIsLow(remote)
+        XCTAssertFalse(session.state.isActive)
+        XCTAssertEqual(notifier.prompts, 0)
+        XCTAssertEqual(notifier.posts.count, 0)
+        notifier.currentPermission = .allowed
+        try session.start(.forever)
+        handler.batteryIsLow(remote)
+        XCTAssertEqual(notifier.posts.count, 1)
+    }
+
     func testStaysQuietWhenPermissionIsRefused() throws {
         notifier.currentPermission = .notAsked
         try session.start(.forever)

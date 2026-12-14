@@ -40,7 +40,7 @@ final class SyncedSettingTests: XCTestCase {
             XCTAssertNotNil(setting.current, "The default of \(setting.key) must be valid")
             XCTAssertNotEqual(setting.read(), value)
             XCTAssertEqual(setting.validated(value), value, setting.key)
-            setting.write(value)
+            XCTAssertTrue(setting.write(value))
             XCTAssertEqual(setting.read(), value, setting.key)
             XCTAssertTrue(setting.isCustomized(), setting.key)
             if setting.key != "hotKey" { XCTAssertNotNil(store.defaults.object(forKey: setting.key)) }
@@ -101,6 +101,18 @@ final class SyncedSettingTests: XCTestCase {
         XCTAssertNil(SyncedHotKey(json: .null))
         XCTAssertNil(SyncedHotKey(json: .object(["keyCode": .int(8)])))
         XCTAssertNil(SyncedHotKey(json: .object(["keyCode": .int(8), "modifiers": .array([.string("hyper")])])))
+    }
+
+    func testHotKeyTakenBySystem() throws {
+        let hotKey = try XCTUnwrap(SyncedHotKey(keyCode: kVK_Space, carbonModifiers: cmdKey))
+        func entry(_ enabled: Bool, _ keyCode: Int) -> [String: Any] {
+            [
+                kHISymbolicHotKeyEnabled: enabled, kHISymbolicHotKeyCode: keyCode,
+                kHISymbolicHotKeyModifiers: cmdKey
+            ]
+        }
+        XCTAssertTrue(hotKey.isTaken(by: [[:], entry(true, kVK_Space)]))
+        XCTAssertFalse(hotKey.isTaken(by: [entry(false, kVK_Space), entry(true, kVK_Tab)]))
     }
 
     /// Written by hand in another order: the same hot key, so nothing to change.

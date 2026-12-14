@@ -90,4 +90,34 @@ final class SettingsSyncFileTests: SimulatedMacTestCase {
         first.file.fileChanged()
         XCTAssertEqual(try first.document().entries["appearanceMode"]?.value, .string("dark"))
     }
+
+    /// Two files that are each small enough, but not together.
+    func testFileThatWouldGetTooLargeToReadIsNotWritten() throws {
+        let (first, _) = try makeSyncedPair()
+        func text(_ key: String) -> String {
+            let filler = String(repeating: "x", count: 150_000)
+            return #"{"schema":1,"settings":{"\#(key)":{"value":"\#(filler)","modified":"2027-01-01T00:00:00Z"}}}"#
+        }
+        try first.writeFile(text("one"))
+        first.file.fileChanged()
+        let before = first.fileText
+        XCTAssertEqual(first.sync.status, .synced(Date(timeIntervalSince1970: first.clock)))
+        first.addConflict(text("two"))
+        for _ in 0..<3 { first.file.fileChanged() }
+        XCTAssertEqual(first.sync.status, .problem(.tooLarge))
+        XCTAssertEqual(first.fileText, before)
+        XCTAssertEqual(first.resolvedConflicts, 0, "The copy is the only record of its settings")
+        XCTAssertTrue(first.schedule.pending.isEmpty)
+        XCTAssertEqual(first.settings.appearanceMode, .light)
+    }
+
+    /// Nothing to put in its place: another Mac may still know the settings.
+    func testDamagedFileStaysWhenThisMacHasNothingToWrite() throws {
+        let mac = try makeMac("a")
+        try mac.writeFile("{")
+        mac.turnOn()
+        XCTAssertEqual(mac.fileText, "{")
+        mac.edit { $0.settings.appearanceMode = .dark }
+        XCTAssertEqual(try mac.document().entries["appearanceMode"]?.value, .string("dark"))
+    }
 }

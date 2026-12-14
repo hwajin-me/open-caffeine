@@ -20,14 +20,17 @@ final class CoordinatedSettingsFile: SettingsFileSyncing {
         queue.qualityOfService = .utility
     }
 
-    func start(onChange: @escaping @MainActor @Sendable () -> Void) {
+    func start(
+        onChange: @escaping @MainActor @Sendable () -> Void,
+        onAccountChange: @escaping @MainActor @Sendable () -> Void
+    ) {
         queue.addOperation { [watcher] in
             watcher.start { DispatchQueue.main.async(execute: onChange) }
         }
         // Signed in or out of iCloud, or iCloud Drive turned on or off.
         identityObserver = NotificationCenter.default.addObserver(
             forName: .NSUbiquityIdentityDidChange, object: nil, queue: .main
-        ) { _ in MainActor.assumeIsolated(onChange) }
+        ) { _ in MainActor.assumeIsolated(onAccountChange) }
     }
 
     func stop() {
@@ -81,12 +84,15 @@ final class CoordinatedSettingsFile: SettingsFileSyncing {
 /// Reports changes to the synced file made by anyone, including this app: an extra look
 /// at a file that is already up to date does nothing.
 ///
-/// A presenter only hears about an item that existed when it was added. So this watches
-/// the file and its folder once they are there, and iCloud Drive itself until then.
+/// A presenter only hears about an item that existed when it was added. So presenters
+/// watch the file and its folder once they are there. Until then a kernel event says when
+/// something is added to, or removed from, the top level of iCloud Drive. Unlike a
+/// presenter there, that isn't told what else the user does in it, and nobody waits for it.
 /// Every method runs on one serial queue.
 private final class SettingsFileWatcher: @unchecked Sendable {
     private let file: SettingsFile
     private var presenters: [ItemPresenter] = []
+    private var driveSource: DispatchSourceFileSystemObject?
     private var onChange: (@Sendable () -> Void)?
 
     init(file: SettingsFile) {
@@ -101,15 +107,14 @@ private final class SettingsFileWatcher: @unchecked Sendable {
         onChange = nil
         presenters.forEach(NSFileCoordinator.removeFilePresenter)
         presenters = []
+        driveSource?.cancel()
+        driveSource = nil
     }
 
     /// Call when the file or its folder may have come or gone.
     func update() {
         guard let onChange else { return }
-        let existing = [file.drive, file.folder, file.url].filter {
-            FileManager.default.fileExists(atPath: $0.path)
-        }
-        let wanted = existing.count > 1 ? Array(existing.dropFirst()) : existing
+        let wanted = [file.folder, file.url].filter { FileManager.default.fileExists(atPath: $0.path) }
         presenters.removeAll { presenter in
             guard presenter.isGone || !wanted.contains(presenter.item) else { return false }
             NSFileCoordinator.removeFilePresenter(presenter)
@@ -120,6 +125,24 @@ private final class SettingsFileWatcher: @unchecked Sendable {
             NSFileCoordinator.addFilePresenter(presenter)
             presenters.append(presenter)
         }
+        // Always a new one: iCloud Drive may have been turned off and on in between.
+        driveSource?.cancel()
+        driveSource = wanted.isEmpty ? waitForFolder(onChange) : nil
+    }
+
+    private func waitForFolder(_ onAppear: @escaping @Sendable () -> Void) -> DispatchSourceFileSystemObject? {
+        let descriptor = open(file.drive.path, O_EVTONLY)
+        guard descriptor >= 0 else { return nil }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: descriptor, eventMask: .write, queue: .global(qos: .utility)
+        )
+        let folder = file.folder.path
+        source.setEventHandler { if FileManager.default.fileExists(atPath: folder) { onAppear() } }
+        source.setCancelHandler { close(descriptor) }
+        source.activate()
+        // It may have appeared just before this started looking.
+        if FileManager.default.fileExists(atPath: folder) { onAppear() }
+        return source
     }
 }
 
@@ -143,7 +166,7 @@ private final class ItemPresenter: NSObject, NSFilePresenter, @unchecked Sendabl
         presentedItemOperationQueue.maxConcurrentOperationCount = 1
     }
 
-    /// Leaves out the rest of the user's iCloud Drive, and the temporary files of a write.
+    /// Leaves out the temporary files of a write.
     private func changed(_ url: URL) {
         if [file.folder.path, file.url.path].contains(url.path) { onChange() }
     }
@@ -182,6 +205,7 @@ extension SettingsSync {
     static let shared = SettingsSync(
         settings: .shared,
         synced: SyncedSetting.all(settings: .shared, defaults: .standard, hotKey: ToggleHotKeyStore()),
+        hotKeyChanges: ToggleHotKeyStore().changes,
         file: CoordinatedSettingsFile(file: .iCloudDrive),
         store: SyncStateStore(defaults: .standard),
         schedule: { delay, work in
@@ -202,7 +226,7 @@ extension SettingsFile {
         conflictCopies: { url in
             (NSFileVersion.unresolvedConflictVersionsOfItem(at: url) ?? []).map { version in
                 ConflictCopy(
-                    read: { try Data(contentsOf: version.url) },
+                    read: { try contents(of: version.url) },
                     resolve: {
                         version.isResolved = true
                         try? version.remove()

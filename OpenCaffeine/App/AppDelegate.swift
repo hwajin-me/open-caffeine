@@ -142,6 +142,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installBatteryMonitor() {
         let monitor = BatteryMonitor(
             threshold: { [settings] in settings.sleepBelowBatteryPercent },
+            limitCameFromAnotherMac: { [weak self] in
+                self?.settingsSync?.cameFromAnotherMac("sleepBelowBatteryPercent") ?? false
+            },
             onLow: { [weak self] battery in self?.lowBattery.batteryIsLow(battery) },
             onLimitSet: { [weak self] in self?.lowBattery.limitWasSet() },
             onChange: { [weak self] in self?.refreshLidMode() }

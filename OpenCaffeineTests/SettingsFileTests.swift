@@ -77,6 +77,12 @@ final class SettingsFileTests: XCTestCase {
         XCTAssertEqual(resolved, ["good", "damaged"])
     }
 
+    func testReadsNoMoreThanItNeedsOfALargeFile() throws {
+        let url = file.drive.appending(path: "large")
+        try Data(count: SyncDocument.maxBytes * 4).write(to: url)
+        XCTAssertEqual(try SettingsFile.contents(of: url).count, SyncDocument.maxBytes + 1)
+    }
+
     func testConflictCopyFromANewerVersionStopsEverything() throws {
         file.conflictCopies = { _ in [
             ConflictCopy(read: { Data(#"{"schema": 9}"#.utf8) }, resolve: { XCTFail("Must be kept") })
@@ -111,10 +117,15 @@ final class SettingsFileTests: XCTestCase {
         XCTAssertEqual(text(.waiting, now: date), "Waiting for iCloud Drive…")
         XCTAssertEqual(text(.synced(date), now: date), "Last synced: 8:00 AM")
         XCTAssertEqual(text(.synced(date), now: date + 86400), "Last synced: Jan 15 at 8:00 AM")
-        let problems: [SyncProblem] = [.driveOff, .noAccess, .notDownloaded, .newerVersion, .failed("Disk full.")]
+        let problems: [SyncProblem] = [
+            .driveOff, .noAccess, .notDownloaded, .newerVersion, .tooLarge, .failed("Disk full.")
+        ]
         XCTAssertEqual(Set(problems.map(\.text)).count, problems.count)
         XCTAssertEqual(text(.problem(.failed("Disk full.")), now: date), "Couldn't sync your settings. Disk full.")
         XCTAssertTrue(SyncStatus.problem(.driveOff).isProblem)
         XCTAssertFalse(SyncStatus.waiting.isProblem)
+        XCTAssertFalse(SyncStatus.synced(date).isProblem)
+        XCTAssertTrue(SyncStatus.synced(date, hotKeyRefused: true).isProblem)
+        XCTAssertNotEqual(text(.synced(date, hotKeyRefused: true), now: date), text(.synced(date), now: date))
     }
 }

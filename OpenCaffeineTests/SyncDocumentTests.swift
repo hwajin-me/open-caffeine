@@ -97,6 +97,18 @@ final class SyncDocumentTests: XCTestCase {
         XCTAssertEqual(SyncTimestamp.next(after: last, now: Date()), last)
     }
 
+    /// Even from an entry whose time can't get any later, and whose origin sorts last.
+    func testAChangeAlwaysWinsFromWhatItChanges() {
+        var entry = SyncEntry(
+            value: .int(9), modified: SyncTimestamp(milliseconds: .max), origin: "zzz"
+        )
+        for value in (0..<5).reversed() {
+            let change = SyncEntry.change(to: .int(value), from: entry, origin: "a", now: Date())
+            assertWins(SyncEntry(json: change.json), over: entry)
+            entry = change
+        }
+    }
+
     func testJSONValueAccessors() {
         XCTAssertNil(JSONValue.int(1).objectValue)
         XCTAssertNil(JSONValue.int(1).stringValue)

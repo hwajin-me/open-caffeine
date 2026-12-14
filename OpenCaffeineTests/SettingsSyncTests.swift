@@ -126,6 +126,17 @@ final class SettingsSyncTests: XCTestCase {
         XCTAssertEqual(mac.sync.status, .synced(Date(timeIntervalSince1970: mac.clock)))
     }
 
+    /// After giving up, signing in to iCloud is worth an attempt right away.
+    func testAccountChangeRetriesAtOnce() throws {
+        let mac = try mac()
+        mac.file.problem = .notDownloaded
+        mac.turnOn()
+        while !mac.schedule.pending.isEmpty { mac.schedule.fire() }
+        mac.file.problem = nil
+        mac.file.accountChanged()
+        XCTAssertEqual(mac.sync.status, .synced(Date(timeIntervalSince1970: mac.clock)))
+    }
+
     func testProblemsForTheUserAreNotRetried() throws {
         for problem in [SyncProblem.driveOff, .noAccess, .newerVersion] {
             let mac = try mac()
@@ -173,6 +184,11 @@ final class SettingsSyncTests: XCTestCase {
         await waitUntil {
             mac.schedule.fire()
             return mac.fileText != nil
+        }
+        mac.hotKey.value = SyncedHotKey(keyCode: 8, carbonModifiers: 4096)
+        await waitUntil {
+            mac.schedule.fire()
+            return mac.fileText?.contains("hotKey") == true
         }
         mac.settings.syncWithICloud = false
         await waitUntil { mac.sync.status == .off }

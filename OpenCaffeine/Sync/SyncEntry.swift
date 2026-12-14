@@ -55,6 +55,16 @@ struct SyncEntry: Equatable {
         details = Details(value: value, modified: modified, origin: origin, isInitial: isInitial)
     }
 
+    /// A change made now, to the setting that `previous` describes. It always wins from
+    /// `previous`: by its time or, if that can't get any later, by its origin.
+    static func change(to value: JSONValue, from previous: SyncEntry?, origin: String, now: Date) -> SyncEntry {
+        let modified = SyncTimestamp.next(after: previous?.modified, now: now)
+        guard let last = previous?.details, modified == last.modified else {
+            return SyncEntry(value: value, modified: modified, origin: origin)
+        }
+        return SyncEntry(value: value, modified: modified, origin: last.origin + "+")
+    }
+
     func winner(against other: SyncEntry) -> SyncEntry {
         if json == other.json { return self }
         let mine = precedence, theirs = other.precedence

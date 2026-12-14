@@ -15,6 +15,13 @@ struct SyncState: Codable, Equatable {
     /// Each setting's value on this Mac when it was last in step with `document`.
     private var baselines: [String: JSONValue] = [:]
 
+    /// What `adopt` changed on this Mac.
+    struct Adopted {
+        var applied: [String: JSONValue] = [:]
+        /// A setting kept its old value because the new one can't be used on this Mac.
+        var refused = false
+    }
+
     /// Sync was just turned on: what the settings are now is where changes start from.
     init(origin: String, settings: [SyncedSetting]) {
         self.origin = origin
@@ -32,8 +39,9 @@ struct SyncState: Codable, Equatable {
     mutating func recordLocalChanges(_ settings: [SyncedSetting], now: Date) {
         for setting in settings {
             guard let current = setting.current, current != baselines[setting.key] else { continue }
-            let modified = SyncTimestamp.next(after: document.entries[setting.key]?.modified, now: now)
-            document.entries[setting.key] = SyncEntry(value: current, modified: modified, origin: origin)
+            document.entries[setting.key] = SyncEntry.change(
+                to: current, from: document.entries[setting.key], origin: origin, now: now
+            )
             baselines[setting.key] = current
         }
     }
@@ -41,12 +49,16 @@ struct SyncState: Codable, Equatable {
     /// Takes in the file's contents and brings this Mac's settings in line with them.
     /// Settings the file doesn't have yet are added from this Mac, unless they are
     /// still at their default.
-    mutating func adopt(_ remote: SyncDocument, settings: [SyncedSetting], now: Date) {
+    @discardableResult
+    mutating func adopt(_ remote: SyncDocument, settings: [SyncedSetting], now: Date) -> Adopted {
+        var adopted = Adopted()
         recordLocalChanges(settings, now: now)
         document = remote.merged(with: document)
         for setting in settings {
             if let value = document.entries[setting.key]?.value {
-                if let new = setting.validated(value), new != setting.read() { setting.write(new) }
+                if let new = setting.validated(value), new != setting.read() {
+                    if setting.write(new) { adopted.applied[setting.key] = new } else { adopted.refused = true }
+                }
             } else if let current = setting.current, setting.isCustomized() {
                 document.entries[setting.key] = SyncEntry(
                     value: current, modified: SyncTimestamp(now), origin: origin, isInitial: true
@@ -55,6 +67,7 @@ struct SyncState: Codable, Equatable {
             // Read back, so a value that didn't stick isn't taken for a change here.
             baselines[setting.key] = setting.read()
         }
+        return adopted
     }
 }
 

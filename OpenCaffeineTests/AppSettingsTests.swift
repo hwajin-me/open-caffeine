@@ -145,12 +145,18 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.defaultDurationSeconds, -1)
     }
 
-    func testObjectWillChangeBridgesDefaultsNotification() {
+    /// The store also holds window positions, the hot key and what sync remembers.
+    func testObjectWillChangeIgnoresOtherPreferencesInTheStore() {
         let settings = AppSettings(defaults: store.defaults)
-        let changed = expectation(description: "objectWillChange forwarded")
+        settings.sleepBelowBatteryPercent = 20
+        let changed = expectation(description: "nothing of ours changed")
+        changed.isInverted = true
+        RunLoop.main.run(until: Date() + 0.1)
         settings.objectWillChange.sink { _ in changed.fulfill() }.store(in: &cancellables)
-        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: store.defaults)
-        wait(for: [changed], timeout: 2.0)
+        store.defaults.set(Data("x".utf8), forKey: SyncStateStore.key)
+        store.defaults.set("0 0 720 690", forKey: "NSWindow Frame Settings")
+        store.defaults.set(20, forKey: "sleepBelowBatteryPercent")
+        wait(for: [changed], timeout: 0.3)
     }
 
     func testObjectWillChangeFollowsARealWrite() {

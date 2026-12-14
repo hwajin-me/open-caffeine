@@ -72,14 +72,18 @@ struct SettingsFile {
         return merge.document
     }
 
+    /// Reads no more of a file than it takes for `SyncDocument` to refuse it as too large.
+    static func contents(of url: URL) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return try handle.read(upToCount: SyncDocument.maxBytes + 1) ?? Data()
+    }
+
     /// `nil` if there is no file. Never mistakes a file that is only in iCloud for a
     /// missing one: that would replace it.
     private func read() throws -> Data? {
         do {
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            // One byte over the limit is enough for `SyncDocument` to refuse it.
-            return try handle.read(upToCount: SyncDocument.maxBytes + 1) ?? Data()
+            return try Self.contents(of: url)
         } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
             let placeholder = folder.appending(path: ".\(Self.fileName).icloud")
             guard FileManager.default.fileExists(atPath: placeholder.path) else { return nil }
@@ -88,7 +92,8 @@ struct SettingsFile {
         }
     }
 
-    /// `nil` for a damaged file. It is replaced: every syncing Mac remembers the settings.
+    /// `nil` for a damaged file. It is replaced as soon as this Mac has settings to write:
+    /// every syncing Mac remembers them. With nothing to write it is left to the others.
     private func parse(_ data: Data) throws -> SyncDocument? {
         do {
             return try SyncDocument(data: data)

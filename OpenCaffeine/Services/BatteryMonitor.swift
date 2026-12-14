@@ -19,6 +19,9 @@ struct LowBattery: Equatable {
     var limit: Int
     /// Found by the check right after the user started a session.
     var justStarted = false
+    /// Found because another of the user's Macs changed the limit: don't ask this one's
+    /// user anything.
+    var limitCameFromAnotherMac = false
 
     var summary: String { "Your battery is at \(percent)%, below your \(limit)% limit." }
 }
@@ -46,6 +49,7 @@ final class BatteryMonitor {
     private let log = Logger(subsystem: "com.opencaffeine", category: "battery")
     private let provider: PowerStatusProviding
     private let threshold: () -> Int
+    private let limitCameFromAnotherMac: () -> Bool
     private let onLow: (LowBattery) -> Void
     private let onLimitSet: () -> Void
     private let onChange: () -> Void
@@ -55,12 +59,14 @@ final class BatteryMonitor {
     init(
         provider: PowerStatusProviding = SystemBatteryProvider(),
         threshold: @escaping () -> Int,
+        limitCameFromAnotherMac: @escaping () -> Bool = { false },
         onLow: @escaping (LowBattery) -> Void,
         onLimitSet: @escaping () -> Void = {},
         onChange: @escaping () -> Void = {}
     ) {
         self.provider = provider
         self.threshold = threshold
+        self.limitCameFromAnotherMac = limitCameFromAnotherMac
         self.onLow = onLow
         self.onLimitSet = onLimitSet
         self.onChange = onChange
@@ -113,9 +119,17 @@ final class BatteryMonitor {
             .dropFirst()
             .debounce(for: settle, scheduler: RunLoop.main)
             .sink { [weak self] limit in
-                self?.checkCharge()
-                if limit > 0 { self?.onLimitSet() }
+                self?.limitDidChange(to: limit)
             }
+    }
+
+    private func limitDidChange(to limit: Int) {
+        let isRemote = limitCameFromAnotherMac()
+        if var lowBattery {
+            lowBattery.limitCameFromAnotherMac = isRemote
+            onLow(lowBattery)
+        }
+        if limit > 0, !isRemote { onLimitSet() }
     }
 
     func startObserving() {

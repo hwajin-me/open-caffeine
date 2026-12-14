@@ -15,6 +15,8 @@ struct SyncDocument: Equatable {
         case damaged
         /// Written by a later version, in a format this one can't read.
         case newerSchema
+        /// Wouldn't be read back, so it must not be written.
+        case tooLarge
     }
 
     var entries: [String: SyncEntry] = [:]
@@ -49,7 +51,9 @@ struct SyncDocument: Equatable {
     func data() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(json) + Data("\n".utf8)
+        let data = try encoder.encode(json) + Data("\n".utf8)
+        guard data.count <= Self.maxBytes else { throw FormatError.tooLarge }
+        return data
     }
 
     /// Both documents' settings; `SyncEntry` decides between entries for the same one.

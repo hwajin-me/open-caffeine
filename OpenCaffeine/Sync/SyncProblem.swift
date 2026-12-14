@@ -10,13 +10,15 @@ enum SyncProblem: Error, Equatable {
     case notDownloaded
     /// A later version of the app wrote the file in a format this one can't read.
     case newerVersion
+    /// The settings of all Macs together don't fit in the file. It is left as it was.
+    case tooLarge
     case failed(String)
 
     /// Worth trying again by itself. The others wait for the user to do something.
     var mayPass: Bool {
         switch self {
         case .notDownloaded, .failed: return true
-        case .driveOff, .noAccess, .newerVersion: return false
+        case .driveOff, .noAccess, .newerVersion, .tooLarge: return false
         }
     }
 
@@ -25,11 +27,15 @@ enum SyncProblem: Error, Equatable {
             self = problem
             return
         }
-        if case SyncDocument.FormatError.newerSchema = error {
-            self = .newerVersion
-            return
+        switch error {
+        case SyncDocument.FormatError.newerSchema: self = .newerVersion
+        case SyncDocument.FormatError.tooLarge: self = .tooLarge
+        default: self = Self.system(error)
         }
-        self = Self.underlying(error as NSError).lazy.compactMap(Self.known).first
+    }
+
+    private static func system(_ error: Error) -> SyncProblem {
+        underlying(error as NSError).lazy.compactMap(known).first
             ?? .failed(error.localizedDescription)
     }
 

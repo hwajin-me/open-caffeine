@@ -1,4 +1,6 @@
 import AppKit
+import Carbon.HIToolbox
+import Combine
 import IOKit.pwr_mgt
 import KeyboardShortcuts
 import os.log
@@ -152,16 +154,48 @@ func registerToggleHotKey(_ handler: @escaping () -> Void) {
 /// `setShortcut` is what the recorder in Settings calls. It saves the hot key, registers
 /// it with the system in place of the old one, and updates a recorder on screen.
 struct ToggleHotKeyStore: HotKeyStoring {
+    var changes: AnyPublisher<Void, Never> {
+        NotificationCenter.default
+            .publisher(for: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+            .receive(on: RunLoop.main)
+            .map { _ in hotKey() }
+            .prepend(hotKey())
+            .removeDuplicates()
+            .dropFirst()
+            .map { _ in }
+            .eraseToAnyPublisher()
+    }
+
     func hotKey() -> SyncedHotKey? {
         KeyboardShortcuts.getShortcut(for: .toggleCaffeine).flatMap {
             SyncedHotKey(keyCode: $0.carbonKeyCode, carbonModifiers: $0.carbonModifiers)
         }
     }
 
-    func setHotKey(_ hotKey: SyncedHotKey?) {
+    func setHotKey(_ hotKey: SyncedHotKey?) -> Bool {
+        if let hotKey, !Self.isUsable(hotKey) { return false }
         KeyboardShortcuts.setShortcut(
             hotKey.map { .init(carbonKeyCode: $0.keyCode, carbonModifiers: $0.carbonModifiers) },
             for: .toggleCaffeine
         )
+        return true
+    }
+
+    /// `setShortcut` drops the old hot key first and only prints a failure, so try the new
+    /// one beforehand. A hot key that another app also uses can't be detected: macOS lets
+    /// both register it.
+    static func isUsable(_ hotKey: SyncedHotKey) -> Bool {
+        var systemHotKeys: Unmanaged<CFArray>?
+        if CopySymbolicHotKeys(&systemHotKeys) == noErr,
+           let list = systemHotKeys?.takeRetainedValue() as? [[String: Any]],
+           hotKey.isTaken(by: list) { return false }
+        var registration: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            UInt32(hotKey.keyCode), UInt32(hotKey.carbonModifiers),
+            EventHotKeyID(signature: 0x4F435379, id: 1),  // "OCSy"
+            GetEventDispatcherTarget(), 0, &registration
+        )
+        guard status == noErr, let registration else { return false }
+        return UnregisterEventHotKey(registration) == noErr
     }
 }

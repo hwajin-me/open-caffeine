@@ -1,16 +1,25 @@
+import Combine
 @testable import OpenCaffeine
 import XCTest
 
 final class FakeHotKeyStore: HotKeyStoring {
     private(set) var writes = 0
     /// Like the user pressing a new hot key in Settings.
-    var value: SyncedHotKey?
+    var value: SyncedHotKey? {
+        didSet { subject.send() }
+    }
+    /// A combination that macOS uses itself on this Mac.
+    var taken: SyncedHotKey?
+    private let subject = PassthroughSubject<Void, Never>()
+    var changes: AnyPublisher<Void, Never> { subject.eraseToAnyPublisher() }
 
     func hotKey() -> SyncedHotKey? { value }
 
-    func setHotKey(_ hotKey: SyncedHotKey?) {
+    func setHotKey(_ hotKey: SyncedHotKey?) -> Bool {
+        if let taken, hotKey == taken { return false }
         writes += 1
         value = hotKey
+        return true
     }
 }
 
@@ -40,18 +49,24 @@ final class FolderSettingsFile: SettingsFileSyncing {
     private(set) var exchanges = 0
     private(set) var writes = 0
     private var onChange: (() -> Void)?
+    private var onAccountChange: (() -> Void)?
     private var waiting: [() -> Void] = []
 
     init(file: SettingsFile) { self.file = file }
 
-    func start(onChange: @escaping @MainActor @Sendable () -> Void) {
+    func start(
+        onChange: @escaping @MainActor @Sendable () -> Void,
+        onAccountChange: @escaping @MainActor @Sendable () -> Void
+    ) {
         isWatching = true
         self.onChange = onChange
+        self.onAccountChange = onAccountChange
     }
 
     func stop() {
         isWatching = false
         onChange = nil
+        onAccountChange = nil
     }
 
     func exchange(
@@ -70,6 +85,7 @@ final class FolderSettingsFile: SettingsFileSyncing {
     }
 
     func fileChanged() { onChange?() }
+    func accountChanged() { onAccountChange?() }
 
     private func result(_ local: SyncDocument) -> Result<SyncDocument, SyncProblem> {
         if let problem { return .failure(problem) }
@@ -127,6 +143,7 @@ final class SimulatedMac {
         launched = SettingsSync(
             settings: settings,
             synced: SyncedSetting.all(settings: settings, defaults: store.defaults, hotKey: hotKey),
+            hotKeyChanges: hotKey.changes,
             file: file,
             store: SyncStateStore(defaults: store.defaults),
             now: { [unowned self] in Date(timeIntervalSince1970: self.clock) },
@@ -172,8 +189,12 @@ final class SimulatedMac {
 
     /// Both Macs changed the file: iCloud keeps this one's and adds the other as a conflict.
     func receiveConflict(from other: SimulatedMac) throws {
-        conflicts.data.append(Data(try XCTUnwrap(other.fileText).utf8))
+        addConflict(try XCTUnwrap(other.fileText))
         file.fileChanged()
+    }
+
+    func addConflict(_ text: String) {
+        conflicts.data.append(Data(text.utf8))
     }
 }
 

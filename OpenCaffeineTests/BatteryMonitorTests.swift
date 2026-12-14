@@ -85,6 +85,33 @@ final class BatteryMonitorTests: XCTestCase {
         }
     }
 
+    /// Nobody at this Mac set the limit, so nobody gets asked about notifications. The
+    /// limit itself still applies.
+    func testLimitFromAnotherMacIsNotReportedAsSetHere() {
+        var threshold = 0
+        var isRemote = true
+        var limitsSet = 0
+        var found: [LowBattery] = []
+        let changes = PassthroughSubject<Void, Never>()
+        let monitor = BatteryMonitor(
+            provider: FakeBatteryProvider(percent: 30),
+            threshold: { threshold },
+            limitCameFromAnotherMac: { isRemote },
+            onLow: { found.append($0) },
+            onLimitSet: { limitsSet += 1 }
+        )
+        monitor.observeThreshold(changes: changes, settle: 0.02)
+        for (limit, remote) in [(40, true), (45, false)] {
+            threshold = limit
+            isRemote = remote
+            changes.send()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            XCTAssertEqual(found.last?.limitCameFromAnotherMac, remote)
+            XCTAssertEqual(limitsSet, remote ? 0 : 1)
+        }
+        XCTAssertEqual(found.count, 2)
+    }
+
     /// Unplugging or a new charge reading must reach the lid-sleep policy too.
     func testReportsEveryPowerChange() {
         let provider = FakeBatteryProvider(percent: 50)

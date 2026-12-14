@@ -35,7 +35,7 @@ final class CoordinatedSettingsFileTests: XCTestCase {
 
     func testWritesAndReads() async throws {
         let file = CoordinatedSettingsFile(file: settingsFile)
-        file.start {}
+        file.start(onChange: {}, onAccountChange: {})
         defer { file.stop() }
         let first = await exchange(file, document("x"))
         XCTAssertEqual(first, .success(document("x")))
@@ -55,23 +55,31 @@ final class CoordinatedSettingsFileTests: XCTestCase {
         let watching = CoordinatedSettingsFile(file: settingsFile)
         let other = CoordinatedSettingsFile(file: settingsFile)
         let events = Events()
-        watching.start { events.happened = true }
+        watching.start(onChange: { events.happened = true }, onAccountChange: {})
         defer { watching.stop() }
         // Presenters are added in the background.
         _ = await exchange(watching, SyncDocument())
+        func noticed(_ what: String) async {
+            await events.next(what)
+            // The app answers each event with an exchange, which also looks at what to watch.
+            _ = await exchange(watching, SyncDocument())
+        }
 
+        // The rest of the user's iCloud Drive is none of our business.
+        try Data().write(to: settingsFile.drive.appending(path: "Letter.txt"))
+        await events.none("Another file")
         _ = await exchange(other, document("x"))
-        await events.next("The file appeared")
+        await noticed("The file appeared")
         _ = await exchange(other, document("y"))
-        await events.next("The file changed")
+        await noticed("The file changed")
         try remove(settingsFile.url)
-        await events.next("The file was deleted")
+        await noticed("The file was deleted")
         _ = await exchange(other, document("x"))
-        await events.next("The file came back")
+        await noticed("The file came back")
         try remove(settingsFile.folder)
-        await events.next("The folder was deleted")
+        await noticed("The folder was deleted")
         _ = await exchange(other, document("x"))
-        await events.next("The folder came back")
+        await noticed("The folder came back")
     }
 
     /// The app's own path end to end: two Macs sharing one folder.
@@ -88,13 +96,14 @@ final class CoordinatedSettingsFileTests: XCTestCase {
                 store: SyncStateStore(defaults: store.defaults),
                 schedule: { delay, work in
                     nonisolated(unsafe) let work = work
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { work() }
+                    // Time passes faster here.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay / 20) { work() }
                 }
             )
             sync.start()
             return (settings: settings, sync: sync)
         }
-        try await Task.sleep(for: .seconds(1))
+        await waitUntil { macs.allSatisfy { $0.sync.status != .off && $0.sync.status != .waiting } }
         macs[0].settings.appearanceMode = .dark
         await waitUntil { macs[1].settings.appearanceMode == .dark }
         macs[1].settings.appearanceMode = .light
@@ -103,9 +112,9 @@ final class CoordinatedSettingsFileTests: XCTestCase {
         XCTAssertEqual(macs[0].settings.sleepBelowBatteryPercent, 20)
 
         // Both settle: the file stops changing.
-        try await Task.sleep(for: .seconds(2))
+        try await Task.sleep(for: .seconds(0.7))
         let modified = try settingsFile.url.resourceValues(forKeys: [.contentModificationDateKey])
-        try await Task.sleep(for: .seconds(2))
+        try await Task.sleep(for: .seconds(1))
         var url = settingsFile.url
         url.removeAllCachedResourceValues()
         XCTAssertEqual(
@@ -122,7 +131,7 @@ final class CoordinatedSettingsFileTests: XCTestCase {
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool, line: UInt = #line) async {
-        for _ in 0..<100 where !condition() { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(condition(), "Timed out", line: line)
     }
 
@@ -141,10 +150,15 @@ final class CoordinatedSettingsFileTests: XCTestCase {
 
         /// Waits for at least one event, then for things to go quiet.
         func next(_ what: String) async {
-            for _ in 0..<50 where !happened { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<250 where !happened { try? await Task.sleep(for: .milliseconds(20)) }
             XCTAssertTrue(happened, what)
             try? await Task.sleep(for: .milliseconds(300))
             happened = false
+        }
+
+        func none(_ what: String) async {
+            try? await Task.sleep(for: .milliseconds(300))
+            XCTAssertFalse(happened, what)
         }
     }
 }

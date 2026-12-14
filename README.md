@@ -199,8 +199,13 @@ permission the first time.
 - **The file.** Each setting has its value, the time it changed, and a random ID of
   the installation that changed it. There is nothing else about you or your Mac in it.
   If you delete it, it is made again from what your Macs remember; turn sync off on all
-  of them first to get rid of it. A damaged file is replaced, and a value that makes no
-  sense is ignored.
+  of them first to get rid of it. A damaged file is replaced by the next Mac that has
+  settings to write, and a value that makes no sense is ignored. A file that would grow
+  past 256 KB isn't written; Settings says so.
+- **Hot key.** If macOS on one Mac uses the combination for something else, that Mac
+  keeps its own hot key and Settings says so. A clash with another app can't be detected.
+- **Battery limit.** A limit that came from another Mac applies without asking for
+  permission to show notifications.
 - **Versions.** Settings added by a newer version are kept in the file by older ones.
 
 A change made just before quitting is written the next time Open Caffeine opens.

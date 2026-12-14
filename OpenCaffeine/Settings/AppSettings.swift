@@ -5,24 +5,25 @@ import SwiftUI
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
-    private enum Key {
-        static let iconStyle = "iconStyle"
-        static let startAtLogin = "startAtLogin"
-        static let startSessionAtLaunch = "startSessionAtLaunch"
-        static let showIconInDock = "showIconInDock"
-        static let showInstructionMessage = "showInstructionMessage"
-        static let showCountdown = "showCountdown"
-        static let hideCountdownSeconds = "hideCountdownSeconds"
-        static let keepDisplayAwake = "keepDisplayAwake"
-        static let stayAwakeWithLidClosed = "stayAwakeWithLidClosed"
-        static let appearanceMode = "appearanceMode"
-        static let autoCheckUpdates = "autoCheckUpdates"
-        static let updateChannel = "updateChannel"
-        static let defaultDurationSeconds = "defaultDurationSeconds"
-        static let sleepBelowBatteryPercent = "sleepBelowBatteryPercent"
-        static let dimDisplaysWhenIdle = "dimDisplaysWhenIdle"
-        static let dimDelayMinutes = "dimDelayMinutes"
-        static let syncWithICloud = "syncWithICloud"
+    /// Raw values are the `UserDefaults` keys. Never rename one.
+    fileprivate enum Key: String, CaseIterable {
+        case iconStyle
+        case startAtLogin
+        case startSessionAtLaunch
+        case showIconInDock
+        case showInstructionMessage
+        case showCountdown
+        case hideCountdownSeconds
+        case keepDisplayAwake
+        case stayAwakeWithLidClosed
+        case appearanceMode
+        case autoCheckUpdates
+        case updateChannel
+        case defaultDurationSeconds
+        case sleepBelowBatteryPercent
+        case dimDisplaysWhenIdle
+        case dimDelayMinutes
+        case syncWithICloud
     }
 
     // Default values live in `init`, where the backing store is chosen.
@@ -79,11 +80,17 @@ final class AppSettings: ObservableObject {
 
         // @AppStorage drives SwiftUI view updates but does not forward through
         // ObservableObject.objectWillChange. Bridge UserDefaults changes so
-        // non-View subscribers (menubar controller, etc.) get Combine signals. Only
-        // this store's: other suites in the process hold none of these settings.
+        // non-View subscribers (menubar controller, etc.) get Combine signals. Only for
+        // these settings: the same store also holds window positions, the hot key, what
+        // sync remembers, and what frameworks keep there.
+        let values = { Key.allCases.map { store.object(forKey: $0.rawValue) as? NSObject } }
         defaultsObserver = NotificationCenter.default
             .publisher(for: UserDefaults.didChangeNotification, object: store)
             .receive(on: RunLoop.main)
+            .map { _ in values() }
+            .prepend(values())
+            .removeDuplicates()
+            .dropFirst()
             .sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
@@ -124,5 +131,20 @@ final class AppSettings: ObservableObject {
         set {
             defaultDurationSeconds = newValue.timeInterval.map { Int($0) } ?? -1
         }
+    }
+}
+
+// Takes only an `AppSettings.Key`, so every stored setting is in `Key.allCases`.
+private extension AppStorage {
+    init(wrappedValue: Value, _ key: AppSettings.Key, store: UserDefaults) where Value == Bool {
+        self.init(wrappedValue: wrappedValue, key.rawValue, store: store)
+    }
+
+    init(wrappedValue: Value, _ key: AppSettings.Key, store: UserDefaults) where Value == Int {
+        self.init(wrappedValue: wrappedValue, key.rawValue, store: store)
+    }
+
+    init(wrappedValue: Value, _ key: AppSettings.Key, store: UserDefaults) where Value == String {
+        self.init(wrappedValue: wrappedValue, key.rawValue, store: store)
     }
 }

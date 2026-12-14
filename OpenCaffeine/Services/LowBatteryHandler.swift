@@ -19,6 +19,8 @@ protocol UserNotifying {
 /// Permission for notifications is asked for when the user sets a battery limit, or
 /// else the first time there is something to say — never because the app opened.
 final class LowBatteryHandler {
+    private static let endedTitle = "Your Mac can sleep again"
+
     private let session: CaffeineSession
     private let notifier: UserNotifying
     private let alert: UserAlerting
@@ -41,10 +43,12 @@ final class LowBatteryHandler {
         session.stop(reason: .lowBattery)
         if battery.justStarted {
             explainRefusedStart(battery)
+        } else if battery.limitCameFromAnotherMac {
+            postIfAllowed(title: Self.endedTitle, body: "The session ended. \(battery.summary)")
         } else {
             askIfNeeded { [notifier] allowed in
                 guard allowed else { return }
-                notifier.post(title: "Your Mac can sleep again", body: "The session ended. \(battery.summary)")
+                notifier.post(title: Self.endedTitle, body: "The session ended. \(battery.summary)")
             }
         }
     }
@@ -52,9 +56,14 @@ final class LowBatteryHandler {
     /// The session wanted at launch was not started. Nobody is waiting for it, so
     /// this neither asks for permission nor interrupts with an alert.
     func launchSessionSkipped(_ battery: LowBattery) {
+        postIfAllowed(title: "No session was started", body: battery.summary)
+    }
+
+    /// Without asking for permission.
+    private func postIfAllowed(title: String, body: String) {
         notifier.permission { [notifier] permission in
             guard permission == .allowed else { return }
-            notifier.post(title: "No session was started", body: battery.summary)
+            notifier.post(title: title, body: body)
         }
     }
 

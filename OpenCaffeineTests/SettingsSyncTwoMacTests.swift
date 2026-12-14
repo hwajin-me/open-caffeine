@@ -155,6 +155,38 @@ final class SettingsSyncTwoMacTests: SimulatedMacTestCase {
         XCTAssertEqual(second.hotKey.writes, 2)
     }
 
+    /// macOS uses the other Mac's hot key for something else on this one.
+    func testHotKeyThatCannotBeUsedHereLeavesTheOldOneWorking() throws {
+        let (first, second) = try makeSyncedPair()
+        let old = SyncedHotKey(keyCode: 8, carbonModifiers: 4096)
+        let new = SyncedHotKey(keyCode: 9, carbonModifiers: 4096)
+        first.edit { $0.hotKey.value = old }
+        try settle(first, second)
+        second.hotKey.taken = new
+        first.edit { $0.hotKey.value = new }
+        try settle(first, second)
+        XCTAssertEqual(second.hotKey.value, old)
+        XCTAssertEqual(first.hotKey.value, new, "Keeping the old one here isn't a change")
+        XCTAssertTrue(second.sync.status.isProblem)
+        XCTAssertFalse(first.sync.status.isProblem)
+
+        second.hotKey.taken = nil
+        second.sync.refresh()
+        XCTAssertEqual(second.hotKey.value, new)
+        XCTAssertFalse(second.sync.status.isProblem)
+    }
+
+    func testTellsChangesFromAnotherMacApart() throws {
+        let key = "sleepBelowBatteryPercent"
+        let (first, second) = try makeSyncedPair()
+        first.edit { $0.settings.sleepBelowBatteryPercent = 20 }
+        try settle(first, second)
+        XCTAssertFalse(first.sync.cameFromAnotherMac(key))
+        XCTAssertTrue(second.sync.cameFromAnotherMac(key))
+        second.settings.sleepBelowBatteryPercent = 25
+        XCTAssertFalse(second.sync.cameFromAnotherMac(key))
+    }
+
     func testSettingsThatBelongToOneMacStayThere() throws {
         let (first, second) = try makeSyncedPair()
         first.edit {

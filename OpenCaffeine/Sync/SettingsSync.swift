@@ -5,7 +5,11 @@ import Foundation
 @MainActor
 protocol SettingsFileSyncing: AnyObject {
     /// Starts watching the file. `onChange` may also fire when nothing changed.
-    func start(onChange: @escaping @MainActor @Sendable () -> Void)
+    /// `onAccountChange` fires when iCloud Drive may have been turned on or off.
+    func start(
+        onChange: @escaping @MainActor @Sendable () -> Void,
+        onAccountChange: @escaping @MainActor @Sendable () -> Void
+    )
     /// Stops watching, and gives up on an exchange that is still waiting.
     func stop()
     /// Merges `local` with the file, writes the file if that changes it, and returns
@@ -31,6 +35,7 @@ final class SettingsSync: ObservableObject {
 
     private let settings: AppSettings
     private let synced: [SyncedSetting]
+    private let hotKeyChanges: AnyPublisher<Void, Never>
     private let file: SettingsFileSyncing
     private let store: SyncStateStore
     private let now: () -> Date
@@ -46,10 +51,13 @@ final class SettingsSync: ObservableObject {
     private var isExchanging = false
     private var wantsAnother = false
     private var failures = 0
+    /// The values that came from another Mac since launch.
+    private var applied: [String: JSONValue] = [:]
 
     init(
         settings: AppSettings,
         synced: [SyncedSetting],
+        hotKeyChanges: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         file: SettingsFileSyncing,
         store: SyncStateStore,
         now: @escaping () -> Date = Date.init,
@@ -58,6 +66,7 @@ final class SettingsSync: ObservableObject {
     ) {
         self.settings = settings
         self.synced = synced
+        self.hotKeyChanges = hotKeyChanges
         self.file = file
         self.store = store
         self.now = now
@@ -68,9 +77,8 @@ final class SettingsSync: ObservableObject {
 
     /// Call once at launch. Returns right away; all file work happens later.
     func start() {
-        // Also fires for the hot key, which shares the settings' store, and for
-        // unrelated preferences: `settingsDidChange` works out what it was.
-        settingsObserver = settings.objectWillChange
+        // `settingsDidChange` works out what changed.
+        settingsObserver = settings.objectWillChange.merge(with: hotKeyChanges)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.settingsDidChange() }
         settingsDidChange()
@@ -88,6 +96,13 @@ final class SettingsSync: ObservableObject {
     /// next launch: quitting doesn't wait for iCloud.
     func appWillTerminate() {
         recordLocalChanges()
+    }
+
+    /// Whether a setting's value came from another Mac rather than from this one's user,
+    /// who then isn't there to answer a question about it.
+    func cameFromAnotherMac(_ key: String) -> Bool {
+        guard let value = applied[key] else { return false }
+        return synced.first { $0.key == key }?.read() == value
     }
 
     func settingsDidChange() {
@@ -109,7 +124,10 @@ final class SettingsSync: ObservableObject {
         self.state = state
         run += 1
         status = .waiting
-        file.start { [weak self] in self?.fileDidChange() }
+        file.start(
+            onChange: { [weak self] in self?.fileDidChange() },
+            onAccountChange: { [weak self] in self?.refresh() }
+        )
         refresh()
     }
 
@@ -170,9 +188,9 @@ final class SettingsSync: ObservableObject {
     private func finish(_ result: Result<SyncDocument, SyncProblem>) {
         switch result {
         case .success(let document):
-            adopt(document)
+            let refused = adopt(document)
             failures = 0
-            status = .synced(now())
+            status = .synced(now(), hotKeyRefused: refused)
         case .failure(let problem):
             status = .problem(problem)
             if !wantsAnother, problem.mayPass, failures < Self.retryDelays.count {
@@ -183,13 +201,16 @@ final class SettingsSync: ObservableObject {
         if wantsAnother { exchange() }
     }
 
-    private func adopt(_ document: SyncDocument) {
-        guard var state else { return }
-        state.adopt(document, settings: synced, now: now())
+    /// Returns whether this Mac can't use one of the values. Only a hot key can be refused.
+    private func adopt(_ document: SyncDocument) -> Bool {
+        guard var state else { return false }
+        let adopted = state.adopt(document, settings: synced, now: now())
+        applied.merge(adopted.applied) { $1 }
         self.state = state
         store.save(state)
         // This Mac had something to add.
         if state.document != document { wantsAnother = true }
+        return adopted.refused
     }
 
     private func retryLater(after delay: TimeInterval) {
