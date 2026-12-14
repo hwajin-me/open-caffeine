@@ -1,26 +1,75 @@
 import SwiftUI
 
-/// Preferences in Tahoe's System Settings layout, built as a custom split so the
-/// 52pt top bar (traffic lights · sidebar header · detail title + divider) lines
-/// up exactly with the design — instead of NavigationSplitView's own chrome.
+/// The tabs of the Settings window, in sidebar order.
+enum SettingsTab: CaseIterable, Identifiable {
+    case general, sessions, updates, feedback
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .general: return "General"
+        case .sessions: return "Sessions & Battery"
+        case .updates: return "Updates"
+        case .feedback: return "Feedback"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general: return "gearshape"
+        case .sessions: return "clock"
+        case .updates: return "arrow.down.circle"
+        case .feedback: return "text.bubble"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .general: return .gray
+        case .sessions: return .indigo
+        case .updates: return .green
+        case .feedback: return .pink
+        }
+    }
+}
+
+/// The Settings window's content: picks the tab and owns what must outlive it.
 struct PreferencesScene: View {
     @StateObject private var settings = AppSettings.shared
+    /// Owned here, not by the Feedback tab, so an unsent draft survives switching tabs.
+    @StateObject private var feedback = FeedbackViewModel(service: FeedbackService())
     private let loginItem = LoginItemManager()
     let onDockVisibilityChange: (Bool) -> Void
 
-    @State private var page: PrefPage = .general
+    @State private var tab: SettingsTab = .general
 
-    enum PrefPage: Hashable {
-        case general, battery, updates, feedback
-        var title: String {
-            switch self {
-            case .general: return "General"
-            case .battery: return "Duration & Battery"
-            case .updates: return "Updates"
-            case .feedback: return "Feedback"
+    var body: some View {
+        SettingsWindowLayout(tab: $tab) {
+            switch tab {
+            case .general:
+                GeneralSettingsView(
+                    settings: settings,
+                    loginItem: loginItem,
+                    onDockVisibilityChange: onDockVisibilityChange
+                )
+            case .sessions:
+                DurationSettingsView(settings: settings)
+            case .updates:
+                UpdatesSettingsView(settings: settings, updater: UpdaterService.shared)
+            case .feedback:
+                FeedbackSettingsView(model: feedback)
             }
         }
     }
+}
+
+/// Tahoe's System Settings layout, built as a custom split so the 52pt top bar
+/// (traffic lights · sidebar header · detail title + divider) lines up exactly
+/// with the design — instead of NavigationSplitView's own chrome.
+struct SettingsWindowLayout<Detail: View>: View {
+    @Binding var tab: SettingsTab
+    @ViewBuilder let detail: Detail
 
     private let topBar: CGFloat = 52
 
@@ -28,12 +77,23 @@ struct PreferencesScene: View {
         HStack(spacing: 0) {
             sidebar
             Divider()
-            detail
+            VStack(spacing: 0) {
+                Text(tab.title)
+                    .font(.macTitle3)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .frame(height: topBar)
+                Divider()
+                detail
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .windowBackgroundColor))
         }
-        .frame(width: 720, height: 500)
+        .frame(width: SettingsWindowSize.width)
+        .frame(minHeight: SettingsWindowSize.minHeight, maxHeight: .infinity)
+        .ignoresSafeArea()  // the window draws its content under the transparent title bar
     }
-
-    // MARK: Sidebar
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -42,60 +102,29 @@ struct PreferencesScene: View {
                 Image("AppGlyph").resizable().frame(width: 34, height: 34)
                     .accessibilityHidden(true)  // decorative: the name is right next to it
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Open Caffeine").font(.system(size: 13, weight: .semibold))
-                    Text("Version \(appVersion)").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Open Caffeine").font(.macHeadline)
+                    Text("Version \(appVersion)").font(.macSubheadline).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
+            .padding(.horizontal, 18)
+            .padding(.bottom, 4)
 
-            VStack(spacing: 2) {
-                NavRow(title: "General", systemImage: "gearshape", tint: .gray,
-                       selected: page == .general) { page = .general }
-                NavRow(title: "Duration & Battery", systemImage: "clock", tint: .indigo,
-                       selected: page == .battery) { page = .battery }
-                NavRow(title: "Updates", systemImage: "arrow.down.circle", tint: .green,
-                       selected: page == .updates) { page = .updates }
-                NavRow(title: "Feedback", systemImage: "text.bubble", tint: .pink,
-                       selected: page == .feedback) { page = .feedback }
+            // A real List, so arrow keys and VoiceOver work as in any Mac sidebar.
+            List(selection: selectedTab) {
+                ForEach(SettingsTab.allCases) { SidebarRow(tab: $0) }
             }
-            .padding(.horizontal, 10)
-            Spacer()
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .scrollIndicators(.never)
         }
         .frame(width: 216)
         .background(.regularMaterial)
     }
 
-    // MARK: Detail
-
-    private var detail: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(page.title).font(.system(size: 15, weight: .bold))
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            .frame(height: topBar)
-            Divider()
-
-            switch page {
-            case .general:
-                GeneralSettingsView(
-                    settings: settings,
-                    loginItem: loginItem,
-                    onDockVisibilityChange: onDockVisibilityChange
-                )
-            case .battery:
-                DurationSettingsView(settings: settings)
-            case .updates:
-                UpdatesSettingsView(settings: settings)
-            case .feedback:
-                FeedbackSettingsView()
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .toggleStyle(.switch)
+    /// Clicking the empty area below the rows clears a List's selection; ignore that.
+    private var selectedTab: Binding<SettingsTab?> {
+        Binding(get: { tab }, set: { if let newTab = $0 { tab = newTab } })
     }
 
     private var appVersion: String {
@@ -103,33 +132,20 @@ struct PreferencesScene: View {
     }
 }
 
-/// Sidebar nav row with a colored glyph tile (System Settings style).
-private struct NavRow: View {
-    let title: String
-    let systemImage: String
-    let tint: Color
-    let selected: Bool
-    let action: () -> Void
+/// Sidebar row with a colored glyph tile (System Settings style).
+private struct SidebarRow: View {
+    let tab: SettingsTab
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 20, height: 20)
-                    .background(tint, in: RoundedRectangle(cornerRadius: 5))
-                Text(title).font(.system(size: 13))
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 30)
-            .background {
-                if selected { RoundedRectangle(cornerRadius: 7).fill(Color.accentColor) }
-            }
-            .foregroundStyle(selected ? Color.white : Color.primary)
-            .contentShape(Rectangle())
+        HStack(spacing: 9) {
+            Image(systemName: tab.systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(tab.tint, in: RoundedRectangle(cornerRadius: 5))
+                .accessibilityHidden(true)
+            Text(tab.title).font(.macBody)
         }
-        .buttonStyle(.plain)
+        .frame(height: 26)
     }
 }

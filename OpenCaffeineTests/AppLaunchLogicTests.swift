@@ -11,18 +11,6 @@ final class AppLaunchLogicTests: XCTestCase {
         XCTAssertEqual(AppLaunchLogic.activationPolicy(forDockVisible: false), .accessory)
     }
 
-    func testShowsInstructionWhenEnabledAndNotYetShown() {
-        XCTAssertTrue(AppLaunchLogic.shouldShowInstructionMessage(showInstructionMessage: true, alreadyShown: false))
-    }
-
-    func testDoesNotShowWhenDisabled() {
-        XCTAssertFalse(AppLaunchLogic.shouldShowInstructionMessage(showInstructionMessage: false, alreadyShown: false))
-    }
-
-    func testDoesNotShowWhenAlreadyShown() {
-        XCTAssertFalse(AppLaunchLogic.shouldShowInstructionMessage(showInstructionMessage: true, alreadyShown: true))
-    }
-
     func testNormalLaunchIsNotATestHost() {
         XCTAssertFalse(AppLaunchLogic.isRunningAsTestHost(environment: [:]))
     }

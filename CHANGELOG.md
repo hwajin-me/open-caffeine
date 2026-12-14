@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-14
+
+### Added
+- Menu bar icons that show whether your Mac is being kept awake: a MacBook whose
+  screen fills in, outline coffee cups that fill up, and a dot. Solid cups now
+  steam only during a session.
+- Homebrew install: this repository is also a tap for the `open-caffeine` cask.
+
+### Changed
+- The MacBook is the new default icon. An icon you already picked is kept.
+- Updates now come from hwajin-me/open-caffeine, signed with a new key. Coming
+  from 1.1.0 or earlier, install this version by hand once.
+- Redesigned Settings: an icon gallery, clearer groups and contrast, a sidebar
+  that works with the arrow keys, and better VoiceOver labels.
+- With "Stay awake with lid closed", a Mac whose session ends with the lid shut
+  goes to sleep about 5 seconds later instead of at once.
+
 ### Fixed
 - With the lid closed, an external display connected and the Mac on power,
   starting, stopping or switching a session no longer puts the Mac to sleep.
@@ -16,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   moment in which the Mac isn't kept awake.
 - Raising the low-battery limit above the current charge now ends a running
   session right away instead of at the next battery reading.
+- The Beta update channel now takes effect, and "Last checked" stays up to date.
+- The menu bar panel no longer runs off the edge of the screen.
+- The custom duration window opens in front and accepts stray spaces.
+- ⌘, no longer opens a second settings window.
+- Switching tabs in Settings keeps unsent feedback.
+- "Show instruction message when Open Caffeine opens" now does what it says.
 
 ## [1.1.0] - 2026-11-25
 
@@ -81,7 +104,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/sapsaldog/open-caffeine/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/hwajin-me/open-caffeine/releases/tag/v1.2.0
 [1.1.0]: https://github.com/sapsaldog/open-caffeine/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/sapsaldog/open-caffeine/compare/v1.0.2...v1.0.3
 [1.0.0]: https://github.com/sapsaldog/open-caffeine/releases/tag/v1.0.0

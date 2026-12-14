@@ -25,8 +25,6 @@ EXCLUDE = {
     "OpenCaffeine/MenuBar/MenuPanelView.swift",
     # Borderless transparent panel host (NSPanel + click monitor) for the popover.
     "OpenCaffeine/MenuBar/MenuPanelController.swift",
-    # Coffee glyph Canvas views + ImageRenderer template + picker (view shell).
-    "OpenCaffeine/MenuBar/CoffeeGlyph.swift",
     # NSAlert modal presenter: runModal() blocks the test runner.
     "OpenCaffeine/MenuBar/CustomDurationPrompt.swift",
     "OpenCaffeine/MenuBar/LidModePrompt.swift",
@@ -39,6 +37,7 @@ EXCLUDE = {
     "OpenCaffeine/Settings/GeneralSettingsView.swift",
     "OpenCaffeine/Settings/DurationSettingsView.swift",
     "OpenCaffeine/Settings/UpdatesSettingsView.swift",
+    "OpenCaffeine/Settings/MenuBarIconPicker.swift",
     "OpenCaffeine/Settings/SettingsComponents.swift",
     "OpenCaffeine/Settings/HotKeyRecorderRow.swift",
     "OpenCaffeine/Settings/PreferencesWindowController.swift",

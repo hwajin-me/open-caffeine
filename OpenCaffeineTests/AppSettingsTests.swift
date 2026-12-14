@@ -14,7 +14,7 @@ final class AppSettingsTests: XCTestCase {
 
     func testDefaultsMatchSpec() {
         let settings = AppSettings(defaults: store.defaults)
-        XCTAssertEqual(settings.iconStyleRaw, MenuBarIconStyle.coffeeType1.rawValue)
+        XCTAssertEqual(settings.iconStyleRaw, "macBook")
         XCTAssertFalse(settings.startAtLogin)
         XCTAssertFalse(settings.showIconInDock)
         XCTAssertFalse(settings.showInstructionMessage)
@@ -27,7 +27,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.updateChannelRaw, "stable")
         XCTAssertEqual(settings.defaultDurationSeconds, -1)
         XCTAssertEqual(settings.sleepBelowBatteryPercent, 0)
-        XCTAssertFalse(settings.didShowInstructionMessage)
     }
 
     func testEachStoredPropertyPersists() {
@@ -43,7 +42,6 @@ final class AppSettingsTests: XCTestCase {
         settings.autoCheckUpdates = false
         settings.updateChannelRaw = "beta"
         settings.sleepBelowBatteryPercent = 20
-        settings.didShowInstructionMessage = true
 
         let reloaded = AppSettings(defaults: store.defaults)
         XCTAssertTrue(reloaded.startAtLogin)
@@ -57,12 +55,11 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(reloaded.autoCheckUpdates)
         XCTAssertEqual(reloaded.updateChannelRaw, "beta")
         XCTAssertEqual(reloaded.sleepBelowBatteryPercent, 20)
-        XCTAssertTrue(reloaded.didShowInstructionMessage)
     }
 
     func testIconStyleGetAndSet() {
         let settings = AppSettings(defaults: store.defaults)
-        XCTAssertEqual(settings.iconStyle, .coffeeType1)
+        XCTAssertEqual(settings.iconStyle, .macBook)
         settings.iconStyle = .coffeeType3
         XCTAssertEqual(settings.iconStyleRaw, "coffeeType3")
         XCTAssertEqual(settings.iconStyle, .coffeeType3)
@@ -71,7 +68,19 @@ final class AppSettingsTests: XCTestCase {
     func testIconStyleFallsBackOnUnknownRawValue() {
         let settings = AppSettings(defaults: store.defaults)
         settings.iconStyleRaw = "not-a-real-style"
-        XCTAssertEqual(settings.iconStyle, .coffeeType1)
+        XCTAssertEqual(settings.iconStyle, .macBook)
+    }
+
+    func testIconStylePickedInAnEarlierVersionIsKept() {
+        for stored in ["coffeeType1", "coffeeType2", "coffeeType3"] {
+            store.defaults.set(stored, forKey: "iconStyle")
+            XCTAssertEqual(AppSettings(defaults: store.defaults).iconStyle.rawValue, stored)
+        }
+    }
+
+    func testReadingTheDefaultIconStyleDoesNotStoreIt() {
+        _ = AppSettings(defaults: store.defaults).iconStyle
+        XCTAssertNil(store.defaults.string(forKey: "iconStyle"))
     }
 
     func testAppearanceModeGetAndSet() {

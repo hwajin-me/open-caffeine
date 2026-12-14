@@ -4,6 +4,21 @@ import SwiftUI
 // GroupLabel / Group / Row and the `.mac-seg` segmented control. View shells —
 // excluded from the coverage gate.
 
+/// A tab's scrolling body: stacked group labels and groups with even margins.
+struct SettingsPage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) { content }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+                .padding(.top, 2)  // plus the first label's own 18pt: 20pt on every side
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+}
+
 /// Uppercase, secondary group caption above a settings group.
 struct SettingsGroupLabel: View {
     let text: String
@@ -11,6 +26,8 @@ struct SettingsGroupLabel: View {
         Text(text.uppercased())
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.secondary)
+            .accessibilityLabel(text)  // not the all-caps form, which can be spelled out
+            .accessibilityAddTraits(.isHeader)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
             .padding(.top, 18)
@@ -18,18 +35,34 @@ struct SettingsGroupLabel: View {
     }
 }
 
-/// White rounded container holding stacked `SettingsRow`s.
+/// Rounded container, tinted to stand out from the window, holding stacked `SettingsRow`s.
 struct SettingsGroup<Content: View>: View {
     private let content: Content
     init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     var body: some View {
         VStack(spacing: 0) { content }
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
+                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
             )
+    }
+}
+
+/// A row's title and optional subtitle.
+struct SettingsRowText: View {
+    let title: String
+    var subtitle: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.macBody)
+            if let subtitle {
+                Text(subtitle).font(.macSubheadline).foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -57,21 +90,16 @@ struct SettingsRow<Control: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !first { Divider().padding(.leading, 14) }
+            if !first { Divider().padding(.horizontal, 14) }
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 13))
-                    if let subtitle {
-                        Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityHidden(controlSpeaksTitle)
+                SettingsRowText(title: title, subtitle: subtitle)
+                    .accessibilityHidden(controlSpeaksTitle)
                 Spacer(minLength: 12)
                 control
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .frame(minHeight: 44)
+            .frame(minHeight: Tokens.Space.row)
         }
     }
 }
@@ -114,7 +142,7 @@ struct MacSwitch: View {
         // This keeps the switch tappable both in the panel and the Settings window.
         Button { isOn.toggle() } label: {
             Capsule()
-                .fill(isOn ? Color.accentColor : Color.primary.opacity(0.1))
+                .fill(isOn ? Color.accentColor : Color.primary.opacity(0.16))
                 .frame(width: 38, height: 22)
                 .overlay(alignment: .leading) {
                     Circle()
@@ -170,11 +198,12 @@ struct MacSegmentedControl<Value: Hashable, Segment: View>: View {
                         .background {
                             if selected {
                                 RoundedRectangle(cornerRadius: 6)
-                                    .fill(Color(nsColor: .controlBackgroundColor))
+                                    .fill(Color(nsColor: .controlColor))  // lighter than the track in dark mode too
                                     .shadow(color: .black.opacity(0.14), radius: 1, y: 0.5)
                             }
                         }
                         .contentShape(Rectangle())
+                        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])

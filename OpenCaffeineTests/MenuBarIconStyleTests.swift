@@ -4,7 +4,19 @@ import XCTest
 final class MenuBarIconStyleTests: XCTestCase {
     func testAllCasesHaveDistinctDisplayNames() {
         let names = MenuBarIconStyle.allCases.map(\.displayName)
-        XCTAssertEqual(names, ["Coffee Type 1", "Coffee Type 2", "Coffee Type 3"])
+        XCTAssertEqual(Set(names).count, MenuBarIconStyle.allCases.count)
+        XCTAssertFalse(names.contains(where: \.isEmpty))
+    }
+
+    func testStoredRawValuesNeverChange() {
+        XCTAssertEqual(MenuBarIconStyle.allCases.map(\.rawValue), [
+            "macBook", "outlineMug", "outlineToGo", "outlineSaucer",
+            "dot", "coffeeType1", "coffeeType2", "coffeeType3"
+        ])
+    }
+
+    func testMacBookIsTheDefault() {
+        XCTAssertEqual(MenuBarIconStyle.defaultStyle, .macBook)
     }
 
     func testIdMatchesRawValueForEveryCase() {

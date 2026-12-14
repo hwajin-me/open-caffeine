@@ -28,7 +28,9 @@ struct RatingFace: View {
         .padding(5)
         .background {
             if isSelected {
-                RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06))
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.primary.opacity(0.08))
+                    .strokeBorder(Color.primary.opacity(0.6), lineWidth: 1.5)
             }
         }
         .contentShape(Rectangle())
@@ -88,6 +90,8 @@ struct FaceRatingRow: View {
     let selection: Int?
     let onSelect: (Int) -> Void
 
+    private static let names = ["Poor", "Fair", "Good", "Great"]
+
     var body: some View {
         HStack(spacing: 6) {
             ForEach(1...4, id: \.self) { value in
@@ -95,7 +99,11 @@ struct FaceRatingRow: View {
                     RatingFace(value: value, isSelected: selection == value)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("\(Self.names[value - 1]), \(value) of 4")
+                .accessibilityAddTraits(selection == value ? .isSelected : [])
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Rating")
     }
 }

@@ -53,7 +53,10 @@ final class MenuPanelController {
         panel.setContentSize(size)
         if let window = button.window {
             let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
-            panel.setFrameOrigin(NSPoint(x: rect.midX - size.width / 2, y: rect.minY - size.height - 6))
+            let screen = window.screen ?? NSScreen.main
+            panel.setFrameOrigin(MenuPanelPlacement.origin(
+                below: rect, panelSize: size, visibleFrame: screen?.visibleFrame
+            ))
         }
         panel.orderFrontRegardless()
         installMonitor()

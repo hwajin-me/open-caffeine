@@ -7,6 +7,12 @@ final class CustomDurationParserTests: XCTestCase {
         XCTAssertEqual(CustomDurationParser.parse("1"), .minutes(1))
     }
 
+    func testIgnoresSurroundingWhitespace() {
+        XCTAssertEqual(CustomDurationParser.parse(" 45 \n"), .minutes(45))
+        XCTAssertNil(CustomDurationParser.parse("   "))
+        XCTAssertNil(CustomDurationParser.parse("4 5"))
+    }
+
     func testRejectsZero() {
         XCTAssertNil(CustomDurationParser.parse("0"))
     }

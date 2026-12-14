@@ -2,44 +2,50 @@ import SwiftUI
 
 struct DurationSettingsView: View {
     @ObservedObject var settings: AppSettings
+    /// Looked up once: asking IOKit on every body evaluation made dragging the
+    /// slider do needless work, and a Mac doesn't gain or lose its battery.
+    var hasBattery = Self.macHasBattery
+
+    private static let macHasBattery = SystemBatteryProvider().currentBattery().hasBattery
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                SettingsGroupLabel(text: "Display")
-                SettingsGroup {
-                    SettingsRow(
-                        "Keep the screen on",
-                        subtitle: "When off, the Mac stays awake but the display is allowed to sleep.",
-                        first: true,
-                        isOn: $settings.keepDisplayAwake
-                    )
-                }
-
-                SettingsGroupLabel(text: "Countdown")
-                SettingsGroup {
-                    SettingsRow("Show countdown next to the menu-bar icon", first: true, isOn: $settings.showCountdown)
-                    SettingsRow(
-                        "Hide seconds in countdown",
-                        subtitle: "Shows the remaining time as hours:minutes.",
-                        isOn: $settings.hideCountdownSeconds
-                    )
-                    SettingsRow("Default duration", subtitle: "Used when you activate with the hot key.") {
-                        Picker("Default duration", selection: defaultDurationBinding) {
-                            ForEach(CaffeineDuration.standardPresets, id: \.self) { preset in
-                                Text(preset.displayName).tag(preset)
-                            }
+        SettingsPage {
+            SettingsGroupLabel(text: "Session")
+            SettingsGroup {
+                SettingsRow(
+                    "Default duration",
+                    subtitle: "Used by the hot key and preselected in the menu.",
+                    first: true
+                ) {
+                    Picker("Default duration", selection: defaultDurationBinding) {
+                        ForEach(CaffeineDuration.standardPresets, id: \.self) { preset in
+                            Text(preset.displayName).tag(preset)
                         }
-                        .labelsHidden().fixedSize()
                     }
+                    .labelsHidden().fixedSize()
                 }
-
-                SettingsGroupLabel(text: "Battery")
-                SettingsGroup {
-                    BatteryThresholdRow(settings: settings)
-                }
+                SettingsRow(
+                    "Keep the screen on",
+                    subtitle: "When off, the display can sleep while your Mac stays awake.",
+                    isOn: $settings.keepDisplayAwake
+                )
             }
-            .padding(20)
+
+            SettingsGroupLabel(text: "Countdown")
+            SettingsGroup {
+                SettingsRow("Show countdown next to the menu bar icon", first: true, isOn: $settings.showCountdown)
+                // Stays enabled without the menu bar countdown: the menu's own countdown uses it too.
+                SettingsRow(
+                    "Hide seconds in countdown",
+                    subtitle: "Shows hours:minutes, both in the menu bar and in the menu.",
+                    isOn: $settings.hideCountdownSeconds
+                )
+            }
+
+            SettingsGroupLabel(text: "Battery")
+            SettingsGroup {
+                BatteryThresholdRow(settings: settings, hasBattery: hasBattery)
+            }
         }
     }
 
@@ -53,35 +59,37 @@ struct DurationSettingsView: View {
 
 private struct BatteryThresholdRow: View {
     @ObservedObject var settings: AppSettings
-    private let provider: BatteryProvider = SystemBatteryProvider()
+    let hasBattery: Bool
+
+    private let title = "Allow sleep if battery gets below"
 
     var body: some View {
-        let snapshot = provider.currentBattery()
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Allow sleep if battery gets below").font(.system(size: 13))
+                Text(title).font(.macBody)
                 Spacer()
-                Text(BatteryThresholdFormatter.label(
-                    hasBattery: snapshot.hasBattery,
-                    percent: settings.sleepBelowBatteryPercent
-                ))
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(snapshot.hasBattery ? Color.accentColor : Color.secondary)
+                Text(valueLabel)
+                    .font(.macHeadline)
+                    .monospacedDigit()
+                    .foregroundStyle(hasBattery && settings.sleepBelowBatteryPercent > 0 ? .primary : .secondary)
             }
+            .accessibilityHidden(true)  // the slider speaks both
             Slider(value: percentBinding, in: 0...50, step: 5)
-                .disabled(!snapshot.hasBattery)
-                .accessibilityLabel("Allow sleep if battery gets below")
-                .accessibilityValue(BatteryThresholdFormatter.label(
-                    hasBattery: snapshot.hasBattery,
-                    percent: settings.sleepBelowBatteryPercent
-                ))
-            Text(snapshot.hasBattery
+                .disabled(!hasBattery)
+                .accessibilityLabel(title)
+                .accessibilityValue(valueLabel)
+            Text(hasBattery
                  ? "On battery power, Open Caffeine steps aside so your Mac can sleep and protect its charge."
-                 : "No battery detected.")
-                .font(.system(size: 11))
-                .foregroundStyle(snapshot.hasBattery ? Color.secondary : Color.red)
+                 : "This Mac doesn't have a battery.")
+                .font(.macSubheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
+    }
+
+    private var valueLabel: String {
+        BatteryThresholdFormatter.label(hasBattery: hasBattery, percent: settings.sleepBelowBatteryPercent)
     }
 
     private var percentBinding: Binding<Double> {

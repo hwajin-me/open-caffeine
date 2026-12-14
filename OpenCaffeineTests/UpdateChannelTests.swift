@@ -17,6 +17,11 @@ final class UpdateChannelTests: XCTestCase {
         XCTAssertEqual(UpdateChannel.beta.id, "beta")
     }
 
+    func testOnlyBetaAcceptsTheBetaAppcastChannel() {
+        XCTAssertEqual(UpdateChannel.stable.sparkleChannels, [])
+        XCTAssertEqual(UpdateChannel.beta.sparkleChannels, ["beta"])
+    }
+
     func testAllCasesOrder() {
         XCTAssertEqual(UpdateChannel.allCases, [.stable, .beta])
     }

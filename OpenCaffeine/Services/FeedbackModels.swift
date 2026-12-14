@@ -25,6 +25,19 @@ struct PendingScreenshot: Identifiable, Equatable {
         self.mimeType = mimeType
     }
 
+    /// Largest image accepted, in bytes (10 MB).
+    static let maxFileSize = 10 * 1024 * 1024
+
+    /// Reads an image file, or returns nil if its type isn't supported or it is too
+    /// big. Checks the size first, so an oversized file is never loaded into memory.
+    static func load(from url: URL) -> PendingScreenshot? {
+        guard let mimeType = imageMimeType(forPathExtension: url.pathExtension),
+              let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size <= maxFileSize,
+              let data = try? Data(contentsOf: url) else { return nil }
+        return PendingScreenshot(data: data, fileName: url.lastPathComponent, mimeType: mimeType)
+    }
+
     /// Maps a file extension to an `image/*` MIME type, or nil if unsupported.
     static func imageMimeType(forPathExtension ext: String) -> String? {
         switch ext.lowercased() {

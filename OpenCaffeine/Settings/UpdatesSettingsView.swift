@@ -4,41 +4,40 @@ import SwiftUI
 /// `UpdaterService`: a status block with a real Check Now button, an
 /// automatic-check toggle, and the update channel. View shell — excluded from
 /// the coverage gate.
-struct UpdatesSettingsView: View {
+struct UpdatesSettingsView<Updater: SoftwareUpdating>: View {
     @ObservedObject var settings: AppSettings
+    @ObservedObject var updater: Updater
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                SettingsGroup { statusRow }
+        SettingsPage {
+            SettingsGroup { statusRow }
+                .padding(.top, 18)  // this group has no label to set it off
 
-                SettingsGroupLabel(text: "Automatic Updates")
-                SettingsGroup {
-                    SettingsRow(
-                        "Automatically check for updates",
-                        subtitle: "Open Caffeine checks once a day in the background.",
-                        first: true,
-                        isOn: autoCheckBinding
-                    )
-                }
+            SettingsGroupLabel(text: "Automatic Updates")
+            SettingsGroup {
+                SettingsRow(
+                    "Automatically check for updates",
+                    subtitle: "Open Caffeine checks once a day in the background.",
+                    first: true,
+                    isOn: autoCheckBinding
+                )
+            }
 
-                SettingsGroupLabel(text: "Update Channel")
-                SettingsGroup {
-                    SettingsRow(
-                        "Receive updates from",
-                        subtitle: "Beta builds may be less stable.",
-                        first: true
-                    ) {
-                        Picker("Receive updates from", selection: channelBinding) {
-                            ForEach(UpdateChannel.allCases) { channel in
-                                Text(channel.displayName).tag(channel)
-                            }
+            SettingsGroupLabel(text: "Update Channel")
+            SettingsGroup {
+                SettingsRow(
+                    "Receive updates from",
+                    subtitle: "Beta builds may be less stable.",
+                    first: true
+                ) {
+                    Picker("Receive updates from", selection: channelBinding) {
+                        ForEach(UpdateChannel.allCases) { channel in
+                            Text(channel.displayName).tag(channel)
                         }
-                        .labelsHidden().fixedSize()
                     }
+                    .labelsHidden().fixedSize()
                 }
             }
-            .padding(20)
         }
     }
 
@@ -49,17 +48,18 @@ struct UpdatesSettingsView: View {
                 .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
                 .accessibilityHidden(true)  // decorative
             VStack(alignment: .leading, spacing: 2) {
-                Text("Open Caffeine is up to date")
-                    .font(.system(size: 14, weight: .semibold))
-                Text("Version \(version) · Last checked \(lastCheckedText)")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                // Says what is installed. Whether that is the latest version is only
+                // known after a check, and Sparkle's own window reports it.
+                Text("Open Caffeine \(version)").font(.macTitle3)
+                Text(UpdateStatusFormatter.lastChecked(updater.lastUpdateCheckDate))
+                    .font(.macCallout).foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
-            Button("Check Now") { UpdaterService.shared.checkForUpdates() }
+            Button("Check Now") { updater.checkForUpdates() }
                 .buttonStyle(.borderedProminent)
-                .disabled(!UpdaterService.shared.canCheckForUpdates)
+                .disabled(!updater.canCheckForUpdates)
         }
-        .padding(16)
+        .padding(14)
     }
 
     private var autoCheckBinding: Binding<Bool> {
@@ -67,21 +67,19 @@ struct UpdatesSettingsView: View {
             get: { settings.autoCheckUpdates },
             set: {
                 settings.autoCheckUpdates = $0
-                UpdaterService.shared.automaticallyChecksForUpdates = $0
+                updater.automaticallyChecksForUpdates = $0
             }
         )
     }
 
     private var channelBinding: Binding<UpdateChannel> {
-        Binding(get: { settings.updateChannel }, set: { settings.updateChannel = $0 })
-    }
-
-    private var lastCheckedText: String {
-        guard let date = UpdaterService.shared.lastUpdateCheckDate else { return "never" }
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        Binding(
+            get: { settings.updateChannel },
+            set: {
+                settings.updateChannel = $0
+                updater.updateChannelDidChange()
+            }
+        )
     }
 
     private var version: String {

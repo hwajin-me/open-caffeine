@@ -14,4 +14,12 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
         case .beta: return "Beta"
         }
     }
+
+    /// Appcast channels to accept besides the default one, where stable releases live.
+    var sparkleChannels: Set<String> {
+        switch self {
+        case .stable: return []
+        case .beta: return ["beta"]
+        }
+    }
 }

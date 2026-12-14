@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+enum SettingsWindowSize {
+    static let width: CGFloat = 720
+    static let minHeight: CGFloat = 460
+    /// Tall enough to show the General tab without scrolling.
+    static let height: CGFloat = 640
+}
+
 /// Hosts the SwiftUI `PreferencesScene` in a self-managed AppKit window.
 ///
 /// An AppKit menubar app can't trigger SwiftUI's `Settings` scene without the
@@ -23,16 +30,25 @@ final class PreferencesWindowController {
     }
 
     private func makeWindow() -> NSWindow {
-        let hosting = NSHostingController(
-            rootView: PreferencesScene(onDockVisibilityChange: onDockVisibilityChange)
-        )
+        Self.makeWindow(content: PreferencesScene(onDockVisibilityChange: onDockVisibilityChange))
+    }
+
+    /// Fixed width, adjustable height, like System Settings.
+    static func makeWindow(content: some View) -> NSWindow {
+        let hosting = NSHostingController(rootView: content)
+        hosting.sizingOptions = [.minSize, .maxSize]
         let window = NSWindow(contentViewController: hosting)
-        window.title = "Preferences"
-        window.styleMask = [.titled, .closable, .fullSizeContentView]
+        window.title = "Settings"
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.collectionBehavior = .fullScreenNone
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
+        let available = NSScreen.main?.visibleFrame.height ?? SettingsWindowSize.height
+        window.setContentSize(NSSize(
+            width: SettingsWindowSize.width, height: min(SettingsWindowSize.height, available)
+        ))
         window.center()
         return window
     }

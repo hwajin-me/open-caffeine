@@ -1,5 +1,12 @@
 import Foundation
 
+/// One menu-bar image: a style in its idle or awake form. Equal values look the
+/// same, so the image is only replaced when this changes.
+struct MenuBarIcon: Hashable {
+    let style: MenuBarIconStyle
+    let isAwake: Bool
+}
+
 /// Decides what the menu-bar button shows for a given session/settings state.
 /// Extracted from `MenuBarController` so the display rules are unit-testable
 /// without an `NSStatusItem`.
@@ -14,20 +21,34 @@ enum MenuBarIconModel {
         return " " + CountdownFormatter.string(remaining: remaining, hideSeconds: hideSeconds)
     }
 
+    static func icon(style: MenuBarIconStyle, state: SessionState) -> MenuBarIcon {
+        MenuBarIcon(style: style, isAwake: state.isActive)
+    }
+
+    /// What VoiceOver reads for the menu-bar button: its name, then this value.
+    static let accessibilityLabel = "Open Caffeine"
+
+    static func accessibilityValue(isActive: Bool) -> String {
+        isActive ? "Keeping your Mac awake" : "Idle, your Mac can sleep"
+    }
+
     /// When the title should refresh: first after `delay`, then every `interval`.
+    /// Each refresh may run up to `tolerance` late, so macOS can batch wake-ups.
     struct RefreshSchedule: Equatable {
         let delay: TimeInterval
         let interval: TimeInterval
+        let tolerance: TimeInterval
     }
 
-    /// Fire this long after a minute boundary so the refreshed `h:mm` title
-    /// already shows the new minute.
-    static let minuteBoundaryLeeway: TimeInterval = 0.05
+    /// Fire this long after the countdown text changes, so a refreshed title
+    /// already shows the new second or minute.
+    static let boundaryLeeway: TimeInterval = 0.05
 
     /// `nil` when the title can't change (inactive, countdown off, or Forever).
-    /// With seconds shown the title changes every second. With seconds hidden it
-    /// changes only as `remaining` crosses a whole minute, so refreshes line up
-    /// with those boundaries instead of firing 60 times per visible change.
+    /// Refreshes line up with the moments `CountdownFormatter` changes its text:
+    /// with seconds shown it rounds to the nearest second, so half-way between two
+    /// seconds; with seconds hidden it rounds up, so on each whole minute. Firing
+    /// at any other phase lets a late timer skip or repeat a second.
     static func refreshSchedule(
         isActive: Bool,
         showCountdown: Bool,
@@ -35,9 +56,14 @@ enum MenuBarIconModel {
         remaining: TimeInterval?
     ) -> RefreshSchedule? {
         guard isActive, showCountdown, let remaining else { return nil }
-        guard hideSeconds else { return RefreshSchedule(delay: 1, interval: 1) }
-        let untilBoundary = remaining.truncatingRemainder(dividingBy: 60)
-        let delay = (untilBoundary > 0 ? untilBoundary : 60) + minuteBoundaryLeeway
-        return RefreshSchedule(delay: delay, interval: 60)
+        if hideSeconds {
+            // On a whole minute the text was only just reached; it lasts a full minute.
+            let untilMinute = remaining.truncatingRemainder(dividingBy: 60)
+            let delay = (untilMinute > 0 ? untilMinute : 60) + boundaryLeeway
+            return RefreshSchedule(delay: delay, interval: 60, tolerance: 1)
+        }
+        // On a half second the text is about to change, so a delay of 0 is right.
+        let untilHalfSecond = (remaining + 0.5).truncatingRemainder(dividingBy: 1)
+        return RefreshSchedule(delay: untilHalfSecond + boundaryLeeway, interval: 1, tolerance: 0.1)
     }
 }

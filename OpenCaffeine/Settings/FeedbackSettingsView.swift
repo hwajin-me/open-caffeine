@@ -6,21 +6,14 @@ import UniformTypeIdentifiers
 /// screenshot attachments, submitted to Usero. View shell — excluded from the
 /// coverage gate; logic lives in `FeedbackViewModel` / `Feedback*` types.
 struct FeedbackSettingsView: View {
-    @StateObject private var model: FeedbackViewModel
-
-    init(service: FeedbackSubmitting = FeedbackService()) {
-        _model = StateObject(wrappedValue: FeedbackViewModel(service: service))
-    }
+    @ObservedObject var model: FeedbackViewModel
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                ratingSection
-                tellUsMoreSection
-                sendSection
-                footer
-            }
-            .padding(20)
+        SettingsPage {
+            ratingSection
+            tellUsMoreSection
+            sendSection
+            footer
         }
     }
 
@@ -33,7 +26,8 @@ struct FeedbackSettingsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("How would you rate Open Caffeine?").font(.system(size: 13))
                     FaceRatingRow(selection: model.draft.rating, onSelect: model.selectRating)
-                    Text("Tap a face — 1 to 4.")
+                        .padding(.leading, -5)  // lines the first face up with the text
+                    Text("Click a face, from 1 (poor) to 4 (great).")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -50,9 +44,9 @@ struct FeedbackSettingsView: View {
             SettingsGroup {
                 VStack(spacing: 0) {
                     commentField
-                    Divider().padding(.leading, 14)
+                    Divider().padding(.horizontal, 14)
                     emailField
-                    Divider().padding(.leading, 14)
+                    Divider().padding(.horizontal, 14)
                     screenshotField
                 }
             }
@@ -61,10 +55,11 @@ struct FeedbackSettingsView: View {
 
     private var commentField: some View {
         fieldContainer(title: "Comment", caption: "Optional") {
-            TextField("What's working well? What would you change?",
-                      text: $model.draft.comment, axis: .vertical)
+            TextField("Comment", text: $model.draft.comment,
+                      prompt: Text("What's working well? What would you change?"), axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(3...6)
+                .accessibilityLabel("Comment")
                 .modifier(InputBackground())
         }
     }
@@ -72,7 +67,10 @@ struct FeedbackSettingsView: View {
     private var emailField: some View {
         fieldContainer(title: "Email", caption: "Optional — so we can reply.") {
             VStack(alignment: .leading, spacing: 4) {
-                TextField("you@example.com", text: $model.draft.email)
+                // Verbatim: a plain string literal turns the address into a blue link.
+                TextField("Email", text: $model.draft.email, prompt: Text(verbatim: "you@example.com"))
+                    .textContentType(.emailAddress)
+                    .accessibilityLabel("Email")
                     .textFieldStyle(.plain)
                     .modifier(InputBackground())
                 if !model.draft.emailIsValid {
@@ -107,12 +105,15 @@ struct FeedbackSettingsView: View {
                         .resizable().scaledToFill()
                         .frame(width: 48, height: 48)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .accessibilityLabel(shot.fileName)
                         .overlay(alignment: .topTrailing) {
                             Button { model.removeScreenshot(shot.id) } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.white, .black.opacity(0.5))
+                                    .foregroundStyle(.white, .black.opacity(0.65))
                             }
                             .buttonStyle(.plain).padding(2)
+                            .help("Remove \(shot.fileName)")
+                            .accessibilityLabel("Remove \(shot.fileName)")
                         }
                 }
             }
@@ -146,7 +147,10 @@ struct FeedbackSettingsView: View {
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .font(.system(size: 12)).foregroundStyle(.red)
-        default:
+        case .idle where !model.draft.isSendable:
+            Text("Add a rating or a comment to send feedback.")
+                .font(.macSubheadline).foregroundStyle(.secondary)
+        case .idle, .sending:
             EmptyView()
         }
     }
@@ -155,9 +159,8 @@ struct FeedbackSettingsView: View {
         HStack(spacing: 4) {
             Text("Powered by").font(.system(size: 11)).foregroundStyle(.secondary)
             Button("Usero") { openUsero() }
-                .buttonStyle(.plain)
+                .buttonStyle(.link)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.accentColor)
         }
         .padding(.top, 16)
     }
@@ -185,15 +188,8 @@ struct FeedbackSettingsView: View {
         panel.allowedContentTypes = [.png, .jpeg, .gif, .heic, .heif, .tiff]
         guard panel.runModal() == .OK else { return }
         let urls = panel.urls
-        let accepted = urls.compactMap(Self.pendingScreenshot(from:))
+        let accepted = urls.compactMap(PendingScreenshot.load(from:))
         model.addScreenshots(accepted, rejectedCount: urls.count - accepted.count)
-    }
-
-    private static func pendingScreenshot(from url: URL) -> PendingScreenshot? {
-        guard let mime = PendingScreenshot.imageMimeType(forPathExtension: url.pathExtension),
-              let data = try? Data(contentsOf: url),
-              data.count <= 10 * 1024 * 1024 else { return nil }
-        return PendingScreenshot(data: data, fileName: url.lastPathComponent, mimeType: mime)
     }
 
     private func openUsero() {
@@ -203,14 +199,21 @@ struct FeedbackSettingsView: View {
     }
 }
 
-/// White rounded input background matching the mockup's text fields.
+/// Rounded input background matching the mockup's text fields. Plain-style fields
+/// have no focus ring of their own, so this draws one.
 private struct InputBackground: ViewModifier {
+    @FocusState private var isFocused: Bool
+
     func body(content: Content) -> some View {
         content
+            .focused($isFocused)
             .padding(8)
             .background(RoundedRectangle(cornerRadius: 6)
                 .fill(Color(nsColor: .textBackgroundColor)))
             .overlay(RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+                .strokeBorder(
+                    isFocused ? Color.accentColor : Color(nsColor: .separatorColor),
+                    lineWidth: isFocused ? 2 : 1
+                ))
     }
 }

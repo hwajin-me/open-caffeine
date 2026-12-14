@@ -55,9 +55,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(AppLaunchLogic.activationPolicy(forDockVisible: visible))
     }
 
+    /// The one Settings window, for both the menu panel and Cmd-comma.
+    func showPreferences() {
+        preferencesWindow.show()
+    }
+
     private func installMenuBar() {
         let controller = MenuBarController(session: session, settings: settings, lidSleep: lidSleep, hasLid: hasLid)
-        controller.onPreferences = { [weak self] in self?.preferencesWindow.show() }
+        controller.onPreferences = { [weak self] in self?.showPreferences() }
         controller.onAbout = { AboutPanel.show() }
         controller.onStartScreensaver = { ScreenSaverLauncher.launch() }
         controller.onDisplayOff = { [weak self] duration in self?.displayOff.perform(startingWith: duration) }
@@ -163,18 +168,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showInstructionMessageIfNeeded() {
-        guard AppLaunchLogic.shouldShowInstructionMessage(
-            showInstructionMessage: settings.showInstructionMessage,
-            alreadyShown: settings.didShowInstructionMessage
-        ) else { return }
+        guard settings.showInstructionMessage else { return }
         let alert = NSAlert()
-        alert.messageText = "Open Caffeine is running in your menubar"
+        alert.messageText = "Open Caffeine is running in your menu bar"
         alert.informativeText = """
-        Click the coffee icon to start a session.
-        Set a hotkey in Preferences for one-press toggle.
+        Click its icon in the menu bar to keep your Mac awake.
+        You can set a hot key in Settings to do the same with one press.
         """
         alert.addButton(withTitle: "OK")
+        NSApp.activate()
         alert.runModal()
-        settings.didShowInstructionMessage = true
     }
 }

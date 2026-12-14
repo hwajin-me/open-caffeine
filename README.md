@@ -76,7 +76,7 @@ To cut a release:
    with `dist/Open-Caffeine-<version>.zip` attached.
 4. Push `main`: the committed `appcast.xml` is what `SUFeedURL` serves.
 
-The **Updates** preferences tab ("Check Now" + automatic checks) drives the real
+The **Updates** settings tab ("Check Now" + automatic checks) drives the real
 Sparkle updater against that feed.
 
 ## Run tests
@@ -134,7 +134,7 @@ adding one forces a conscious choice: test it, or extract its logic and list the
 - [ ] MacBook, lid mode on, 5-minute session, lid closed (no external display) → when the session ends the Mac goes to sleep (`pmset -g log | grep -i " Sleep "`).
 - [ ] Display Off → panel closes, the displays turn off about a second later, and the Mac stays awake (the countdown keeps running). When idle, it first starts a session with the selected duration.
 - [ ] Custom duration prompt accepts minutes input.
-- [ ] Switching Appearance in Preferences changes the menubar icon immediately.
+- [ ] Switching Appearance in Settings changes the menubar icon immediately.
 
 ## Project layout
 
@@ -143,7 +143,7 @@ OpenCaffeine/
   App/                 # @main, AppDelegate (bootstrap)
   MenuBar/             # NSStatusItem controller, menu builder, countdown formatter, custom-duration prompt
   Services/            # SleepAssertion, CaffeineSession, DisplayOffAction, LidSleepController, HotKeyService, BatteryMonitor, LoginItemManager, ScreenSaverLauncher
-  Settings/            # SwiftUI Preferences scene + tabs
+  Settings/            # SwiftUI Settings window + tabs
   Models/              # CaffeineDuration, SessionState, MenuBarIconStyle, LidSleepState
   Resources/           # Assets.xcassets, About panel
 OpenCaffeineHelper/    # Root helper for lid mode (runs `pmset -a disablesleep`) + its launchd plist
@@ -163,7 +163,7 @@ only root can set. Open Caffeine ships a small helper for that:
 - It is registered with `SMAppService.daemon` and only runs after you allow it in
   System Settings › General › Login Items & Extensions.
 - It can run exactly two commands: `/usr/bin/pmset -a disablesleep 1|0`, and
-  `/usr/bin/pmset sleepnow` right after sleep comes back while the lid is shut.
+  `/usr/bin/pmset sleepnow` about 5 seconds after sleep comes back while the lid is shut.
 - It only accepts connections from Open Caffeine signed by the same team.
 - A change only counts once both the saved setting (`pmset -g`) and the kernel
   (IOPMrootDomain's `SleepDisabled`) show it: `pmset` can print an error and
@@ -181,7 +181,7 @@ only root can set. Open Caffeine ships a small helper for that:
   running with the lid shut (approval revoked) — puts the Mac to sleep itself.
 - macOS decides about sleep at the moment the lid closes. So whenever lid mode
   ends while the lid is still shut (session over, low battery, heat, quit, or
-  crash), the Mac is put to sleep right away — unless macOS keeps it awake for an
+  crash), the Mac is put to sleep after about 5 seconds — unless macOS keeps it awake for an
   external display on power (closed-display mode).
 - The app only asks for it while a session is running and the switch is on, and
   lets the Mac sleep below 20% battery (on battery power) or when macOS reports

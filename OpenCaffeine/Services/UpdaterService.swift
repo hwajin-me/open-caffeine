@@ -1,20 +1,41 @@
+import Combine
 import Sparkle
+
+/// What the Updates settings tab needs from the updater.
+@MainActor
+protocol SoftwareUpdating: ObservableObject {
+    var canCheckForUpdates: Bool { get }
+    var lastUpdateCheckDate: Date? { get }
+    var automaticallyChecksForUpdates: Bool { get set }
+    func checkForUpdates()
+    func updateChannelDidChange()
+}
 
 /// Wraps Sparkle's standard updater so the Updates preferences tab can drive
 /// real update checks. Reads `SUFeedURL` / `SUPublicEDKey` from Info.plist.
 /// Thin Sparkle shell — excluded from the coverage gate.
 @MainActor
-final class UpdaterService {
+final class UpdaterService: NSObject, SoftwareUpdating {
     static let shared = UpdaterService()
 
-    private let controller: SPUStandardUpdaterController
+    @Published private(set) var canCheckForUpdates = false
+    @Published private(set) var lastUpdateCheckDate: Date?
 
-    private init() {
+    private var controller: SPUStandardUpdaterController!
+    private var cancellables: Set<AnyCancellable> = []
+
+    private override init() {
+        super.init()
         controller = SPUStandardUpdaterController(
             startingUpdater: true,
-            updaterDelegate: nil,
+            updaterDelegate: self,
             userDriverDelegate: nil
         )
+        lastUpdateCheckDate = controller.updater.lastUpdateCheckDate
+        controller.updater.publisher(for: \.canCheckForUpdates)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] canCheck in self?.canCheckForUpdates = canCheck }
+            .store(in: &cancellables)
     }
 
     /// User-initiated check — shows Sparkle's standard progress/result window.
@@ -22,16 +43,28 @@ final class UpdaterService {
         controller.checkForUpdates(nil)
     }
 
-    var canCheckForUpdates: Bool {
-        controller.updater.canCheckForUpdates
-    }
-
     var automaticallyChecksForUpdates: Bool {
         get { controller.updater.automaticallyChecksForUpdates }
         set { controller.updater.automaticallyChecksForUpdates = newValue }
     }
 
-    var lastUpdateCheckDate: Date? {
-        controller.updater.lastUpdateCheckDate
+    /// Sparkle asks for the channels on each check; this only re-plans the next one.
+    func updateChannelDidChange() {
+        controller.updater.resetUpdateCycleAfterShortDelay()
+    }
+}
+
+// Sparkle calls its delegate on the main thread.
+extension UpdaterService: SPUUpdaterDelegate {
+    nonisolated func allowedChannels(for updater: SPUUpdater) -> Set<String> {
+        MainActor.assumeIsolated { AppSettings.shared.updateChannel.sparkleChannels }
+    }
+
+    nonisolated func updater(
+        _ updater: SPUUpdater,
+        didFinishUpdateCycleFor updateCheck: SPUUpdateCheck,
+        error: (any Error)?
+    ) {
+        MainActor.assumeIsolated { lastUpdateCheckDate = controller.updater.lastUpdateCheckDate }
     }
 }

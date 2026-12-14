@@ -19,7 +19,6 @@ final class AppSettings: ObservableObject {
         static let updateChannel = "updateChannel"
         static let defaultDurationSeconds = "defaultDurationSeconds"
         static let sleepBelowBatteryPercent = "sleepBelowBatteryPercent"
-        static let didShowInstructionMessage = "didShowInstructionMessage"
     }
 
     // Default values live in `init`, where the backing store is chosen.
@@ -43,14 +42,13 @@ final class AppSettings: ObservableObject {
     @AppStorage var defaultDurationSeconds: Int
     /// `0` means disabled (no automatic stop on low battery).
     @AppStorage var sleepBelowBatteryPercent: Int
-    @AppStorage var didShowInstructionMessage: Bool
 
     private var defaultsObserver: AnyCancellable?
 
     /// Settings live in `defaults`. The app uses `.standard`; tests pass a
     /// throwaway suite so they never touch the real preferences.
     init(defaults store: UserDefaults = .standard) {
-        _iconStyleRaw = AppStorage(wrappedValue: MenuBarIconStyle.coffeeType1.rawValue, Key.iconStyle, store: store)
+        _iconStyleRaw = AppStorage(wrappedValue: MenuBarIconStyle.defaultStyle.rawValue, Key.iconStyle, store: store)
         _startAtLogin = AppStorage(wrappedValue: false, Key.startAtLogin, store: store)
         _showIconInDock = AppStorage(wrappedValue: false, Key.showIconInDock, store: store)
         _showInstructionMessage = AppStorage(wrappedValue: false, Key.showInstructionMessage, store: store)
@@ -63,7 +61,6 @@ final class AppSettings: ObservableObject {
         _updateChannelRaw = AppStorage(wrappedValue: UpdateChannel.stable.rawValue, Key.updateChannel, store: store)
         _defaultDurationSeconds = AppStorage(wrappedValue: -1, Key.defaultDurationSeconds, store: store)
         _sleepBelowBatteryPercent = AppStorage(wrappedValue: 0, Key.sleepBelowBatteryPercent, store: store)
-        _didShowInstructionMessage = AppStorage(wrappedValue: false, Key.didShowInstructionMessage, store: store)
 
         // @AppStorage drives SwiftUI view updates but does not forward through
         // ObservableObject.objectWillChange. Bridge UserDefaults changes so
@@ -76,7 +73,7 @@ final class AppSettings: ObservableObject {
     }
 
     var iconStyle: MenuBarIconStyle {
-        get { MenuBarIconStyle(rawValue: iconStyleRaw) ?? .coffeeType1 }
+        get { MenuBarIconStyle(rawValue: iconStyleRaw) ?? .defaultStyle }
         set { iconStyleRaw = newValue.rawValue }
     }
 

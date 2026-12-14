@@ -46,6 +46,7 @@ struct MenuPanelView: View {
         .toggleStyle(.switch)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22))
         .onAppear { selected = settings.defaultDuration }
+        .onChange(of: settings.defaultDuration) { _, duration in selected = duration }
     }
 
     // MARK: Header
@@ -114,18 +115,21 @@ struct MenuPanelView: View {
                     Chip(
                         label: duration.chipLabel,
                         spokenLabel: duration.displayName,
-                        selected: isSelected(duration)
+                        selected: selection == .preset(duration)
                     ) { tapChip(duration) }
                 }
-                Chip(label: "···", spokenLabel: "Custom duration", selected: false) { dismiss(); onCustom() }
+                Chip(
+                    label: "···",
+                    spokenLabel: "Custom duration",
+                    selected: selection == .custom
+                ) { dismiss(); onCustom() }
             }
         }
         .padding(.top, 4)
     }
 
-    private func isSelected(_ duration: CaffeineDuration) -> Bool {
-        if case .active(let current, _) = session.state { return current == duration }
-        return selected == duration
+    private var selection: DurationSelection {
+        .current(state: session.state, chosen: selected)
     }
 
     private func tapChip(_ duration: CaffeineDuration) {
@@ -206,7 +210,7 @@ struct MenuPanelView: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 4) {
-                FootButton(icon: "gearshape", title: "Preferences") { dismiss(); onPreferences() }
+                FootButton(icon: "gearshape", title: "Settings") { dismiss(); onPreferences() }
                 FootButton(icon: "info.circle", title: "About") { dismiss(); onAbout() }
                 Spacer()
                 FootButton(icon: "power", title: "Quit") { dismiss(); onQuit() }

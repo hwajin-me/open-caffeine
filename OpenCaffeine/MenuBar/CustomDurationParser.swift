@@ -9,7 +9,8 @@ enum CustomDurationParser {
     static let maxMinutes = maxDays * 24 * 60
 
     static func parse(_ text: String) -> CaffeineDuration? {
-        guard let minutes = Int(text), (1...maxMinutes).contains(minutes) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let minutes = Int(trimmed), (1...maxMinutes).contains(minutes) else { return nil }
         return .minutes(minutes)
     }
 }

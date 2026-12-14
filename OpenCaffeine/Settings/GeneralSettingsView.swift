@@ -7,57 +7,58 @@ struct GeneralSettingsView: View {
     let onDockVisibilityChange: (Bool) -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                SettingsGroupLabel(text: "Appearance")
-                SettingsGroup {
-                    SettingsRow(
-                        "Appearance",
-                        subtitle: "Auto follows your macOS Light & Dark setting.",
-                        first: true
-                    ) {
-                        MacSegmentedControl(
-                            selection: appearanceModeBinding,
-                            values: AppearanceMode.allCases
-                        ) { mode, selected in
-                            HStack(spacing: 5) {
-                                if let icon = icon(for: mode) {
-                                    Image(systemName: icon).font(.system(size: 11))
-                                }
-                                Text(mode.displayName).font(.system(size: 12, weight: .medium))
-                            }
-                            .foregroundStyle(selected ? Color.primary : Color.secondary)
-                        }
-                    }
-                }
-
-                SettingsGroupLabel(text: "Menu Bar")
-                SettingsGroup {
-                    SettingsRow(
-                        "Menu bar icon",
-                        subtitle: "The coffee cup shown in the menu bar.",
-                        first: true
-                    ) {
-                        CoffeeGlyphPicker(selection: appearanceBinding)
-                    }
-                    SettingsRow("Activate with hot key") {
-                        KeyboardShortcuts.Recorder(for: .toggleCaffeine)
-                            .accessibilityLabel("Activate with hot key")
-                    }
-                }
-
-                SettingsGroupLabel(text: "Startup & Visibility")
-                SettingsGroup {
-                    SettingsRow("Start at login", first: true, isOn: startAtLoginBinding)
-                    SettingsRow("Show icon in Dock", isOn: showInDockBinding)
-                    SettingsRow(
-                        "Show instruction message when Open Caffeine opens",
-                        isOn: $settings.showInstructionMessage
-                    )
+        SettingsPage {
+            SettingsGroupLabel(text: "Menu Bar")
+            SettingsGroup {
+                iconRow
+                SettingsRow("Hot key", subtitle: "Starts or stops a session from any app.") {
+                    KeyboardShortcuts.Recorder(for: .toggleCaffeine)
+                        .accessibilityLabel("Hot key")
                 }
             }
-            .padding(20)
+
+            SettingsGroupLabel(text: "Appearance")
+            SettingsGroup {
+                SettingsRow("Appearance", subtitle: "Auto follows your Mac's setting.", first: true) {
+                    appearanceControl
+                }
+                SettingsRow("Show icon in Dock", isOn: showInDockBinding)
+            }
+
+            SettingsGroupLabel(text: "Startup")
+            SettingsGroup {
+                SettingsRow("Start at login", first: true, isOn: startAtLoginBinding)
+                SettingsRow(
+                    "Show instruction message when Open Caffeine opens",
+                    isOn: $settings.showInstructionMessage
+                )
+            }
         }
+    }
+
+    private var iconRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsRowText(
+                title: "Menu bar icon",
+                subtitle: "Left: idle. Right: while your Mac is being kept awake."
+            )
+            MenuBarIconPicker(selection: iconStyleBinding)
+        }
+        .padding(14)
+    }
+
+    private var appearanceControl: some View {
+        MacSegmentedControl(selection: appearanceModeBinding, values: AppearanceMode.allCases) { mode, selected in
+            HStack(spacing: 5) {
+                if let icon = icon(for: mode) {
+                    Image(systemName: icon).font(.system(size: 11)).accessibilityHidden(true)
+                }
+                Text(mode.displayName).font(.system(size: 12, weight: .medium))
+            }
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Appearance")
     }
 
     private func icon(for mode: AppearanceMode) -> String? {
@@ -76,7 +77,7 @@ struct GeneralSettingsView: View {
         )
     }
 
-    private var appearanceBinding: Binding<MenuBarIconStyle> {
+    private var iconStyleBinding: Binding<MenuBarIconStyle> {
         Binding(get: { settings.iconStyle }, set: { actions.setIconStyle($0) })
     }
 

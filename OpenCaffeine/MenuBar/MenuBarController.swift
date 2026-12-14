@@ -15,6 +15,8 @@ final class MenuBarController: NSObject {
     private var lastKeepDisplayAwake = false
     private var lastShowCountdown = false
     private var lastHideCountdownSeconds = false
+    private var shownIcon: MenuBarIcon?
+    private var shownAppearance: AppearanceMode?
 
     var onPreferences: (() -> Void)?
     var onAbout: (() -> Void)?
@@ -36,7 +38,6 @@ final class MenuBarController: NSObject {
         observeSession()
         observeSettings()
         applyAppearance()
-        refreshIcon()
     }
 
     private func configurePanel() {
@@ -64,11 +65,19 @@ final class MenuBarController: NSObject {
         guard let button = statusItem.button else { return }
         button.action = #selector(togglePanel)
         button.target = self
-        updateMenuBarImage()
+        button.setAccessibilityLabel(MenuBarIconModel.accessibilityLabel)
+        // Equal-width digits, so the menu bar doesn't shift as the countdown ticks.
+        button.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
     }
 
-    private func updateMenuBarImage() {
-        statusItem.button?.image = CoffeeGlyphRenderer.image(settings.iconStyle)
+    /// Swaps the image only when it would look different: this also runs for every
+    /// preference write and must stay cheap.
+    private func updateMenuBarImage(for state: SessionState) {
+        let icon = MenuBarIconModel.icon(style: settings.iconStyle, state: state)
+        guard icon != shownIcon, let button = statusItem.button else { return }
+        shownIcon = icon
+        button.image = MenuBarGlyphRenderer.image(icon)
+        button.setAccessibilityValue(MenuBarIconModel.accessibilityValue(isActive: icon.isAwake))
     }
 
     func closePanel() {
@@ -81,11 +90,14 @@ final class MenuBarController: NSObject {
     }
 
     private func observeSession() {
+        // Not `receive(on: RunLoop.main)`: that waits while a menu or slider is being
+        // tracked, and the icon must change at once. `$state` emits before
+        // `session.state` is set, so everything here uses the value it delivers.
         session.$state
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.refreshIcon()
-                self?.scheduleTickIfNeeded()
+            .sink { [weak self] state in
+                self?.updateMenuBarImage(for: state)
+                self?.refreshTitle(for: state)
+                self?.scheduleTickIfNeeded(for: state)
             }
             .store(in: &cancellables)
     }
@@ -98,8 +110,8 @@ final class MenuBarController: NSObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                self.refreshIcon()
-                self.updateMenuBarImage()
+                self.refreshTitle(for: self.session.state)
+                self.updateMenuBarImage(for: self.session.state)
                 self.applyAppearance()
                 self.reapplyAssertionIfDisplayPreferenceChanged()
                 self.rescheduleTickIfCountdownPreferenceChanged()
@@ -122,42 +134,49 @@ final class MenuBarController: NSObject {
             || settings.hideCountdownSeconds != lastHideCountdownSeconds else { return }
         lastShowCountdown = settings.showCountdown
         lastHideCountdownSeconds = settings.hideCountdownSeconds
-        scheduleTickIfNeeded()
+        scheduleTickIfNeeded(for: session.state)
     }
 
     private func applyAppearance() {
+        guard settings.appearanceMode != shownAppearance else { return }
+        shownAppearance = settings.appearanceMode
         NSApp.appearance = settings.appearanceMode.nsAppearance
     }
 
-    private func scheduleTickIfNeeded() {
+    private func scheduleTickIfNeeded(for state: SessionState) {
         refreshTimer?.invalidate()
         refreshTimer = nil
         guard let schedule = MenuBarIconModel.refreshSchedule(
-            isActive: session.state.isActive,
+            isActive: state.isActive,
             showCountdown: settings.showCountdown,
             hideSeconds: settings.hideCountdownSeconds,
-            remaining: session.state.remaining()
+            remaining: state.remaining()
         ) else { return }
         // A repeating timer keeps its phase (no drift), so with seconds hidden every
-        // fire stays just past a minute boundary.
+        // fire stays just past the moment the countdown text changes.
         let timer = Timer(
             fire: Date().addingTimeInterval(schedule.delay),
             interval: schedule.interval,
             repeats: true
         ) { [weak self] _ in
-            Task { @MainActor in self?.refreshIcon() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshTitle(for: self.session.state)
+            }
         }
+        timer.tolerance = schedule.tolerance
         RunLoop.main.add(timer, forMode: .common)
         refreshTimer = timer
     }
 
-    private func refreshIcon() {
+    private func refreshTitle(for state: SessionState) {
         guard let button = statusItem.button else { return }
-        button.title = MenuBarIconModel.title(
-            isActive: session.state.isActive,
+        let title = MenuBarIconModel.title(
+            isActive: state.isActive,
             showCountdown: settings.showCountdown,
             hideSeconds: settings.hideCountdownSeconds,
-            remaining: session.state.remaining()
+            remaining: state.remaining()
         )
+        if button.title != title { button.title = title }
     }
 }
