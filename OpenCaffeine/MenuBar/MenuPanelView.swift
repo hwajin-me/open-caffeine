@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Design variant A — the modern Liquid Glass menu-bar popover, floated in a
-/// transparent panel so the `.glassEffect` card refracts the desktop. Pure view
-/// layer (excluded from coverage); state lives in the injected session/settings/clock.
+/// The menu panel: one Liquid Glass card, floated in a transparent window so it
+/// refracts the desktop. Its height is the same in every state, because the window
+/// doesn't resize while it is open. Pure view layer (excluded from coverage); state
+/// lives in the injected session/settings/clock, wording in `MenuPanelText`.
 struct MenuPanelView: View {
     @ObservedObject var session: CaffeineSession
     let starter: SessionStarter
@@ -30,26 +31,20 @@ struct MenuPanelView: View {
     @AccessibilityFocusState private var spokenControl: MenuPanelControl?
 
     private var active: Bool { session.state.isActive }
-    private var remaining: TimeInterval? { session.state.remaining(now: clock.now) }
-    private var isForever: Bool {
-        if case .active(let duration, _) = session.state { return duration.timeInterval == nil }
-        return false
-    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        VStack(spacing: Tokens.Panel.section) {
             hero
             durationSection
-            actionsRow
-            keepDisplayAwakeRow
-            lidRow
-            footer
+            VStack(spacing: Tokens.Panel.gap) {
+                actionsRow
+                switches
+                footer
+            }
         }
-        .padding(16)
-        .frame(width: 320)
-        .toggleStyle(.switch)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22))
+        .padding(Tokens.Panel.padding)
+        .frame(width: Tokens.Panel.width)
+        .modifier(PanelCard())
         .onAppear { selected = settings.defaultDuration }
         .onChange(of: settings.defaultDuration) { _, duration in selected = duration }
         .onChange(of: focus.current) { _, control in spokenControl = control }
@@ -96,112 +91,91 @@ struct MenuPanelView: View {
         )
     }
 
-    // MARK: Header
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image("AppGlyph")
-                .resizable().frame(width: 26, height: 26)
-                .accessibilityHidden(true)  // decorative: the name is right next to it
-            Text("Open Caffeine").font(.system(size: 15, weight: .semibold))
-            Spacer()
-            StatusPill(active: active)
-        }
-        .padding(.bottom, 14)
-    }
-
-    // MARK: Hero activate
+    // MARK: Session
 
     private var hero: some View {
-        VStack(spacing: 4) {
-            Button { activate(.stayAwake) } label: {
-                ZStack {
-                    ProgressRing(progress: session.state.progressShown(now: clock.now), size: 120, lineWidth: 6)
-                    CupBadge(active: active)
-                }
-            }
-            .buttonStyle(.plain)
-            // The cup is an on/off control drawn as artwork: present it to
-            // VoiceOver as a named switch instead of an unlabeled button.
-            .accessibilityRepresentation {
-                Toggle("Stay awake", isOn: Binding(get: { active }, set: { _ in activate(.stayAwake) }))
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-            }
-            // Outside the progress ring, whose line reaches past the button's edge.
-            .modifier(focusTarget(.stayAwake, shape: Circle().inset(by: -4)))
+        VStack(spacing: 0) {
+            Text("Open Caffeine").font(.macHeadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
 
-            Text(active ? countdownText : "Asleep")
-                .font(.macCountdown(26))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity)
-                // An overlay, so the panel keeps its height and the countdown its place.
-                .overlay(alignment: .trailing) {
-                    if session.canExtend {
-                        ExtendButton { activate(.extend) }
-                            .modifier(focusTarget(.extend, shape: Capsule()))
-                    }
+            CupButton(active: active) { activate(.stayAwake) }
+                // The cup is an on/off control drawn as artwork: present it to
+                // VoiceOver as a named switch instead of an unlabeled button.
+                .accessibilityRepresentation {
+                    Toggle("Stay awake", isOn: Binding(get: { active }, set: { _ in activate(.stayAwake) }))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
                 }
-                .padding(.top, 6)
-            Text(subtitle)
-                .font(.system(size: 12.5))
-                .foregroundStyle(.secondary)
+                .modifier(focusTarget(.stayAwake, shape: Circle()))
+                .frame(width: Tokens.Panel.ring, height: Tokens.Panel.ring)
+                .background(ProgressRing(
+                    progress: session.state.progressShown(now: clock.now), size: Tokens.Panel.ring, lineWidth: 5
+                ))
+
+            Text(MenuPanelText.headline(
+                for: session.state, now: clock.now, hideSeconds: settings.hideCountdownSeconds
+            ))
+            .font(.macCountdown(28))
+            .frame(height: 36)
+            .padding(.top, 4)
+
+            Text(MenuPanelText.detail(for: session.state, now: clock.now))
+                .font(.macBody)
+                .foregroundStyle(Color.panelSecondary)
         }
-        .padding(.vertical, 14)
-    }
-
-    private var countdownText: String {
-        CountdownFormatter.string(remaining: remaining, hideSeconds: settings.hideCountdownSeconds)
-    }
-
-    private var subtitle: String {
-        guard active else { return "Click the cup to stay awake" }
-        return isForever ? "Awake — no time limit" : "remaining · Mac stays awake"
     }
 
     // MARK: Durations
 
     private let chipColumns = Array(
-        repeating: GridItem(.flexible(), spacing: 6), count: MenuPanelControl.chipsPerRow
+        repeating: GridItem(.flexible(), spacing: Tokens.Panel.gap), count: MenuPanelControl.chipsPerRow
     )
 
     private var durationSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("KEEP AWAKE FOR")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-            LazyVGrid(columns: chipColumns, spacing: 6) {
+        VStack(spacing: Tokens.Panel.gap) {
+            HStack {
+                Text("Keep awake for").font(.macHeadline)
+                Spacer()
+                if session.canExtend { extendButton }
+            }
+            .frame(height: 24)  // the button's height, shown or not
+            LazyVGrid(columns: chipColumns, spacing: Tokens.Panel.gap) {
                 ForEach(CaffeineDuration.standardPresets, id: \.self) { duration in
-                    Chip(
-                        label: duration.chipLabel,
-                        spokenLabel: duration.displayName,
-                        selected: selection == .preset(duration)
-                    ) { activate(.duration(duration)) }
-                    .modifier(focusTarget(.duration(duration), shape: Chip.shape))
+                    chip(duration.chipLabel, spoken: duration.displayName, .duration(duration),
+                         selected: selection == .preset(duration))
                 }
-                Chip(
-                    label: "···",
-                    spokenLabel: "Custom duration",
-                    selected: selection == .custom
-                ) { activate(.customDuration) }
-                .modifier(focusTarget(.customDuration, shape: Chip.shape))
+                chip("···", spoken: "Custom duration", .customDuration, selected: selection == .custom)
             }
         }
-        .padding(.top, 4)
+    }
+
+    private var extendButton: some View {
+        PanelTextButton(title: "+\(MenuPanelControl.extensionMinutes) min", look: .quiet) { activate(.extend) }
+            .help("Makes this session \(MenuPanelControl.extensionMinutes) minutes longer.")
+            .accessibilityLabel("Add \(MenuPanelControl.extensionMinutes) minutes")
+            .modifier(focusTarget(.extend, shape: PanelTextButton.shape))
+    }
+
+    private func chip(
+        _ label: String, spoken: String, _ control: MenuPanelControl, selected: Bool
+    ) -> some View {
+        Chip(label: label, spokenLabel: spoken, selected: selected, sessionActive: active) { activate(control) }
+            .modifier(focusTarget(control, shape: Chip.shape))
     }
 
     private var selection: DurationSelection {
         .current(state: session.state, chosen: selected)
     }
 
-    // MARK: Actions + footer
+    // MARK: Actions
 
     /// One-shot actions that blank the screen, side by side. Both close the panel;
     /// the switches below are settings that last for the session.
     private var actionsRow: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Tokens.Panel.gap) {
             ActionTile(
-                icon: "moon", title: "Screensaver", spokenTitle: "Start Screensaver",
+                icon: "moon", title: "Screen Saver", spokenTitle: "Start Screen Saver",
                 help: "Starts the screen saver."
             ) { activate(.screensaver) }
             .modifier(focusTarget(.screensaver, shape: ActionTile.shape))
@@ -211,77 +185,63 @@ struct MenuPanelView: View {
             ) { activate(.displayOff) }
             .modifier(focusTarget(.displayOff, shape: ActionTile.shape))
         }
-        .padding(.top, 12)
     }
 
-    private var keepDisplayAwakeRow: some View {
-        HStack {
-            Text("Keep display awake").font(.system(size: 12.5)).foregroundStyle(.secondary)
-                .accessibilityHidden(true)  // the switch speaks this title itself
-            Spacer()
-            MacSwitch("Keep display awake", isOn: Binding(
-                get: { settings.keepDisplayAwake },
-                set: { settings.keepDisplayAwake = $0 }
-            ))
-            .modifier(focusTarget(.keepDisplayAwake, shape: Capsule()))
-        }
-        .padding(.top, 8)
-    }
+    // MARK: Switches
 
-    /// Keep working with the lid closed. The caption only appears when something
-    /// needs the user's attention: approval, or a safety rule letting the Mac sleep.
-    @ViewBuilder private var lidRow: some View {
-        if hasLid {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text("Stay awake with lid closed").font(.system(size: 12.5)).foregroundStyle(.secondary)
-                        .accessibilityHidden(true)  // the switch speaks this title itself
-                    Spacer()
-                    MacSwitch("Stay awake with lid closed", isOn: Binding(
-                        get: { settings.stayAwakeWithLidClosed },
-                        set: { onLidModeChange($0) }
-                    ))
-                    .modifier(focusTarget(.lidMode, shape: Capsule()))
-                }
-                lidCaption
+    /// Rows of equal height. To add one: a `PanelSwitchRow` here, and its control in
+    /// `MenuPanelControl.rows` and `activate`.
+    private var switches: some View {
+        VStack(spacing: 0) {
+            PanelSwitchRow(
+                title: "Keep display awake",
+                isOn: Binding(get: { settings.keepDisplayAwake }, set: { settings.keepDisplayAwake = $0 }),
+                focus: focusTarget(.keepDisplayAwake, shape: Capsule())
+            )
+            if hasLid {
+                PanelSwitchRow(
+                    title: "Stay awake with lid closed",
+                    hint: lidSleep.state.caption,
+                    isOn: Binding(get: { settings.stayAwakeWithLidClosed }, set: { onLidModeChange($0) }),
+                    focus: focusTarget(.lidMode, shape: Capsule())
+                ) { lidNote }
             }
-            .padding(.top, 8)
         }
     }
 
-    @ViewBuilder private var lidCaption: some View {
-        if let caption = lidSleep.state.caption {
+    /// Only there when something needs the user's attention: approval, or a safety
+    /// rule letting the Mac sleep.
+    @ViewBuilder private var lidNote: some View {
+        if let note = MenuPanelText.lidNote(for: lidSleep.state) {
             if lidSleep.state == .needsApproval {
-                Button { activate(.approveLidHelper) } label: {
-                    Text(caption).font(.system(size: 11)).foregroundStyle(Color.accentColor)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .buttonStyle(.plain)
-                .modifier(focusTarget(.approveLidHelper, shape: RoundedRectangle(cornerRadius: 4)))
+                // Underlined rather than link blue, which is hard to read on some wallpapers.
+                Button { activate(.approveLidHelper) } label: { Text(note).underline() }
+                    .buttonStyle(.plain)
+                    .help(lidSleep.state.caption ?? "")
+                    .modifier(focusTarget(.approveLidHelper, shape: RoundedRectangle(cornerRadius: 4)))
             } else {
-                Text(caption)
-                    .font(.system(size: 11))
-                    .foregroundStyle(lidSleep.state.captionIsWarning ? Color.orange : Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Label(note, systemImage: "exclamationmark.triangle.fill")
+                    .help(lidSleep.state.caption ?? "")
             }
         }
     }
+
+    // MARK: Footer
 
     private var footer: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 4) {
-                FootButton(icon: "gearshape", title: "Settings") { activate(.settings) }
-                    .modifier(focusTarget(.settings, shape: FootButton.shape))
-                FootButton(icon: "info.circle", title: "About") { activate(.about) }
-                    .modifier(focusTarget(.about, shape: FootButton.shape))
-                Spacer()
-                FootButton(icon: "power", title: "Quit") { activate(.quit) }
-                    .modifier(focusTarget(.quit, shape: FootButton.shape))
-            }
-            .padding(.top, 10)
+        HStack(spacing: 4) {
+            footerButton("Settings…", .settings)
+            footerButton("About", .about)
+            Spacer()
+            footerButton("Quit", .quit)
         }
-        .padding(.top, 12)
+        // The text lines up with the rest; the pointer highlight reaches past it.
+        .padding(.horizontal, -10)
+        .padding(.bottom, -6)
+    }
+
+    private func footerButton(_ title: String, _ control: MenuPanelControl) -> some View {
+        PanelTextButton(title: title) { activate(control) }
+            .modifier(focusTarget(control, shape: PanelTextButton.shape))
     }
 }

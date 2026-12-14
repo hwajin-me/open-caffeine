@@ -39,13 +39,16 @@ final class MenuPanelController {
         )
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false  // the card draws its own
         panel.level = .popUpMenu
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.animationBehavior = .utilityWindow
         panel.setAccessibilityLabel("Open Caffeine")  // it has no title for VoiceOver to read
 
-        let hosting = NSHostingView(rootView: rootView)
+        let space = MenuPanelPlacement.shadowSpace
+        let hosting = NSHostingView(rootView: rootView.padding(EdgeInsets(
+            top: space.top, leading: space.left, bottom: space.bottom, trailing: space.right
+        )))
         hosting.frame.size = hosting.fittingSize
         panel.contentView = hosting
         panel.setContentSize(hosting.fittingSize)
@@ -66,20 +69,24 @@ final class MenuPanelController {
 
     func open(below button: NSStatusBarButton) {
         guard let hosting = panel.contentView else { return }
-        onOpen()
+        // Show the current state at once instead of animating to it from the last one.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { onOpen() }
         let size = hosting.fittingSize
         panel.setContentSize(size)
         if let window = button.window {
             let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
             let screen = window.screen ?? NSScreen.main
-            panel.setFrameOrigin(MenuPanelPlacement.origin(
-                below: rect, panelSize: size, visibleFrame: screen?.visibleFrame
-            ))
+            panel.setFrameOrigin(MenuPanelPlacement.windowOrigin(forCardAt: MenuPanelPlacement.origin(
+                below: rect, panelSize: MenuPanelPlacement.cardSize(in: size), visibleFrame: screen?.visibleFrame
+            )))
         }
         statusItemWindow = button.window
         previousKeyWindow = NSApp.isActive ? NSApp.keyWindow : nil
         focus.clear()
         isOpen = true
+        hosting.layoutSubtreeIfNeeded()  // or the first frame could show the old state
         panel.orderFrontRegardless()
         panel.makeKey()  // a non-activating panel: the app itself stays in the background
         installMonitors()
@@ -134,13 +141,16 @@ final class MenuPanelController {
     }
 
     private func handleClick(_ event: NSEvent, isOwnWindow: Bool) {
-        let target = clickTarget(of: isOwnWindow ? event.window : nil)
+        let target = clickTarget(of: isOwnWindow ? event.window : nil, at: event.locationInWindow)
         if MenuPanelDismissal.closes(onClickAt: target, isLeftButton: event.type == .leftMouseDown) { close() }
     }
 
-    private func clickTarget(of window: NSWindow?) -> MenuPanelDismissal.ClickTarget {
+    private func clickTarget(of window: NSWindow?, at point: NSPoint) -> MenuPanelDismissal.ClickTarget {
         if let window {
-            if window === panel { return .panel }
+            if window === panel {
+                let onCard = MenuPanelPlacement.cardContains(point, windowSize: window.frame.size)
+                return onCard ? .panel : .elsewhere
+            }
             // Each display's menu bar shows the status item in a window of its own.
             return window === statusItemWindow || window.level == .statusBar ? .statusItem : .elsewhere
         }

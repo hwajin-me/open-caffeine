@@ -16,7 +16,22 @@ enum Tokens {
 
     enum Space {
         static let row: CGFloat = 44     // grouped settings row min height
-        static let chip: CGFloat = 32    // duration chip height
+    }
+
+    /// The menu panel: one glass card on a 4-point grid.
+    enum Panel {
+        static let width: CGFloat = 320
+        static let padding: CGFloat = 16
+        static let radius: CGFloat = 26
+        /// Concentric with the card: its radius less the padding.
+        static let controlRadius = radius - padding
+        static let section: CGFloat = 16  // between groups
+        static let gap: CGFloat = 8       // between controls of a group
+        static let chip: CGFloat = 28
+        static let tile: CGFloat = 36
+        static let switchRow: CGFloat = 32  // fits a title and a one-line note
+        static let badge: CGFloat = 88
+        static let ring: CGFloat = 112
     }
 }
 

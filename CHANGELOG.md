@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A calmer menu panel on a single sheet of Liquid Glass. It says when a session
+  ends, uses the accent color only for what is on, and stays readable over any
+  wallpaper and with Reduce Transparency, Increase Contrast and Reduce Motion.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added
