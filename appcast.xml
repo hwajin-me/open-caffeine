@@ -2,5 +2,14 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>Open Caffeine</title>
+        <item>
+            <title>1.2.0</title>
+            <pubDate>Mon, 14 Dec 2026 16:10:48 +0900</pubDate>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/hwajin-me/open-caffeine/releases/download/v1.2.0/Open-Caffeine-1.2.0.zip" length="3116315" type="application/octet-stream" sparkle:edSignature="4bqtvrWD/abdezaRRw5uk0v6f+lDfdmd5SOU49xO5o9wALNMWl0qlpvK9xh6184OsrPVJL5S8mAqFd8bo6hQDg=="/>
+        </item>
     </channel>
 </rss>
