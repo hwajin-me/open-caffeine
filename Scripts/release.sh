@@ -9,7 +9,7 @@
 #   - a "Developer ID Application" certificate of team $TEAM_ID
 #     (Xcode › Settings › Accounts › Manage Certificates… › + › Developer ID Application)
 #   - notarytool credentials saved as $NOTARY_PROFILE, once:
-#       xcrun notarytool store-credentials open-caffeine-notary \
+#       xcrun notarytool store-credentials open-caffeine \
 #           --apple-id <Apple ID> --team-id DS9D9QBUJR
 #   - Sparkle's EdDSA private key, saved under the account $SPARKLE_ACCOUNT; its
 #     public half is SUPublicEDKey in project.yml
@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 
 TEAM_ID="${TEAM_ID:-DS9D9QBUJR}"
-NOTARY_PROFILE="${NOTARY_PROFILE:-open-caffeine-notary}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-open-caffeine}"
 SPARKLE_ACCOUNT="${SPARKLE_ACCOUNT:-open-caffeine}"
 SIGN_ONLY="${SIGN_ONLY:-0}"
 

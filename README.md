@@ -128,7 +128,7 @@ To cut a release:
 2. Run `Scripts/release.sh` — builds Release, signs it with Developer ID, has
    Apple notarize it, zips, EdDSA-signs, and regenerates `appcast.xml` and the Homebrew cask. It needs a
    "Developer ID Application" certificate of the team and notarytool credentials
-   saved as `open-caffeine-notary`; the top of the script shows how to set up both.
+   saved as `open-caffeine`; the top of the script shows how to set up both.
 3. Commit the version bump, `CHANGELOG.md`, `appcast.xml`, and `Casks/open-caffeine.rb` as `Release v<version>`,
    tag that commit `v<version>`, push the tag, and create the GitHub release from it
    with `dist/Open-Caffeine-<version>.zip` attached.

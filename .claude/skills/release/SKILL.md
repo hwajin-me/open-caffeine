@@ -15,10 +15,10 @@ with the team's Developer ID and notarized by Apple.
 
 - A **Developer ID Application** certificate of team `DS9D9QBUJR`: Xcode › Settings ›
   Accounts › Manage Certificates… › + › Developer ID Application (Account Holder only).
-- **notarytool credentials** saved as `open-caffeine-notary`. The user runs this
+- **notarytool credentials** saved as `open-caffeine`. The user runs this
   (it asks for an app-specific password from account.apple.com — never ask for it):
   ```bash
-  xcrun notarytool store-credentials open-caffeine-notary \
+  xcrun notarytool store-credentials open-caffeine \
       --apple-id <Apple ID> --team-id DS9D9QBUJR
   ```
 - Sparkle's **EdDSA private key**, under the keychain account `open-caffeine`.
