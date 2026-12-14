@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>Open Caffeine keeps the settings you share between your Macs in iCloud Drive.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
 	<key>SUEnableAutomaticChecks</key>

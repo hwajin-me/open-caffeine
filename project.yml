@@ -53,6 +53,7 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSHumanReadableCopyright: ""
+        NSFileProviderDomainUsageDescription: "Open Caffeine keeps the settings you share between your Macs in iCloud Drive."
         SUFeedURL: "https://raw.githubusercontent.com/hwajin-me/open-caffeine/main/appcast.xml"
         SUPublicEDKey: "B3aTqWevi+B560upahMtYfGoQftWYbFw2Kz9M84MSG4="
         SUEnableAutomaticChecks: true

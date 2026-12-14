@@ -69,6 +69,9 @@ EXCLUDE = {
     "Shared/LidSleepHelperProtocol.swift",
     "Shared/ClamshellReader.swift",
     "Shared/RootDomain.swift",
+    # Settings sync shell: NSFileCoordinator, NSFilePresenter and NSFileVersion. Logic:
+    # SettingsFile, SyncDocument, SyncState and SettingsSync (tested).
+    "OpenCaffeine/Sync/CoordinatedSettingsFile.swift",
     # Sparkle updater wrapper (SPUStandardUpdaterController).
     "OpenCaffeine/Services/UpdaterService.swift",
     # Usero feedback URLSession orchestration over tested transport builders/parsers.

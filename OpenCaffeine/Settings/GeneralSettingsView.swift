@@ -5,6 +5,7 @@ struct GeneralSettingsView: View {
     @ObservedObject var settings: AppSettings
     let loginItem: LoginItemManager
     let onDockVisibilityChange: (Bool) -> Void
+    @ObservedObject var sync: SettingsSync = .shared
 
     var body: some View {
         SettingsPage {
@@ -38,6 +39,20 @@ struct GeneralSettingsView: View {
                     isOn: $settings.showInstructionMessage
                 )
             }
+
+            SettingsGroupLabel(text: "Sync")
+            SettingsGroup {
+                SettingsRow(
+                    "Sync settings with iCloud",
+                    subtitle: """
+                    Keeps the icon, hot key, appearance, session, countdown and battery settings the same on your \
+                    Macs. When you turn this on, settings already in iCloud replace the ones on this Mac.
+                    """,
+                    first: true,
+                    isOn: $settings.syncWithICloud
+                )
+                if let text = sync.status.text() { syncStatusRow(text) }
+            }
         }
     }
 
@@ -50,6 +65,24 @@ struct GeneralSettingsView: View {
             MenuBarIconPicker(selection: iconStyleBinding)
         }
         .padding(14)
+    }
+
+    private func syncStatusRow(_ text: String) -> some View {
+        VStack(spacing: 0) {
+            Divider().padding(.horizontal, 14)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if sync.status.isProblem {
+                    Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+                }
+                Text(text).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .font(.macSubheadline)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var appearanceControl: some View {

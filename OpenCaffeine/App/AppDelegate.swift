@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let loginItem = LoginItemManager()
     private var menuBar: MenuBarController?
     private var hotKey: HotKeyService?
+    private var settingsSync: SettingsSync?
     private var batteryMonitor: BatteryMonitor?
     private lazy var dimming = DisplayDimming(session: session, settings: settings)
     private lazy var preferencesWindow = PreferencesWindowController(
@@ -64,12 +65,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installLidMode()
         dimming.start()
         UpdaterService.shared.start(automaticallyChecks: settings.autoCheckUpdates)
+        installSettingsSync()
         startLaunchSessionIfWanted()
         showInstructionMessageIfNeeded()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         recheckApproval()
+        settingsSync?.refresh()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -77,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if menuBar != nil { dimming.appWillTerminate() }
         if hasLid { lidSleep.appWillTerminate() }
         session.stop()
+        settingsSync?.appWillTerminate()
         // Lid mode needs nothing here: when this process's connection closes, the
         // helper puts sleep back (and sleeps a Mac whose lid is shut).
     }
@@ -152,6 +156,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.batteryMonitor?.sessionDidStart() }
             .store(in: &sessionObservers)
+    }
+
+    /// Does nothing but watch the switch in Settings until the user turns it on.
+    private func installSettingsSync() {
+        let sync = SettingsSync.shared
+        sync.start()
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .sink { _ in sync.refresh() }
+            .store(in: &sessionObservers)
+        settingsSync = sync
     }
 
     // MARK: Lid mode (MacBooks)

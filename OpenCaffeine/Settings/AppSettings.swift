@@ -22,6 +22,7 @@ final class AppSettings: ObservableObject {
         static let sleepBelowBatteryPercent = "sleepBelowBatteryPercent"
         static let dimDisplaysWhenIdle = "dimDisplaysWhenIdle"
         static let dimDelayMinutes = "dimDelayMinutes"
+        static let syncWithICloud = "syncWithICloud"
     }
 
     // Default values live in `init`, where the backing store is chosen.
@@ -50,6 +51,8 @@ final class AppSettings: ObservableObject {
     /// During a session, darkens every display once nobody has used the Mac for `dimDelay`.
     @AppStorage var dimDisplaysWhenIdle: Bool
     @AppStorage var dimDelayMinutes: Int
+    /// Share some settings with the user's other Macs (see `SyncedSetting.all`).
+    @AppStorage var syncWithICloud: Bool
 
     private var defaultsObserver: AnyCancellable?
 
@@ -72,6 +75,7 @@ final class AppSettings: ObservableObject {
         _sleepBelowBatteryPercent = AppStorage(wrappedValue: 0, Key.sleepBelowBatteryPercent, store: store)
         _dimDisplaysWhenIdle = AppStorage(wrappedValue: false, Key.dimDisplaysWhenIdle, store: store)
         _dimDelayMinutes = AppStorage(wrappedValue: DimDelay.defaultDelay.rawValue, Key.dimDelayMinutes, store: store)
+        _syncWithICloud = AppStorage(wrappedValue: false, Key.syncWithICloud, store: store)
 
         // @AppStorage drives SwiftUI view updates but does not forward through
         // ObservableObject.objectWillChange. Bridge UserDefaults changes so

@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session, all displays go dark after 1 to 30 minutes without input and light up
   again when you use the mouse, trackpad or keyboard. The displays stay on and your
   Mac stays awake. Their brightness comes back even if Open Caffeine is force-quit.
+- Your Macs can share their settings through iCloud Drive: menu bar icon, hot key,
+  appearance, default duration, countdown, keep the screen on, battery limit and how
+  long to wait before dimming. Turn on "Sync settings with iCloud" in Settings >
+  General on each Mac. Settings already in iCloud replace the ones on the Mac you
+  turn it on for.
 
 ### Changed
 - A new app icon, made for the current macOS: a white cup whose steam is the first
