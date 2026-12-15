@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A key pressed just as Input Monitoring is granted or revoked while the displays are
+  dark lights them, instead of being missed.
+- With "Ignore automation tools" on, the input watch now runs only during a session,
+  not on every mouse move all day.
+
 ## [1.5.0] - 2026-12-15
 
 ### Added

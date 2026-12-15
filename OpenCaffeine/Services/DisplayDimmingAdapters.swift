@@ -82,13 +82,13 @@ final class DeviceInputMonitor {
     }
 
     func stop() {
+        lastPermissionCheck = -.infinity  // a permission granted meanwhile is seen at once
         guard let tap else { return }
         CGEvent.tapEnable(tap: tap, enable: false)
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         CFMachPortInvalidate(tap)
         self.tap = nil
         source = nil
-        lastPermissionCheck = -.infinity
         Self.log.notice("Stopped telling device input from automation")
     }
 

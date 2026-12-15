@@ -248,10 +248,15 @@ final class DisplayDimmer {
         let sample = look()
         let idle = sample.idle
         guard idle.countsDevicesOnly == lastLook.idle.countsDevicesOnly else {
-            // Another source (Input Monitoring granted or revoked): its times say nothing
-            // about the last ones, so this look is where comparing starts again.
+            // Another source (Input Monitoring granted or revoked): its counts say nothing
+            // about the last ones, so this look is where comparing starts again. Unless
+            // the new source saw input after the last look, which it can tell by time.
+            let usedSince = sample.time - idle.hardware > lastLook.time + Self.inputTolerance
             lastLook = sample
-            return pollForInput()
+            guard usedSince else { return pollForInput() }
+            log.notice("Input, so lighting the displays")
+            lightUp()
+            return refresh()
         }
         // Input for certain where it is counted; besides, when the Mac was last used moved
         // on. Comparing idle times instead would miss input that came right after a look
