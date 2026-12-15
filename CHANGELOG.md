@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-15
+
+### Fixed
+
+- Dimming lowers the backlight again when the brightness guard takes long to start, as
+  it does the first time after an install or update: the app asks again every 2 seconds
+  (up to 5 times) instead of leaving only the black cover over a lit screen.
+
 ## [1.5.1] - 2026-12-15
 
 ### Fixed
@@ -245,7 +253,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.2...HEAD
+[1.5.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.4.2...v1.5.0
 [1.4.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.4.1...v1.4.2

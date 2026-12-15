@@ -292,4 +292,46 @@ extension BrightnessDimmerTests {
         XCTAssertNotNil(guardian.core, "still holding the lease while a comes back")
         XCTAssertEqual(guardian.exits, exits)
     }
+
+    /// The guard's first start after an update takes longer than the app waits.
+    func testAnUnansweredClaimIsMadeAgainOnceTheGuardIsUp() {
+        let displays = FakeDisplays(["a": 0.8], log: log)
+        let dimmer = makeDimmer(displays)
+        guardian.isUnreachable = true
+        dimmer.darken()
+        XCTAssertEqual(displays.level("a"), 0.8, "not without the guard")
+        guardian.isUnreachable = false
+        time.advance(by: BrightnessDimmer.claimRetry)
+        XCTAssertEqual(displays.level("a"), 0)
+        dimmer.restore()
+        time.advance(by: 3)
+        XCTAssertEqual(displays.level("a"), 0.8)
+    }
+
+    func testAGuardThatNeverAnswersIsGivenUpOn() {
+        let displays = FakeDisplays(["a": 0.8], log: log)
+        let dimmer = makeDimmer(displays)
+        var unreachable = 0
+        dimmer.onUnreachable = { unreachable += 1 }
+        guardian.isUnreachable = true
+        dimmer.darken()
+        time.advance(by: 60)
+        XCTAssertEqual(displays.level("a"), 0.8)
+        XCTAssertEqual(unreachable, 6, "five more tries, then no more")
+        XCTAssertNil(time.nextDelay, "nothing left to do")
+    }
+
+    /// The answer to the claim that timed out arrives while the app waits to ask again.
+    func testALateAnswerToATimedOutClaimIsIgnored() {
+        let displays = FakeDisplays(["a": 0.8], log: log)
+        let dimmer = makeDimmer(displays)
+        guardian.repliesLate = true
+        dimmer.darken()
+        time.advance(by: BrightnessDimmer.answerTime)
+        guardian.repliesLate = false
+        guardian.deliverReply()
+        XCTAssertEqual(displays.level("a"), 0.8)
+        time.advance(by: BrightnessDimmer.claimRetry)
+        XCTAssertEqual(displays.level("a"), 0, "the retry's own answer darkens it")
+    }
 }

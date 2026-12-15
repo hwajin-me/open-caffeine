@@ -36,6 +36,9 @@ final class BrightnessDimmer {
     /// How long an answer may take; launchd may need a second to restart the agent.
     static let answerTime: TimeInterval = 4
     private static let maxLosses = 5
+    /// The agent starts for the claim, and its very first start after an install or an
+    /// update checks its signature at length: an unanswered claim is made again this soon.
+    static let claimRetry: TimeInterval = 2
     private static let brightTolerance: Float = 0.05
     /// Another app syncing brightness between displays (BetterDisplay) may fade one back
     /// up after it was set to 0; by then that has happened.
@@ -61,6 +64,7 @@ final class BrightnessDimmer {
     private let answer: Rescheduler
     private let darkCheck: Rescheduler
     private let reread: Rescheduler
+    private let reclaim: Rescheduler
     private let clock: () -> TimeInterval
     private let leftovers: BrightnessRestorer
     private let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
@@ -106,6 +110,7 @@ final class BrightnessDimmer {
         answer = Rescheduler(schedule)
         darkCheck = Rescheduler(schedule)
         reread = Rescheduler(schedule)
+        reclaim = Rescheduler(schedule)
         leftovers = BrightnessRestorer(journal: journal, control: control, schedule: schedule)
         guardian.onLost = { [weak self] in self?.leaseLost() }
     }
@@ -168,6 +173,7 @@ final class BrightnessDimmer {
         answer.cancel()
         darkCheck.cancel()
         reread.cancel()
+        reclaim.cancel()
         rereads = 0
         toKeepDark = []
         confirmedAt = -.infinity
@@ -203,6 +209,7 @@ final class BrightnessDimmer {
         renewal.cancel()
         darkCheck.cancel()
         reread.cancel()
+        reclaim.cancel()
         _ = BrightnessRestoration.pass(entries, on: control, attempt: 0)
     }
 
@@ -238,6 +245,19 @@ final class BrightnessDimmer {
         }
         if claim == .held { confirmedAt = sentAt }
         guard claim == .held else {
+            if claim == .unreachable, !hasDarkened, losses < Self.maxLosses {
+                // Nothing is dark yet, and the cover keeps the screens black meanwhile.
+                losses += 1
+                self.generation += 1  // a late answer to this claim is out of date
+                log.notice("The brightness guard didn't answer; asking again")
+                handled.subtract(targets)
+                targets = []
+                onUnreachable()
+                return reclaim.after(Self.claimRetry) { [weak self] in
+                    guard let self, wantsDark else { return }
+                    darkenNewDisplays()
+                }
+            }
             log.error("The brightness guard doesn't answer for the displays, so leaving their brightness alone")
             let darkenedBefore = hasDarkened
             restore()
