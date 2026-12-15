@@ -153,7 +153,7 @@ final class BrightnessRestorationTests: XCTestCase {
         try file.save(second)
         XCTAssertEqual(file.load(), second)
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "new").path)
-        XCTAssertEqual(files, ["journal.json"])
+        XCTAssertEqual(Set(files), ["journal.json", BrightnessJournalFile.backupName], "no draft left behind")
 
         try file.save(BrightnessJournal(owner: "x", displays: []))
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.path))

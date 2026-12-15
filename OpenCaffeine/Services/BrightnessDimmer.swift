@@ -74,6 +74,11 @@ final class BrightnessDimmer {
     /// The displays `darken()` has dealt with. Each is set once and then left alone,
     /// whatever happens to its level, so this never fights over it with another app.
     private var handled: Set<String> = []
+    /// Displays whose level was written down since the last `restore()`. Their entry is the
+    /// last brightness the user had, and stays as it is until they are lit again: a reading
+    /// taken later in the same dimming (after a lost lease, or with another app fading the
+    /// display towards black) is no level the user chose.
+    private var recorded: Set<String> = []
     /// To be set to 0 once the agent has confirmed.
     private var targets: Set<String> = []
     private var wantsDark = false
@@ -134,7 +139,8 @@ final class BrightnessDimmer {
         let levels = new.map { control.brightness(of: $0) }
         // One that can't be read yet is looked at again, instead of being left lit.
         let unreadable = Set(zip(new, levels).filter { $0.1 == nil }.map(\.0.id))
-        handled = Set(online.map(\.id)).subtracting(unreadable)
+        let onlineIDs = Set(online.map(\.id))
+        handled = onlineIDs.subtracting(unreadable)
         if unreadable.isEmpty { rereads = 0 }
         if !unreadable.isEmpty, rereads < Self.maxRereads {
             rereads += 1
@@ -144,7 +150,7 @@ final class BrightnessDimmer {
             }
         }
         let dimmable = zip(new, levels).compactMap { display, level in
-            level.flatMap { prepare(display, level: $0) ? display : nil }
+            level.flatMap { prepare(display, level: $0, online: onlineIDs) ? display : nil }
         }
         guard !dimmable.isEmpty else {
             releaseIfPending()
@@ -168,6 +174,7 @@ final class BrightnessDimmer {
         generation += 1
         losses = 0
         handled = []
+        recorded = []
         targets = []
         renewal.cancel()
         answer.cancel()
@@ -178,7 +185,7 @@ final class BrightnessDimmer {
         toKeepDark = []
         confirmedAt = -.infinity
         releasePending = true
-        restore(attempt: 0)
+        restore(attempt: 0, holdBright: true)
     }
 
     /// Every darkened display that is on shows its level again, near enough. Another app
@@ -197,8 +204,11 @@ final class BrightnessDimmer {
     /// job, also because it knows whether another copy of the app has them dark on purpose.
     func restoreLeftovers() {
         guard !wantsDark else { return }
-        restore(attempt: 0)
-        guard journal.load() != nil else { return }
+        // Displays that came back while the restore right after a dimming still runs keep
+        // its hold on a jump to full.
+        restore(attempt: 0, holdBright: releasePending)
+        // A corrupt journal too: whoever restores sets it aside and lights the displays.
+        guard journal.load() != nil || journal.exists else { return }
         // Recovering now would end the lease early; the agent gets the release soon anyway.
         if guardian.isEnabled { if !releasePending { guardian.recover() } } else { leftovers.start() }
     }
@@ -211,18 +221,6 @@ final class BrightnessDimmer {
         reread.cancel()
         reclaim.cancel()
         _ = BrightnessRestoration.pass(entries, on: control, attempt: 0)
-    }
-
-    /// Remembers the display's level. `false` if there is nothing to darken.
-    private func prepare(_ display: ControllableDisplay, level: Float) -> Bool {
-        if let index = entries.firstIndex(where: { $0.id == display.id }) {
-            // Still dark from last time: that isn't its real level, the entry has it.
-            if BrightnessRestoration.isTooDark(level, original: entries[index].level) { return true }
-            entries.remove(at: index)
-        }
-        guard level > BrightnessRestoration.dark else { return false }
-        entries.append(DimmedDisplay(id: display.id, hardware: display.hardware, level: level))
-        return true
     }
 
     private func claim() {
@@ -333,15 +331,18 @@ final class BrightnessDimmer {
         clock() - sentAt < Self.freshFor
     }
 
-    private func restore(attempt: Int) {
+    /// - Parameter holdBright: This is the restore right after the dimming, see `pass`.
+    private func restore(attempt: Int, holdBright: Bool = false) {
         guard !entries.isEmpty else { return releaseIfPending() }
-        entries = BrightnessRestoration.pass(entries, on: control, attempt: attempt)
+        entries = BrightnessRestoration.pass(entries, on: control, attempt: attempt, holdBright: holdBright)
         guard !entries.isEmpty else { return releaseIfPending() }
         // The first passes are over well within the unrenewed lease. A display that takes
         // longer is the agent's as well, as it was before.
         if attempt >= 2 { releaseIfPending() }
         if attempt < BrightnessRestoration.delays.count {
-            retry.after(BrightnessRestoration.delays[attempt]) { [weak self] in self?.restore(attempt: attempt + 1) }
+            retry.after(BrightnessRestoration.delays[attempt]) { [weak self] in
+                self?.restore(attempt: attempt + 1, holdBright: holdBright)
+            }
         } else {
             log.error("\(self.entries.count) display(s) not restored; trying again when displays change or at launch")
         }
@@ -357,6 +358,35 @@ final class BrightnessDimmer {
 }
 
 private extension BrightnessDimmer {
+    /// Remembers the display's level. `false` if there is nothing to darken.
+    ///
+    /// A display that comes back under another UUID (another port) takes over the entry of
+    /// the one with its vendor, model and serial number that is gone, with its level.
+    func prepare(_ display: ControllableDisplay, level: Float, online: Set<String>) -> Bool {
+        let index = entries.firstIndex { $0.id == display.id } ?? entries.firstIndex {
+            $0.hardware == display.hardware && !online.contains($0.id)
+        }
+        if let index, entries[index].id != display.id {
+            if recorded.remove(entries[index].id) != nil { recorded.insert(display.id) }
+            entries[index].id = display.id
+        }
+        if let index {
+            // Written down already in this dimming: that is the level to go back to.
+            if recorded.contains(display.id) { return true }
+            // Still dark from last time: that isn't its real level, the entry has it.
+            if BrightnessRestoration.isTooDark(level, original: entries[index].level) {
+                recorded.insert(display.id)
+                return true
+            }
+            entries.remove(at: index)
+        }
+        guard level > BrightnessRestoration.dark else { return false }
+        entries.append(DimmedDisplay(id: display.id, hardware: display.hardware, level: level))
+        recorded.insert(display.id)
+        log.notice("Recorded brightness \(level, format: .fixed(precision: 3)) to restore")
+        return true
+    }
+
     /// Before any lease was held and nothing is dark, a lost connection loses nothing: the
     /// claim on its way is answered as unreachable when its time is up, and asked again.
     /// Counting it as well would use up the tries twice as fast.

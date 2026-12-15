@@ -91,7 +91,8 @@ final class BrightnessAgentCore {
     func arm(owner: String, generation: Int, displays: [DimmedDisplay], by connection: Int) -> Bool {
         guard !isTerminating, lease == nil || lease?.connection == connection else { return false }
         // Read once: what is merged is what was checked.
-        let old = journal.load()
+        var old = journal.load()
+        if old == nil, restorer.rebuildIfCorrupt() { old = journal.load() }
         guard old != nil || !journal.exists else {
             log.error("The journal can't be read; no dimming, so that nothing in it is lost")
             return false

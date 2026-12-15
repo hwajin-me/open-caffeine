@@ -236,7 +236,7 @@ final class BrightnessDimmerTests: XCTestCase {
         dimmer.darken()
         XCTAssertEqual(displays.level("a"), 0)
         dimmer.restore()
-        XCTAssertEqual(displays.level("a"), 0.7)
+        XCTAssertEqual(displays.level("a"), 0.8)  // the level it had before the dimming
     }
 
     // MARK: Quitting and crashing

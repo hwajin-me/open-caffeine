@@ -99,16 +99,32 @@ final class FakeJournal: BrightnessJournalStoring {
 
     init(log: DimmingLog = DimmingLog()) { self.log = log }
 
-    /// A journal on disk that can't be read.
+    /// A journal on disk that can't be read for the moment.
     var isUnreadable = false
-    var exists: Bool { stored != nil }
+    /// A journal on disk that holds no journal.
+    var isCorruptOnDisk = false
+    var backup: BrightnessJournal?
+    var setAsideFails = false
+    private(set) var setAsideCount = 0
+    var exists: Bool { stored != nil || isCorruptOnDisk }
+    var isCorrupt: Bool { isCorruptOnDisk }
 
-    func load() -> BrightnessJournal? { isUnreadable ? nil : stored }
+    func load() -> BrightnessJournal? { isUnreadable || isCorruptOnDisk ? nil : stored }
+
+    func loadBackup() -> BrightnessJournal? { backup }
+
+    func setAside() throws {
+        if setAsideFails { throw CocoaError(.fileWriteNoPermission) }
+        setAsideCount += 1
+        isCorruptOnDisk = false
+        stored = nil
+    }
 
     func save(_ journal: BrightnessJournal) throws {
         if saveFails { throw CocoaError(.fileWriteOutOfSpace) }
         log.events.append("save \(journal.displays.count)")
         stored = journal.displays.isEmpty ? nil : journal
+        if !journal.displays.isEmpty { backup = journal }
     }
 }
 

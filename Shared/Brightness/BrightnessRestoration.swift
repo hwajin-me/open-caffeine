@@ -24,8 +24,26 @@ enum BrightnessRestoration {
     static let dark: Float = 0.02
     /// Bright enough to find your way around.
     static let usable: Float = 0.2
+    /// For a dark display whose level was lost with a corrupt journal, and isn't in its backup.
+    static let fallback: Float = 0.6
     /// Waits between passes. Later ones only happen while a display isn't back yet.
     static let delays: [TimeInterval] = [0.25, 1, 2, 4, 8, 15, 30]
+
+    /// While the first passes of the app's own restore run, a display that came back at full
+    /// brightness is set to its level as well: another app or the monitor itself may light it
+    /// to full when it leaves black, and the user wants the brightness they had.
+    static let holdPasses = 3
+    /// At or above this a display counts as lit to full rather than turned up a step.
+    static let nearFull: Float = 0.95
+    /// How far above its level a display must come back to count as too bright: more than
+    /// one step of the brightness keys (1/16).
+    static let brightTolerance: Float = 0.07
+
+    /// Whether `current` is a jump to full from the lower `original` level the display is to
+    /// go back to. A brightness key turns it up a step only, and that step stays.
+    static func isTooBright(_ current: Float, original: Float) -> Bool {
+        current >= nearFull && current > original + brightTolerance
+    }
 
     /// Whether `current` is still too dark for a display that was at `original`.
     ///
@@ -42,8 +60,10 @@ enum BrightnessRestoration {
     /// - Parameter attempt: Counts up from 0 as the waits in `delays` pass. The first
     ///   two never finish an entry: a brightness key that ended the dimming may only
     ///   take effect after the level was put back, starting from black.
+    /// - Parameter holdBright: Only for the app's own restore right after the dimming: a
+    ///   display lit to full in the first passes gets its level as well (`isTooBright`).
     static func pass(
-        _ entries: [DimmedDisplay], on control: BrightnessControlling, attempt: Int
+        _ entries: [DimmedDisplay], on control: BrightnessControlling, attempt: Int, holdBright: Bool = false
     ) -> [DimmedDisplay] {
         let online = control.displays()
         /// Each display speaks for one entry: two identical monitors that both got a new
@@ -56,7 +76,9 @@ enum BrightnessRestoration {
             }
             taken.insert(display.id)
             // A level that can't be read counts as dark: better too bright than black.
-            if isTooDark(control.brightness(of: display) ?? 0, original: entry.level) {
+            let current = control.brightness(of: display) ?? 0
+            if isTooDark(current, original: entry.level)
+                || (holdBright && attempt < holdPasses && isTooBright(current, original: entry.level)) {
                 control.setBrightness(entry.level, of: display)
             } else if attempt >= 2 {
                 return nil

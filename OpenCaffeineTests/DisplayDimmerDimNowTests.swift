@@ -304,7 +304,8 @@ extension DisplayDimmerTests {
         XCTAssertEqual(displays.level("c"), 0.6)
     }
 
-    /// Replugged before the displays settled, and back at full brightness.
+    /// Replugged before the displays settled, and back at full brightness: dark again, and
+    /// then lit to the brightness it had before the dimming, not the full one it came back at.
     func testAMonitorRepluggedWithinAMomentGoesDarkAgain() {
         startAndDim()
         time.advance(by: 10)
@@ -319,7 +320,7 @@ extension DisplayDimmerTests {
         lastInput = time.now
         time.advance(by: 0.1)
         time.advance(by: 1)
-        XCTAssertEqual(displays.level("a"), 1)  // as it came back
+        XCTAssertEqual(displays.level("a"), 0.8)  // the last level before the dimming
     }
 
     // MARK: Automation

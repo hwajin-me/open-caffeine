@@ -27,6 +27,15 @@ protocol BrightnessJournalStoring {
     /// be written over: that would lose what it holds, perhaps the level of a monitor that
     /// is away.
     var exists: Bool { get }
+    /// There is a journal on disk and it can be read, but what it holds is no journal (a
+    /// damaged file, or one from another version). Unlike one that can't be read for the
+    /// moment, nothing will ever be got out of it.
+    var isCorrupt: Bool { get }
+    /// A copy of the last journal with displays in it: the levels the displays had before
+    /// the last dimming. Kept when the journal is emptied, for when it turns out corrupt.
+    func loadBackup() -> BrightnessJournal?
+    /// Moves a corrupt journal out of the way, kept next to it for a look later.
+    func setAside() throws
     /// Once this returns the journal survives a crash or power cut. An empty one is removed.
     func save(_ journal: BrightnessJournal) throws
 }
@@ -37,6 +46,10 @@ struct BrightnessJournalFile: BrightnessJournalStoring {
 
     let url: URL
 
+    static let backupName = "dimmed-displays.backup.json"
+
+    var backupURL: URL { url.deletingLastPathComponent().appendingPathComponent(Self.backupName) }
+
     func load() -> BrightnessJournal? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(BrightnessJournal.self, from: data)
@@ -44,6 +57,21 @@ struct BrightnessJournalFile: BrightnessJournalStoring {
 
     var exists: Bool {
         FileManager.default.fileExists(atPath: url.path)
+    }
+
+    var isCorrupt: Bool {
+        guard let data = try? Data(contentsOf: url) else { return false }
+        return (try? JSONDecoder().decode(BrightnessJournal.self, from: data)) == nil
+    }
+
+    func loadBackup() -> BrightnessJournal? {
+        guard let data = try? Data(contentsOf: backupURL) else { return nil }
+        return try? JSONDecoder().decode(BrightnessJournal.self, from: data)
+    }
+
+    func setAside() throws {
+        let stamp = Int(Date().timeIntervalSince1970)
+        try FileManager.default.moveItem(at: url, to: url.appendingPathExtension("corrupt-\(stamp)"))
     }
 
     func save(_ journal: BrightnessJournal) throws {
@@ -60,6 +88,8 @@ struct BrightnessJournalFile: BrightnessJournalStoring {
         try Self.flush(draft)
         guard rename(draft.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
         try Self.flush(url.deletingLastPathComponent())  // the rename itself
+        // Best effort: the journal itself is safe already.
+        try? JSONEncoder().encode(journal).write(to: backupURL, options: .atomic)
     }
 
     /// To the disk itself, not its cache. A journal that might not survive a power cut
