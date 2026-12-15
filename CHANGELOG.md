@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-15
+
+### Fixed
+
+- With "Dim displays when idle" off, a Dim Now ended by the Mac or its displays going
+  to sleep (or the lid closing) also stops watching input, instead of keeping the input
+  watch running until the next change.
+
+### Changed
+
+- Checking for input while the displays are dark no longer allocates memory ten times a
+  second.
+- The README explains why a screen being captured, also by an app in the background,
+  can stay faintly visible: the black cover is removed then, and some panels (the LG
+  UltraFine, for one) still show the picture at a backlight of 0.
+
 ## [1.5.2] - 2026-12-15
 
 ### Fixed
@@ -255,7 +271,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.2...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.3...HEAD
+[1.5.3]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.4.2...v1.5.0
