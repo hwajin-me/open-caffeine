@@ -16,7 +16,12 @@ extension IdleTime {
     /// Reads counters macOS keeps anyway: sees no keystrokes, so needs no permission.
     static func current() -> IdleTime {
         func idle(_ state: CGEventSourceStateID) -> TimeInterval {
-            inputTypes.map { CGEventSource.secondsSinceLastEventType(state, eventType: $0) }.min() ?? 0
+            // A loop, not map/min: this runs ten times a second while dark.
+            var least = TimeInterval.infinity
+            for type in inputTypes {
+                least = min(least, CGEventSource.secondsSinceLastEventType(state, eventType: type))
+            }
+            return least.isFinite ? least : 0
         }
         func events(_ state: CGEventSourceStateID) -> UInt64 {
             inputTypes.reduce(0) { $0 + UInt64(CGEventSource.counterForEventType(state, eventType: $1)) }

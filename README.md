@@ -351,7 +351,9 @@ its own display assertion, even with "Keep display awake" off.
 - **Idle** means no input from a mouse, trackpad or keyboard connected to the Mac,
   read from counters that need no permission. Input sent by other apps or over screen
   sharing doesn't light the displays; it, or a screen recording, only removes the
-  black windows, so nobody elsewhere looks at a black screen.
+  black windows, so nobody elsewhere looks at a black screen. Any app that captures
+  the screen counts, also in the background. The backlight stays at 0 then, which on
+  some panels (the LG UltraFine, for one) still leaves the picture faintly visible.
 - **Videos and presentations** get no exception. Pick a longer delay or turn it off.
 - A display connected while dark goes dark too, since monitors also reconnect by
   themselves.

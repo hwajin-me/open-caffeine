@@ -147,8 +147,9 @@ final class DisplayDimmer {
         guard wanted, blockers.isEmpty else {
             check.cancel()
             watchingSince = nil
-            lightUp()
-            if !wanted { onStoppedWatching() }  // a blocker only pauses the watch
+            lightUp()  // ends a Dim Now too, so ask again
+            // A blocker only pauses the watch, unless nothing but Dim Now wanted it.
+            if !(conditions.enabled && conditions.sessionActive) { onStoppedWatching() }
             return
         }
         if watchingSince == nil { watchingSince = clock() }

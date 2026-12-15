@@ -19,6 +19,16 @@ extension DisplayDimmerTests {
         XCTAssertEqual(stops, 2)
     }
 
+    /// With the switch off only Dim Now wanted the watch, and a blocker ends Dim Now.
+    func testABlockerEndingDimNowAlsoEndsTheInputWatch() {
+        var stops = 0
+        dimmer.onStoppedWatching = { stops += 1 }
+        conditions.enabled = false
+        dimmer.dimNow()
+        dimmer.block(.displaysAsleep)
+        XCTAssertEqual(stops, 1)
+    }
+
     func testDimNowDarkensAtOnceEvenWithTheSwitchOff() {
         conditions.enabled = false
         dimmer.refresh()
