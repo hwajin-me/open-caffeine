@@ -334,4 +334,17 @@ extension BrightnessDimmerTests {
         time.advance(by: BrightnessDimmer.claimRetry)
         XCTAssertEqual(displays.level("a"), 0, "the retry's own answer darkens it")
     }
+
+    /// A guard that keeps falling over while it starts: the lost connections cost no tries
+    /// of their own, so the claims that time out are still made again until one is held.
+    func testLostConnectionsBeforeAnyLeaseDontUseUpTheTries() {
+        let displays = FakeDisplays(["a": 0.8], log: log)
+        let dimmer = makeDimmer(displays)
+        guardian.repliesLate = true
+        dimmer.darken()
+        for _ in 0..<6 { guardian.kill() }
+        guardian.repliesLate = false
+        time.advance(by: BrightnessDimmer.answerTime + BrightnessDimmer.claimRetry + 2)
+        XCTAssertEqual(displays.level("a"), 0)
+    }
 }

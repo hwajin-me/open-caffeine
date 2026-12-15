@@ -112,7 +112,7 @@ final class BrightnessDimmer {
         reread = Rescheduler(schedule)
         reclaim = Rescheduler(schedule)
         leftovers = BrightnessRestorer(journal: journal, control: control, schedule: schedule)
-        guardian.onLost = { [weak self] in self?.leaseLost() }
+        guardian.onLost = { [weak self] in self?.connectionLost() }
     }
 
     /// Darkens the displays that are on. Call again when displays come or go: only new
@@ -353,5 +353,15 @@ final class BrightnessDimmer {
         releasePending = false
         hasDarkened = false
         guardian.release(owner: owner)
+    }
+}
+
+private extension BrightnessDimmer {
+    /// Before any lease was held and nothing is dark, a lost connection loses nothing: the
+    /// claim on its way is answered as unreachable when its time is up, and asked again.
+    /// Counting it as well would use up the tries twice as fast.
+    func connectionLost() {
+        guard hasDarkened || confirmedAt > -.infinity else { return }
+        leaseLost()
     }
 }

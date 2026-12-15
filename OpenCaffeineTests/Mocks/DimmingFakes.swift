@@ -160,6 +160,7 @@ final class FakeGuardian: BrightnessGuarding {
     /// SIGKILL. launchd starts it again a second later.
     func kill(respawns: Bool = true) {
         isStopped = false
+        lateReplies = []  // they die with it
         end()
         if respawns { time.schedule(1, tag: "launchd") { [self] in if core == nil { launch() } } }
         if connection != nil { tellApp() }

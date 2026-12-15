@@ -12,8 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Dimming lowers the backlight again when the brightness guard takes long to start, as
-  it does the first time after an install or update: the app asks again every 2 seconds
-  (up to 5 times) instead of leaving only the black cover over a lit screen.
+  it does the first time after an install or update: a claim left unanswered for 4
+  seconds is made again 2 seconds later, up to 5 times, instead of leaving only the
+  black cover over a lit screen. A guard that falls over while starting no longer uses
+  up those tries twice.
 
 ## [1.5.1] - 2026-12-15
 

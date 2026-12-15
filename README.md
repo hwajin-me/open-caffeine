@@ -380,8 +380,9 @@ until you log in (the brightness keys work). And the black windows of a hung app
 it recovers or is force-quit; only the brightness behind them is back. The agent runs only
 while displays are dark or being restored, and for two seconds at login.
 
-Other apps may change the brightness too. Each display is set once when it goes dark
-and never again until it is restored. If by then it has a level of at least 20%, or as
+Other apps may change the brightness too. Each display is set when it goes dark and, if
+another app brings it back up within half a second (BetterDisplay's brightness sync),
+once more; after that it is left alone until it is restored. If by then it has a level of at least 20%, or as
 bright as before, someone chose that and it stays; anything darker gets the original
 back. Gamma tables, which BetterDisplay and f.lux use, are never touched.
 
