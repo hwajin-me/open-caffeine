@@ -35,7 +35,7 @@ final class DisplayDimming {
                 )
             },
             idleTime: { [deviceInput] in
-                // With a working tap the counters, 76 reads, aren't needed at all.
+                // With a working tap the counters (72 reads, about 8 µs) aren't needed at all.
                 guard settings.ignoreAutomationInput,
                       let deviceIdle = deviceInput.deviceIdleTime(counters: IdleTime.current())
                 else { return IdleTime.current() }
@@ -48,6 +48,9 @@ final class DisplayDimming {
             schedule: scheduleOnMainRunLoop
         )
         brightness.onUnreachable = { [registrar] in registrar.repair() }
+        // No tap on every mouse move while nothing is dimmed or counted down; it starts
+        // again when the dimming next looks at the input.
+        dimmer.onStoppedWatching = { [deviceInput] in deviceInput.stop() }
         observe(session: session, settings: settings)
     }
 
@@ -86,12 +89,7 @@ final class DisplayDimming {
         // main queue, not the run loop, which would wait while a menu is open.
         session.$state.map(\.isActive).removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [dimmer, deviceInput] isActive in
-                // Nothing to dim without a session: no tap on every mouse move meanwhile.
-                // It starts again when the dimming looks at the input next.
-                if !isActive { deviceInput.stop() }
-                dimmer.refresh()
-            }
+            .sink { [dimmer] _ in dimmer.refresh() }
             .store(in: &observers)
         settings.objectWillChange.receive(on: DispatchQueue.main)
             .map { settings.dimDisplaysWhenIdle ? settings.dimDelay.rawValue : 0 }
@@ -115,9 +113,7 @@ final class DisplayDimming {
             .dropFirst()  // only ask when it is switched on
             .sink { [deviceInput, dimmer] isOn in
                 if isOn { deviceInput.begin() } else { deviceInput.stop() }
-                // Asked for the permission; the tap itself waits for a session.
-                if !session.state.isActive { deviceInput.stop() }
-                dimmer.refresh()
+                dimmer.refresh()  // stops the tap again if nothing is to be dimmed yet
             }
             .store(in: &observers)
 

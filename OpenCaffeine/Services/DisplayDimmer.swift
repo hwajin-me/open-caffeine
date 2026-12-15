@@ -81,10 +81,12 @@ final class DisplayDimmer {
     static let settleTime: TimeInterval = 1
     static let assertionRetry: TimeInterval = 60
     /// While lighting up, how often to see whether the backlight is back.
-    static let revealInterval: TimeInterval = 1.0 / 60
+    static let revealInterval: TimeInterval = 1.0 / 30
     /// The longest the cover waits for the backlight, which may be faded in by another app.
     static let revealTimeout: TimeInterval = 0.8
 
+    /// Neither dimming nor "Dim Now" needs the input watched any more.
+    var onStoppedWatching: () -> Void = {}
     private let conditions: () -> DimConditions
     private let idleTime: () -> IdleTime
     private let clock: () -> TimeInterval
@@ -141,10 +143,13 @@ final class DisplayDimmer {
     /// Call after the session, the switch or the delay changed.
     func refresh() {
         let conditions = conditions()
-        guard conditions.enabled || dimmedOnRequest, conditions.sessionActive, blockers.isEmpty else {
+        let wanted = (conditions.enabled || dimmedOnRequest) && conditions.sessionActive
+        guard wanted, blockers.isEmpty else {
             check.cancel()
             watchingSince = nil
-            return lightUp()
+            lightUp()
+            if !wanted { onStoppedWatching() }  // a blocker only pauses the watch
+            return
         }
         if watchingSince == nil { watchingSince = clock() }
         if !isDimmed { dimIfIdle() }

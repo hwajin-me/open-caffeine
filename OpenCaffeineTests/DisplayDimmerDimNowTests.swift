@@ -3,6 +3,22 @@ import XCTest
 
 /// "Dim Now", and telling device input from automation.
 extension DisplayDimmerTests {
+    func testTheInputWatchEndsWhenNothingIsToBeDimmedButNotForABlocker() {
+        var stops = 0
+        dimmer.onStoppedWatching = { stops += 1 }
+        dimmer.refresh()
+        dimmer.block(.displaysAsleep)
+        XCTAssertEqual(stops, 0, "only paused")
+        dimmer.unblock(.displaysAsleep)
+        conditions.enabled = false
+        dimmer.refresh()
+        XCTAssertEqual(stops, 1)
+        conditions.enabled = true
+        conditions.sessionActive = false
+        dimmer.refresh()
+        XCTAssertEqual(stops, 2)
+    }
+
     func testDimNowDarkensAtOnceEvenWithTheSwitchOff() {
         conditions.enabled = false
         dimmer.refresh()

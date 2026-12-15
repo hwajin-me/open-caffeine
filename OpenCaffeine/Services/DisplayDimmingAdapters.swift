@@ -1,5 +1,5 @@
 import AppKit
-import os.log
+import os
 import ServiceManagement
 
 // Live, OS-touching implementations behind `DisplayDimmer` and `BrightnessDimmer`:
@@ -51,7 +51,38 @@ final class DeviceInputMonitor {
     private var lastHealthCheck: TimeInterval = -.infinity
     private var hasAskedForPermission = false
 
-    var hasPermission: Bool { CGPreflightListenEventAccess() }
+    /// Asking costs about 6 ms, up to 27 (a round trip to TCC): too much for the main
+    /// thread every few seconds. After the first answer it is asked again in the
+    /// background and the last answer used, which is at most one check old.
+    var hasPermission: Bool {
+        let (known, asked) = permission.withLock { ($0.answer, $0.asked) }
+        guard let known else {
+            let answer = CGPreflightListenEventAccess()
+            permission.withLock { if $0.asked == asked { $0.answer = answer } }
+            return answer
+        }
+        Self.permissionQueue.async { [permission] in
+            let answer = CGPreflightListenEventAccess()
+            // An answer asked for before the last reset is out of date.
+            permission.withLock { if $0.asked == asked { $0.answer = answer } }
+        }
+        return known
+    }
+    private struct Permission {
+        var answer: Bool?
+        /// Counts the resets, so a late answer can't overwrite a newer one.
+        var asked = 0
+    }
+    private let permission = OSAllocatedUnfairLock(initialState: Permission())
+
+    /// The next look asks on the spot: the answer may have changed while nobody looked.
+    private func forgetPermission() {
+        permission.withLock {
+            $0.answer = nil
+            $0.asked += 1
+        }
+    }
+    private static let permissionQueue = DispatchQueue(label: "com.opencaffeine.input-permission", qos: .utility)
 
     /// Idle times that count devices only, or `nil` while those can't be seen.
     /// - Parameter counters: Read only when the tap is started.
@@ -75,6 +106,7 @@ final class DeviceInputMonitor {
     /// (the answer is given in System Settings).
     func begin() {
         lastPermissionCheck = -.infinity
+        forgetPermission()
         start(counters: IdleTime.current(), now: true)
         guard tap == nil, !hasPermission, !hasAskedForPermission else { return }
         hasAskedForPermission = true
@@ -83,6 +115,7 @@ final class DeviceInputMonitor {
 
     func stop() {
         lastPermissionCheck = -.infinity  // a permission granted meanwhile is seen at once
+        forgetPermission()
         guard let tap else { return }
         CGEvent.tapEnable(tap: tap, enable: false)
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
