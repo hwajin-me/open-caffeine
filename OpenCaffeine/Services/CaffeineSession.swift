@@ -13,6 +13,8 @@ final class CaffeineSession: ObservableObject {
     static let maxLength = TimeInterval(CustomDurationParser.maxMinutes * 60)
 
     @Published private(set) var state: SessionState = .idle
+    /// Counts the starts, so something asked for during one session can tell it from the next.
+    private(set) var starts = 0
 
     private let assertion: SleepAssertionProviding
     private let clock: () -> Date
@@ -51,6 +53,7 @@ final class CaffeineSession: ObservableObject {
     ///   goes on after an update.
     func start(_ duration: CaffeineDuration, elapsed: TimeInterval = 0) throws {
         try assertion.acquire()
+        starts += 1
         startedElapsed = elapsedClock() - elapsed
         state = .active(duration: duration, startedAt: clock().addingTimeInterval(-elapsed))
         scheduleExpiry(after: duration.timeInterval.map { $0 - elapsed })

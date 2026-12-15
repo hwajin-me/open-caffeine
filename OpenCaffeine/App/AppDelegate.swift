@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 isLit: LidMonitor.isAnyDisplayLit()
             )
         },
-        display: PMSetDisplaySleeper(),
+        display: WakeReportingDisplay { [unowned self] in self.notificationWake.userIsBack() },
         clock: { ProcessInfo.processInfo.systemUptime },
         schedule: scheduleOnMainRunLoop,
         onChange: { [unowned self] isAlone in
@@ -52,6 +52,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.dimming.setShutLid(isAlone)
         }
     )
+    private lazy var notificationWake = NotificationWakeGuard(
+        // Not while another user is at the Mac: the displays are theirs.
+        session: { [unowned self] in
+            self.session.state.isActive && self.isConsoleUser ? self.session.starts : nil
+        },
+        idleTime: { IdleTime.current() },
+        displays: { PMSetDisplaySleeper.onlineDisplays() },
+        display: PMSetDisplaySleeper(),
+        clock: { ProcessInfo.processInfo.systemUptime }
+    )
+    private var wakeObservers: Set<AnyCancellable> = []
+    private var isConsoleUser = true
     private let resumeStore = SessionResumeStore.live()
     /// Sparkle is quitting the app to replace it; see `updateWillRelaunch()`.
     private var isRelaunching = false
@@ -88,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installSessionClock()
         installBatteryMonitor()
         installLidMode()
+        installNotificationWakeGuard()
         dimming.start()
         UpdaterService.shared.onWillRelaunch = { [weak self] in self?.updateWillRelaunch() }
         UpdaterService.shared.start(automaticallyChecks: settings.autoCheckUpdates)
@@ -233,6 +246,26 @@ extension AppDelegate {
         lidSleep.refresh()
     }
 
+    /// A notification lights sleeping displays only for a moment, unless the user is back.
+    private func installNotificationWakeGuard() {
+        let center = NSWorkspace.shared.notificationCenter
+        center.publisher(for: NSWorkspace.screensDidSleepNotification)
+            .sink { [weak self] _ in self?.notificationWake.displaysDidSleep() }
+            .store(in: &wakeObservers)
+        center.publisher(for: NSWorkspace.screensDidWakeNotification)
+            .sink { [weak self] _ in self?.notificationWake.displaysDidWake() }
+            .store(in: &wakeObservers)
+        center.publisher(for: NSWorkspace.sessionDidResignActiveNotification)
+            .sink { [weak self] _ in
+                self?.isConsoleUser = false
+                self?.notificationWake.userIsBack()
+            }
+            .store(in: &wakeObservers)
+        center.publisher(for: NSWorkspace.sessionDidBecomeActiveNotification)
+            .sink { [weak self] _ in self?.isConsoleUser = true }
+            .store(in: &wakeObservers)
+    }
+
     private func installLidMode() {
         guard hasLid else { return }
         lidHelper.onInterrupted = { [weak self] in self?.lidSleep.helperInterrupted() }
@@ -262,6 +295,7 @@ extension AppDelegate {
             .sink { [weak self] _ in self?.shutLidDisplay.displaysDidChange() }
             .store(in: &lidObservers)
         let monitor = LidMonitor { [weak self] closed in
+            if !closed { self?.notificationWake.userIsBack() }
             self?.shutLidDisplay.refresh()
             self?.dimming.lidMoved(closed: closed)
         }

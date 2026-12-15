@@ -80,6 +80,22 @@ final class DisplayOffActionTests: XCTestCase {
         XCTAssertEqual(session.state, .idle, "a stopped session stays stopped")
     }
 
+    func testLeavesTheDisplayOnForASessionStartedAnewDuringTheDelay() throws {
+        makeAction().perform(startingWith: .hours(2))
+        session.stop()
+        try session.start(.hours(2))
+        runPending()
+        XCTAssertEqual(display.sleepCount, 0)
+    }
+
+    func testAnExtendedSessionIsStillTheSameOne() {
+        makeAction().perform(startingWith: .hours(2))
+        session.extend(by: 600)
+        session.reevaluate()
+        runPending()
+        XCTAssertEqual(display.sleepCount, 1)
+    }
+
     func testSessionKeepsRunningWhenTheDisplayCannotSleep() {
         display.error = NSError(domain: "test", code: 2)
 

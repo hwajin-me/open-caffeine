@@ -49,8 +49,9 @@ struct DisplayOffAction {
             log.notice("No session, so leaving the display on")
             return
         }
+        let asked = session.starts
         schedule(delay) { [session, display, log] in
-            guard session.state.isActive else {
+            guard session.state.isActive, session.starts == asked else {
                 log.notice("Session ended before the display went dark; leaving it on")
                 return
             }

@@ -68,11 +68,16 @@ struct PMSetDisplaySleeper: DisplaySleeping {
 
     /// Whether any online display is asleep.
     static func anyDisplayAsleep() -> Bool {
+        onlineDisplays().contains { CGDisplayIsAsleep($0) != 0 }
+    }
+
+    /// The displays that are connected, asleep or not.
+    static func onlineDisplays() -> Set<CGDirectDisplayID> {
         var count: UInt32 = 0
-        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return false }
+        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return false }
-        return ids.prefix(Int(count)).contains { CGDisplayIsAsleep($0) != 0 }
+        guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return [] }
+        return Set(ids.prefix(Int(count)))
     }
 
     func sleepDisplayNow() throws {
@@ -84,6 +89,19 @@ struct PMSetDisplaySleeper: DisplaySleeping {
             Self.log.error("pmset displaysleepnow exited with status \(process.terminationStatus)")
         }
         try pmset.run()
+    }
+}
+
+/// Lights the displays, and says so: the user wants to see them.
+struct WakeReportingDisplay: DisplaySleeping {
+    let onWake: () -> Void
+    private let display = PMSetDisplaySleeper()
+
+    func sleepDisplayNow() throws { try display.sleepDisplayNow() }
+
+    func wakeDisplays() {
+        onWake()
+        display.wakeDisplays()
     }
 }
 

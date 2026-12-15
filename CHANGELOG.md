@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Ignore automation tools" (Settings › Sessions & Battery): only your own mouse,
   trackpad and keyboard count as use, so displays dim and stay dark while apps or
   scripts control your Mac. Needs the Input Monitoring permission; without it everything counts as before.
+- Notifications no longer light the screens during a session: when the displays are
+  off and macOS wakes them without your input, they go back to sleep. Your input, the
+  lid, a monitor plugged in or out, or waking them again within 10 seconds (the power
+  button, Touch ID) keeps them on. Dim Now and dimming already hide notifications.
 
 ### Fixed
 
@@ -35,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A session started when Open Caffeine opens wakes displays that are already asleep, so
   it no longer sits behind a dark, locked screen (for example after a crash and
   relaunch). It doesn't wake a screen under a shut lid.
+- Display Off and Dim Now only act for the session they were chosen in, not one started
+  in the second before they take effect.
+- Granting or revoking Input Monitoring while the displays are dark no longer lights them.
+- A brightness claim for a newly connected display that the guard refuses no longer ends
+  the guard's watch over displays still getting their brightness back.
+- The Login Items notice also shows when the brightness guard couldn't be registered.
 
 ## [1.4.2] - 2026-12-14
 

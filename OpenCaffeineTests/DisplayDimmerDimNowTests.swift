@@ -178,6 +178,38 @@ extension DisplayDimmerTests {
         XCTAssertFalse(dimmer.isDimmed)
     }
 
+    /// Input Monitoring revoked while dark: the system's idle time, which automation
+    /// resets, is not compared with the devices' one.
+    func testSwitchingToAnotherInputSourceIsNoInput() {
+        var devicesOnly = true
+        var systemInput = time.now - 0.5  // automation, just now
+        let dimmer = DisplayDimmer(
+            conditions: { DimConditions(enabled: false, sessionActive: true, delay: 300) },
+            idleTime: { [unowned self] in
+                devicesOnly ? IdleTime.onlyDevices(600, events: 2) : IdleTime(
+                    hardware: time.now - systemInput, session: time.now - systemInput,
+                    hardwareEvents: 9, sessionEvents: 9
+                )
+            },
+            clock: { [time] in time.now },
+            cover: cover,
+            brightness: BrightnessDimmer(
+                control: displays, journal: journal, guardian: guardian,
+                clock: { [time] in time.now }, schedule: time.schedule
+            ),
+            assertion: assertion,
+            schedule: time.schedule
+        )
+        dimmer.dimNow()
+        XCTAssertTrue(dimmer.isDimmed)
+        devicesOnly = false
+        time.advance(by: 1)
+        XCTAssertTrue(dimmer.isDimmed, "a different clock, not input")
+        systemInput = time.now
+        time.advance(by: 1)
+        XCTAssertFalse(dimmer.isDimmed, "from then on the system's input counts")
+    }
+
     func testCountsThatArentKnownDontCount() {
         let known = IdleTime(hardware: 1, session: 1, hardwareEvents: 3, sessionEvents: 3)
         let unknown = IdleTime(hardware: 1, session: 1)

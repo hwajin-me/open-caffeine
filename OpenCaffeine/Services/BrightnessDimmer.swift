@@ -79,6 +79,8 @@ final class BrightnessDimmer {
     /// The agent is told only once the app is done restoring, so the two don't set the
     /// same level over each other (which restarts another app's fade).
     private var releasePending = false
+    /// A display was set to 0 under the lease that hasn't been released yet.
+    private var hasDarkened = false
     /// Darkened displays still to be checked once more.
     private var toKeepDark: Set<String> = []
     /// When the request was sent that the agent last confirmed; it renewed the lease
@@ -237,8 +239,11 @@ final class BrightnessDimmer {
         if claim == .held { confirmedAt = sentAt }
         guard claim == .held else {
             log.error("The brightness guard doesn't answer for the displays, so leaving their brightness alone")
+            let darkenedBefore = hasDarkened
             restore()
-            releaseIfPending()  // this claim set nothing, so there is no fade to protect
+            // This claim set nothing; displays an earlier one darkened keep the lease while
+            // their levels come back.
+            if !darkenedBefore { releaseIfPending() }
             if claim == .unreachable { onUnreachable() }
             return
         }
@@ -246,6 +251,7 @@ final class BrightnessDimmer {
             // Reading the displays may have taken a while: still within the lease?
             guard isFresh(sentAt) else { return leaseLost() }
             control.setBrightness(0, of: display)
+            hasDarkened = true
         }
         log.notice("Darkened \(self.targets.count) display(s)")
         toKeepDark.formUnion(targets)
@@ -263,6 +269,7 @@ final class BrightnessDimmer {
             guard let level = control.brightness(of: display), level > 0 else { continue }
             guard isFresh(confirmedAt) else { return }  // the lease may be gone: best effort, skip
             control.setBrightness(0, of: display)
+            hasDarkened = true
         }
     }
 
@@ -324,6 +331,7 @@ final class BrightnessDimmer {
     private func releaseIfPending() {
         guard releasePending else { return }
         releasePending = false
+        hasDarkened = false
         guardian.release(owner: owner)
     }
 }

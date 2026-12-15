@@ -96,7 +96,12 @@ struct DurationSettingsView: View {
     }
 
     private func checkGuard() {
-        guardIsOff = BrightnessAgentRegistration().status == .disabledByUser
+        switch BrightnessAgentRegistration().status {
+        case .enabled: guardIsOff = false
+        case .disabledByUser: guardIsOff = true
+        // Registering failed: only once dimming is in use, before that it is never asked for.
+        case .notRegistered: guardIsOff = settings.dimDisplaysWhenIdle
+        }
     }
 }
 

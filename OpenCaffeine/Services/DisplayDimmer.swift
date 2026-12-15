@@ -247,6 +247,12 @@ final class DisplayDimmer {
     private func lookForInput() {
         let sample = look()
         let idle = sample.idle
+        guard idle.countsDevicesOnly == lastLook.idle.countsDevicesOnly else {
+            // Another source (Input Monitoring granted or revoked): its times say nothing
+            // about the last ones, so this look is where comparing starts again.
+            lastLook = sample
+            return pollForInput()
+        }
         // Input for certain where it is counted; besides, when the Mac was last used moved
         // on. Comparing idle times instead would miss input that came right after a look
         // that found the Mac just used. A slow read is placed less exactly in time, so it

@@ -259,3 +259,37 @@ final class BrightnessDimmerTests: XCTestCase {
         XCTAssertTrue(log.events.isEmpty)
     }
 }
+
+extension BrightnessDimmerTests {
+    /// Dimmed again while the levels come back, and that claim is refused: the displays
+    /// still on their way back keep the lease.
+    func testARefusedClaimDuringARestoreKeepsTheLease() {
+        let displays = FakeDisplays(["a": 0.8], log: log)
+        let dimmer = makeDimmer(displays)
+        dimmer.darken()
+        dimmer.restore()
+        let exits = guardian.exits
+        journal.isUnreadable = true
+        dimmer.darken()
+        time.advance(by: 0.5)
+        XCTAssertNotNil(guardian.core)
+        XCTAssertEqual(guardian.exits, exits)
+    }
+
+    func testARefusedClaimForANewDisplayKeepsTheLeaseWhileTheDarkOnesComeBack() {
+        let displays = FakeDisplays(["a": 0.8, "b": 0.4], log: log)
+        displays.screens["b"]?.isOnline = false
+        let dimmer = makeDimmer(displays)
+        dimmer.darken()
+        XCTAssertEqual(displays.level("a"), 0)
+        let exits = guardian.exits
+        journal.isUnreadable = true  // the agent refuses the next claim
+        displays.screens["b"]?.isOnline = true
+        dimmer.darken()
+        XCTAssertEqual(displays.level("a"), 0.8, "given back at once")
+        XCTAssertEqual(displays.level("b"), 0.4, "never touched")
+        time.advance(by: 0.5)
+        XCTAssertNotNil(guardian.core, "still holding the lease while a comes back")
+        XCTAssertEqual(guardian.exits, exits)
+    }
+}
