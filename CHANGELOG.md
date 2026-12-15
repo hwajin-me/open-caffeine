@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-15
+
+### Fixed
+
+- Displays get back the brightness they had before the dimming, not 100%. The level is
+  written down once when the dimming starts and kept until the displays are lit again,
+  also when a monitor comes back during the dimming at full brightness, on another port
+  (a new UUID), or while another app (BetterDisplay's brightness sync) fades it.
+- Right after the dimming ends, a display that something else lights to full is set
+  back to its level. A step of the brightness keys stays.
+- A damaged brightness journal no longer leaves displays dark and turns down every
+  dimming after it. It is set aside next to the journal, the dark displays get the
+  levels from a backup of the last journal (or 60%), and dimming works again.
+
 ## [1.5.3] - 2026-12-15
 
 ### Fixed
@@ -271,7 +285,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.3...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.4...HEAD
+[1.5.4]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.0...v1.5.1
