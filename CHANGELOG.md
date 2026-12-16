@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.5] - 2026-12-16
+
+### Changed
+
+- A cleaner app icon in the macOS Tahoe style: the cup, its handle and the sun are
+  centred and larger, with a rounder cup, a slimmer handle, shorter rays and a brighter
+  blue.
+
+### Fixed
+
+- "Stay awake with lid closed" no longer stops working without a word when launchd
+  can't start the helper (its registration still pointing at an app copy that is gone,
+  for instance after an app update): a request that gets no answer within 15 seconds
+  counts as failed, the switch says lid-close sleep isn't blocked, the request is
+  retried, and after two such failures the helper is registered again from this app.
+  Before, the one request stayed on the wire for good and closing the lid slept the Mac.
+- A reply still queued from a lost helper connection can no longer mark lid mode active.
+- An update or crash relaunch no longer lights a Mac nobody has used for the last two
+  minutes; the session keeps it awake either way and the first touch lights the screen.
+- The battery limit ends a session even while a dialog is open.
+
 ## [1.5.4] - 2026-12-15
 
 ### Fixed
@@ -285,7 +306,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.4...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.5...HEAD
+[1.5.5]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.1...v1.5.2
