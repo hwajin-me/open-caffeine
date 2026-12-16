@@ -53,4 +53,27 @@ final class BatterySnapshotParserTests: XCTestCase {
             PowerStatus(onBattery: false, batteryPercent: 0)
         )
     }
+
+    func testRoundsLikeTheMenuBarAndKeepsANearlyEmptyBatteryAboveZero() {
+        func percent(_ current: Int, of max: Int) -> Int {
+            BatterySnapshotParser.parse([[
+                kIOPSMaxCapacityKey: max as AnyObject, kIOPSCurrentCapacityKey: current as AnyObject
+            ]]).percent
+        }
+        XCTAssertEqual(percent(249, of: 1000), 25, "24.9% is shown as 25%")
+        XCTAssertEqual(percent(244, of: 1000), 24)
+        XCTAssertEqual(percent(3, of: 1000), 1, "a real charge is never read as 'unknown'")
+        XCTAssertEqual(percent(0, of: 1000), 0)
+    }
+
+    /// A UPS listed before the Mac's own battery is not the charge that counts.
+    func testPrefersTheInternalBattery() {
+        let descriptions: [[String: AnyObject]] = [
+            [kIOPSTypeKey: kIOPSUPSType as AnyObject,
+             kIOPSMaxCapacityKey: 100 as AnyObject, kIOPSCurrentCapacityKey: 90 as AnyObject],
+            [kIOPSTypeKey: kIOPSInternalBatteryType as AnyObject,
+             kIOPSMaxCapacityKey: 100 as AnyObject, kIOPSCurrentCapacityKey: 12 as AnyObject]
+        ]
+        XCTAssertEqual(BatterySnapshotParser.parse(descriptions).percent, 12)
+    }
 }

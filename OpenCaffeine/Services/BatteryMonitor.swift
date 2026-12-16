@@ -28,12 +28,19 @@ struct LowBattery: Equatable {
 
 /// Pure parsing of IOKit power-source descriptions into a battery snapshot.
 enum BatterySnapshotParser {
+    /// The Mac's own battery when it is listed (a UPS or other source can come first),
+    /// else the first source with a capacity. Rounded like the menu bar shows it, and
+    /// never 0 for a charge above it: 0 stands for "couldn't be read".
     static func parse(_ descriptions: [[String: AnyObject]]) -> (hasBattery: Bool, percent: Int) {
-        for desc in descriptions {
+        let isInternal = { (desc: [String: AnyObject]) in
+            desc[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
+        }
+        for desc in descriptions.filter(isInternal) + descriptions.filter({ !isInternal($0) }) {
             if let maxCap = desc[kIOPSMaxCapacityKey] as? Int,
                let current = desc[kIOPSCurrentCapacityKey] as? Int,
                maxCap > 0 {
-                return (true, Int((Double(current) / Double(maxCap)) * 100))
+                let percent = Int((Double(current) / Double(maxCap) * 100).rounded())
+                return (true, current > 0 ? max(1, percent) : 0)
             }
         }
         return (false, 0)

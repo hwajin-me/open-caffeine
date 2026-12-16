@@ -271,21 +271,23 @@ extension AppDelegate {
         guard hasLid else { return }
         lidHelper.onInterrupted = { [weak self] in self?.lidSleep.helperInterrupted() }
         lidHelper.onInvalidated = { [weak self] in self?.lidSleep.helperInvalidated() }
-        session.$state.receive(on: RunLoop.main)
+        // The main queue, not `RunLoop.main`: that waits while a dialog is open (e.g.
+        // Custom Duration), and a session that ends meanwhile must give sleep back now.
+        session.$state.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
         // Only the lid switch matters here; other settings would just re-read the battery.
-        settings.objectWillChange.receive(on: RunLoop.main)
+        settings.objectWillChange.receive(on: DispatchQueue.main)
             .map { [settings] _ in settings.stayAwakeWithLidClosed }
             .prepend(settings.stayAwakeWithLidClosed)
             .removeDuplicates()
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
-        lidSleep.$state.receive(on: RunLoop.main)
+        lidSleep.$state.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.approvalPoller.restart()
                 self?.shutLidDisplay.refresh()
