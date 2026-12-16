@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.9] - 2026-12-16
+
+### Added
+
+- "Don't lock with the lid closed" (Settings › Duration › Display, MacBooks, off by
+  default, not synced). With "Stay awake with lid closed", a shut lid with no other
+  screen no longer turns the display off, which locked the Mac when System Settings
+  asks for the password right away. The display stays on and goes dark (brightness 0)
+  until the lid opens; it goes dark again shortly after a key lights it. Only while
+  this user is at the console. Anyone who opens the lid can use the Mac.
+
 ## [1.5.8] - 2026-12-16
 
 ### Fixed
@@ -336,7 +347,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.8...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.9...HEAD
+[1.5.9]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.8...v1.5.9
 [1.5.8]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.7...v1.5.8
 [1.5.7]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.6...v1.5.7
 [1.5.6]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.5...v1.5.6
