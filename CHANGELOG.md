@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.8] - 2026-12-16
+
+### Fixed
+
+- "Stay awake with lid closed" works again right after an update. The helper of the
+  version replaced was kept running to hold sleep across the relaunch, but with its
+  code on disk replaced it failed the app's signature check: every request was refused
+  until the Mac restarted. The app now has launchd replace that helper with its own.
+
 ## [1.5.7] - 2026-12-16
 
 ### Fixed
@@ -324,7 +333,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.7...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.8...HEAD
+[1.5.8]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.7...v1.5.8
 [1.5.7]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.6...v1.5.7
 [1.5.6]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.5...v1.5.6
 [1.5.5]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.4...v1.5.5
