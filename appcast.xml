@@ -3,12 +3,12 @@
     <channel>
         <title>Open Caffeine</title>
         <item>
-            <title>1.5.4</title>
-            <pubDate>Tue, 15 Dec 2026 20:30:59 +0900</pubDate>
-            <sparkle:version>15</sparkle:version>
-            <sparkle:shortVersionString>1.5.4</sparkle:shortVersionString>
+            <title>1.5.5</title>
+            <pubDate>Wed, 16 Dec 2026 10:04:49 +0900</pubDate>
+            <sparkle:version>16</sparkle:version>
+            <sparkle:shortVersionString>1.5.5</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/hwajin-me/open-caffeine/releases/download/v1.5.4/Open-Caffeine-1.5.4.zip" length="4840828" type="application/octet-stream" sparkle:edSignature="G739hon7KfP+vOZm1CjU4nQWIC1bKZKXXfWf/CGK6bwtBsKVtm6tNsy09go+MC9pFWPDn25/vfSyLf4UNTVrCw=="/>
+            <enclosure url="https://github.com/hwajin-me/open-caffeine/releases/download/v1.5.5/Open-Caffeine-1.5.5.zip" length="4756825" type="application/octet-stream" sparkle:edSignature="zKD60YvtJbYiKD2M1IdKJRwvzcEtcgk+N9N+3VFbY9HwFpq0NAfn76A1yFLtxOfaufNFYNIaywGNzAfe5Ix2BA=="/>
         </item>
     </channel>
 </rss>
