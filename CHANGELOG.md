@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.6] - 2026-12-16
+
+### Added
+
+- A "Sunrise" menu bar icon to match the app icon: a cup with the sun above it,
+  outlined while idle, filled with rays when awake. The icon picker shows its nine
+  styles in three columns.
+
 ## [1.5.5] - 2026-12-16
 
 ### Changed
@@ -306,7 +314,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.5...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.6...HEAD
+[1.5.6]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.5...v1.5.6
 [1.5.5]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.2...v1.5.3
