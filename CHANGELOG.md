@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.7] - 2026-12-16
+
+### Fixed
+
+- A session that ends while a dialog is open (Custom Duration) gives lid-close sleep
+  back right away, not once the dialog closes. Heat and the lid switch apply at once too.
+- The battery charge is read from the Mac's own battery even when a UPS is listed first,
+  and rounded as the menu bar shows it (24.9% is 25%, not 24%). A nearly empty battery
+  reads 1%, no longer 0% ("unknown"), so the battery limit still ends the session.
+
 ## [1.5.6] - 2026-12-16
 
 ### Added
@@ -314,7 +324,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.6...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.7...HEAD
+[1.5.7]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.6...v1.5.7
 [1.5.6]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.5...v1.5.6
 [1.5.5]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.3...v1.5.4
