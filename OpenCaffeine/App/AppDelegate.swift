@@ -68,7 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         clock: { ProcessInfo.processInfo.systemUptime }
     )
     private var wakeObservers: Set<AnyCancellable> = []
-    private var isConsoleUser = true
+    /// Read at launch, not assumed: the app may start in a session switched away from.
+    private var isConsoleUser = AppDelegate.sessionIsOnConsole()
     private let resumeStore = SessionResumeStore.live()
     /// Sparkle is quitting the app to replace it; see `updateWillRelaunch()`.
     private var isRelaunching = false
@@ -274,6 +275,13 @@ extension AppDelegate {
                 self?.refreshShutLidDisplay()
             }
             .store(in: &wakeObservers)
+    }
+
+    /// Whether this login session owns the console. Unknown counts as not: the one
+    /// thing it gates (`keptUnlocked`, the notification wake guard) fails safe that way.
+    private static func sessionIsOnConsole() -> Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return session[kCGSessionOnConsoleKey as String] as? Bool ?? false
     }
 
     /// "Don't lock with the lid closed" holds only while this user is at the console.
