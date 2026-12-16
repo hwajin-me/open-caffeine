@@ -49,8 +49,12 @@ final class LidSleepHelperClient: SleepDisabling {
 
     func setSleepDisabled(_ disabled: Bool, completion: @escaping (Bool) -> Void) {
         let finish: (Bool) -> Void = { accepted in DispatchQueue.main.async { completion(accepted) } }
-        let proxy = openConnection().remoteObjectProxyWithErrorHandler { [log] error in
+        let proxy = openConnection().remoteObjectProxyWithErrorHandler { [weak self, log] error in
             log.error("Helper XPC error: \(String(describing: error), privacy: .public)")
+            let error = error as NSError
+            if error.domain == NSCocoaErrorDomain, error.code == NSXPCConnectionCodeSigningRequirementFailure {
+                DispatchQueue.main.async { self?.replaceStaleHelper() }
+            }
             finish(false)
         }
         guard let helper = proxy as? LidSleepHelperProtocol else { return finish(false) }
@@ -75,6 +79,20 @@ final class LidSleepHelperClient: SleepDisabling {
             log.notice("Helper registered again: \(String(describing: result), privacy: .public)")
         }
     }
+
+    /// The helper still running is from the app copy this one replaced (an update kept
+    /// it alive to hold sleep across the relaunch): its code on disk changed under it, so
+    /// it fails the signature check, every request is refused, and it never exits while
+    /// this app keeps asking. Registering again has launchd stop it (it puts sleep back)
+    /// and start this copy's helper at the next request. Once per run.
+    private func replaceStaleHelper() {
+        guard !replacedStaleHelper else { return }
+        replacedStaleHelper = true
+        log.notice("The running helper is from a replaced copy of the app; replacing it")
+        recover(reregister: true)
+    }
+
+    private var replacedStaleHelper = false
 
     /// Only if there is a connection: without one the helper holds nothing for this app.
     func expectRelaunch() {
