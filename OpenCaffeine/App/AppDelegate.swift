@@ -8,7 +8,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var assertion: SleepAssertion = SleepAssertion(  // swiftlint:disable:this redundant_type_annotation
         kind: { [unowned self] in
             // Nobody sees a display under a shut lid, so don't keep it on there.
-            SleepAssertionKind(keepDisplayAwake: settings.keepDisplayAwake && !shutLidDisplay.isAlone)
+            // Under a shut lid the display stays awake only to keep the Mac unlocked.
+            SleepAssertionKind(keepDisplayAwake: shutLidDisplay.isAlone
+                ? shutLidDisplay.mode == .keptUnlocked
+                : settings.keepDisplayAwake)
         }
     )
     private(set) lazy var session = CaffeineSession(assertion: assertion)
@@ -41,15 +44,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 lidIsShut: Clamshell.isShut,
                 externalDisplayInUse: LidMonitor.externalDisplayInUse(),
                 keepsMacAwake: self.lidSleep.state.keepsMacAwake,
-                isLit: LidMonitor.isAnyDisplayLit()
+                isLit: LidMonitor.isAnyDisplayLit(),
+                // Only for this user's own session: not while another user is at the Mac.
+                staysUnlocked: self.settings.keepUnlockedWithLidClosed && self.isConsoleUser
             )
         },
         display: WakeReportingDisplay { [unowned self] in self.notificationWake.userIsBack() },
         clock: { ProcessInfo.processInfo.systemUptime },
         schedule: scheduleOnMainRunLoop,
-        onChange: { [unowned self] isAlone in
+        onChange: { [unowned self] mode in
             self.session.reapplyAssertionIfActive()
-            self.dimming.setShutLid(isAlone)
+            self.dimming.setShutLid(mode)
         }
     )
     private lazy var notificationWake = NotificationWakeGuard(
@@ -260,11 +265,21 @@ extension AppDelegate {
             .sink { [weak self] _ in
                 self?.isConsoleUser = false
                 self?.notificationWake.userIsBack()
+                self?.refreshShutLidDisplay()
             }
             .store(in: &wakeObservers)
         center.publisher(for: NSWorkspace.sessionDidBecomeActiveNotification)
-            .sink { [weak self] _ in self?.isConsoleUser = true }
+            .sink { [weak self] _ in
+                self?.isConsoleUser = true
+                self?.refreshShutLidDisplay()
+            }
             .store(in: &wakeObservers)
+    }
+
+    /// "Don't lock with the lid closed" holds only while this user is at the console.
+    private func refreshShutLidDisplay() {
+        guard hasLid else { return }
+        shutLidDisplay.refresh()
     }
 
     private func installLidMode() {
@@ -287,6 +302,13 @@ extension AppDelegate {
             .prepend(settings.stayAwakeWithLidClosed)
             .removeDuplicates()
             .sink { [weak self] _ in self?.refreshLidMode() }
+            .store(in: &lidObservers)
+        settings.objectWillChange.receive(on: DispatchQueue.main)
+            .map { [settings] _ in settings.keepUnlockedWithLidClosed }
+            .prepend(settings.keepUnlockedWithLidClosed)
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in self?.shutLidDisplay.refresh() }
             .store(in: &lidObservers)
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
             .receive(on: DispatchQueue.main)

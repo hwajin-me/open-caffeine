@@ -7,7 +7,7 @@ final class ShutLidDisplayTests: XCTestCase {
     private var conditions = ShutLidConditions(
         lidIsShut: false, externalDisplayInUse: false, keepsMacAwake: true, isLit: true
     )
-    private var changes: [Bool] = []
+    private var changes: [ShutLidMode] = []
     private lazy var shutLid = ShutLidDisplay(
         conditions: { [unowned self] in conditions },
         display: display,
@@ -24,7 +24,7 @@ final class ShutLidDisplayTests: XCTestCase {
     func testShuttingTheLidTurnsTheDisplayOff() {
         shutTheLid()
         XCTAssertEqual(display.sleepCount, 1)
-        XCTAssertEqual(changes, [true])
+        XCTAssertEqual(changes, [.displayOff])
         conditions.isLit = false
         time.advance(by: 3600)
         XCTAssertEqual(display.sleepCount, 1)
@@ -35,7 +35,7 @@ final class ShutLidDisplayTests: XCTestCase {
         shutTheLid()
         conditions.lidIsShut = false
         shutLid.refresh()
-        XCTAssertEqual(changes, [true, false])
+        XCTAssertEqual(changes, [.displayOff, .notAlone])
         time.advance(by: 3600)
         XCTAssertEqual(display.sleepCount, 1)
     }
@@ -80,7 +80,7 @@ final class ShutLidDisplayTests: XCTestCase {
         conditions.isLit = false
         conditions.externalDisplayInUse = true
         shutLid.displaysDidChange()
-        XCTAssertEqual(changes, [true, false])
+        XCTAssertEqual(changes, [.displayOff, .notAlone])
         XCTAssertEqual(display.wakeCount, 1)
     }
 
@@ -109,5 +109,27 @@ final class ShutLidDisplayTests: XCTestCase {
         shutTheLid()
         time.advance(by: 5)
         XCTAssertEqual(display.sleepCount, 2, "tried again")
+    }
+
+    /// "Don't lock with the lid closed": the display is left on (turning it off locks).
+    func testKeptUnlockedLeavesTheDisplayOn() {
+        conditions.staysUnlocked = true
+        shutTheLid()
+        time.advance(by: 3600)
+        XCTAssertEqual(display.sleepCount, 0)
+        XCTAssertEqual(changes, [.keptUnlocked])
+        XCTAssertEqual(shutLid.mode, .keptUnlocked)
+        XCTAssertTrue(shutLid.isAlone)
+    }
+
+    /// Switching the setting with the lid shut takes effect at once.
+    func testSwitchingToTurningItOffWithTheLidShut() {
+        conditions.staysUnlocked = true
+        shutTheLid()
+        conditions.staysUnlocked = false
+        shutLid.refresh()
+        XCTAssertEqual(changes, [.keptUnlocked, .displayOff])
+        XCTAssertEqual(display.sleepCount, 1)
+        XCTAssertEqual(display.wakeCount, 0)
     }
 }

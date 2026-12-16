@@ -8,8 +8,26 @@ struct ShutLidConditions: Equatable {
     var keepsMacAwake: Bool
     /// Some display is lit, as macOS sees it.
     var isLit: Bool
+    /// "Don't lock with the lid closed": the display is darkened, not turned off.
+    var staysUnlocked = false
 
     var isAlone: Bool { lidIsShut && !externalDisplayInUse && keepsMacAwake }
+
+    var mode: ShutLidMode {
+        guard isAlone else { return .notAlone }
+        return staysUnlocked ? .keptUnlocked : .displayOff
+    }
+}
+
+/// What happens to the display under a shut lid that nobody can see.
+enum ShutLidMode: Equatable {
+    /// The lid is open, another screen is in use, or the Mac may sleep.
+    case notAlone
+    /// Turned off, as the lid would have done.
+    case displayOff
+    /// Kept on but dark. Turning a display off locks the Mac when System Settings asks
+    /// for the password right away; closing the lid alone doesn't.
+    case keptUnlocked
 }
 
 /// Keeps the built-in display from glowing under a shut lid while lid mode keeps the
@@ -22,6 +40,9 @@ struct ShutLidConditions: Equatable {
 ///   get woken goes off by itself as set in System Settings, and
 /// - a lit display is turned off, but ever more rarely (5 s, 10 s … 5 min) if
 ///   something keeps waking it, so the two never chase each other.
+///
+/// With "Don't lock with the lid closed" the display is left on instead (`keptUnlocked`),
+/// and the app keeps it awake and darkens it; see `ShutLidMode`.
 final class ShutLidDisplay {
     /// A monitor may drop out for a moment (a dock resetting, the Mac waking), and
     /// turning the displays off then would leave its user in the dark.
@@ -32,13 +53,14 @@ final class ShutLidDisplay {
     private let conditions: () -> ShutLidConditions
     private let display: DisplaySleeping
     private let clock: () -> TimeInterval
-    private let onChange: (Bool) -> Void
+    private let onChange: (ShutLidMode) -> Void
     private let settle: Rescheduler
     private let check: Rescheduler
     private let log = Logger(subsystem: "com.opencaffeine", category: "lid")
 
+    private(set) var mode = ShutLidMode.notAlone
     /// The lid is shut, the Mac runs, and nobody can see a screen.
-    private(set) var isAlone = false
+    var isAlone: Bool { mode != .notAlone }
     private var pause = firstPause
     private var nextTry: TimeInterval = 0
 
@@ -47,7 +69,7 @@ final class ShutLidDisplay {
         display: DisplaySleeping,
         clock: @escaping () -> TimeInterval,
         schedule: @escaping Rescheduler.Scheduler,
-        onChange: @escaping (Bool) -> Void
+        onChange: @escaping (ShutLidMode) -> Void
     ) {
         self.conditions = conditions
         self.display = display
@@ -60,17 +82,20 @@ final class ShutLidDisplay {
     /// Call when the lid moved, or lid mode started or ended.
     func refresh() {
         let conditions = conditions()
-        if conditions.isAlone != isAlone {
-            isAlone = conditions.isAlone
+        if conditions.mode != mode {
+            let wasAlone = isAlone
+            mode = conditions.mode
             pause = Self.firstPause
             nextTry = clock()
             check.cancel()
-            onChange(isAlone)
+            onChange(mode)
             // A monitor came while the displays were off because nobody could see one.
             // (Opening the lid lights the built-in display without any help.)
-            if conditions.lidIsShut, conditions.externalDisplayInUse, !conditions.isLit { display.wakeDisplays() }
+            if wasAlone, !isAlone, conditions.lidIsShut, conditions.externalDisplayInUse, !conditions.isLit {
+                display.wakeDisplays()
+            }
         }
-        if isAlone, conditions.isLit { turnOff() }
+        if mode == .displayOff, conditions.isLit { turnOff() }
     }
 
     /// Call when displays came, went or woke up. A screen that is back counts at once,

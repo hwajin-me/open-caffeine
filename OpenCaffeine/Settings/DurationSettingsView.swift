@@ -31,6 +31,15 @@ struct DurationSettingsView: View {
                     subtitle: "When off, the display can sleep while your Mac stays awake.",
                     isOn: $settings.keepDisplayAwake
                 )
+                if LidMonitor.hasLid {
+                    SettingsToggle(
+                        "Don't lock with the lid closed",
+                        subtitle: "With \u{201C}Stay awake with lid closed\u{201D}, the display goes dark "
+                            + "instead of off, so your Mac stays unlocked. Anyone who opens it can use it.",
+                        isOn: $settings.keepUnlockedWithLidClosed
+                    )
+                    .disabled(!settings.stayAwakeWithLidClosed)
+                }
                 SettingsToggle(
                     "Dim displays when idle",
                     subtitle: "Darkens every display during a session until you use your Mac.",

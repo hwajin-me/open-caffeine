@@ -12,23 +12,29 @@ final class LidSimulationTests: XCTestCase {
                 for onPower in [false, true] {
                     for lidMode in [false, true] {
                         for dims in [false, true] {
-                            for event in LidTestMac.Event.allCases {
-                                let mac = LidTestMac(screen: screen, onPower: onPower, lidMode: lidMode, dims: dims)
-                                if shut { mac.perform(.moveLid) }
-                                mac.settle()
-                                let name = "shut \(shut), \(screen), AC \(onPower), lid mode \(lidMode), dims \(dims)"
-                                check(mac, "\(name), before")
-                                mac.perform(event)
-                                mac.settle()
-                                check(mac, "\(name), \(event)")
-                                count += 1
+                            for unlocked in [false, true] {
+                                for event in LidTestMac.Event.allCases {
+                                    let mac = LidTestMac(
+                                        screen: screen, onPower: onPower, lidMode: lidMode, dims: dims,
+                                        staysUnlocked: unlocked
+                                    )
+                                    if shut { mac.perform(.moveLid) }
+                                    mac.settle()
+                                    let name = "shut \(shut), \(screen), AC \(onPower), lid mode \(lidMode), "
+                                        + "dims \(dims), unlocked \(unlocked)"
+                                    check(mac, "\(name), before")
+                                    mac.perform(event)
+                                    mac.settle()
+                                    check(mac, "\(name), \(event)")
+                                    count += 1
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        XCTAssertEqual(count, 2 * 3 * 2 * 2 * 2 * LidTestMac.Event.allCases.count)
+        XCTAssertEqual(count, 2 * 3 * 2 * 2 * 2 * 2 * LidTestMac.Event.allCases.count)
     }
 
     private func check(_ mac: LidTestMac, _ name: String) {
@@ -37,12 +43,17 @@ final class LidSimulationTests: XCTestCase {
         XCTAssertEqual(mac.control.hasMarker, held, "marker: \(name)")
         XCTAssertEqual(mac.isAsleep, mac.isShut && !held && !mac.inClosedDisplayMode, "asleep: \(name)")
         guard !mac.isAsleep else { return }
-        if mac.isShut, mac.screen != .monitor {
+        if mac.isShut, mac.screen != .monitor, mac.staysUnlocked {
+            // Kept on, so the Mac doesn't lock, and dark. Once the app is gone the lid
+            // alone keeps the panel dark; the guard has its brightness back.
+            XCTAssertTrue(mac.isLit, "turned off, which locks the Mac: \(name)")
+            if mac.appIsAlive { XCTAssertEqual(mac.displays.level("a"), 0, "glowing under the lid: \(name)") }
+        } else if mac.isShut, mac.screen != .monitor {
             XCTAssertFalse(mac.isLit, "glowing under the lid: \(name)")
         } else {
             XCTAssertTrue(mac.isLit, "turned off under somebody's eyes: \(name)")
         }
-        if !mac.dimmer.isDimmed || !mac.appIsAlive {
+        if !mac.dimmer.isDimmed || !mac.appIsAlive, !(mac.isShut && mac.staysUnlocked && mac.appIsAlive) {
             XCTAssertEqual(mac.displays.level("a"), 0.8, "left dark: \(name)")
         }
     }
@@ -74,6 +85,7 @@ private final class LidTestMac {
     private(set) var lidMode: Bool
     private var onPower: Bool
     private let dims: Bool
+    let staysUnlocked: Bool
     private var lastInput: TimeInterval
 
     var inClosedDisplayMode: Bool { isShut && screen == .monitor && onPower }
@@ -105,13 +117,14 @@ private final class LidTestMac {
                     online: [OnlineDisplay(isBuiltIn: true)] + others, monitorAttached: screen == .monitor
                 ),
                 keepsMacAwake: lid.state.keepsMacAwake,
-                isLit: isLit
+                isLit: isLit,
+                staysUnlocked: staysUnlocked
             )
         },
         display: self,
         clock: { [unowned self] in time.now },
         schedule: time.schedule,
-        onChange: { [unowned self] in if $0 { dimmer.block(.shutLid) } else { dimmer.unblock(.shutLid) } }
+        onChange: { [unowned self] in dimmer.shutLidChanged(to: $0) }
     )
     lazy var dimmer = DisplayDimmer(
         conditions: { [unowned self] in
@@ -128,11 +141,12 @@ private final class LidTestMac {
         schedule: time.schedule
     )
 
-    init(screen: Screen, onPower: Bool, lidMode: Bool, dims: Bool) {
+    init(screen: Screen, onPower: Bool, lidMode: Bool, dims: Bool, staysUnlocked: Bool) {
         self.screen = screen
         self.onPower = onPower
         self.lidMode = lidMode
         self.dims = dims
+        self.staysUnlocked = staysUnlocked
         lastInput = time.now
         startHelper()
         core.connectionOpened()

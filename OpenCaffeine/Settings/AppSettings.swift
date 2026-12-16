@@ -25,6 +25,7 @@ final class AppSettings: ObservableObject {
         case dimDelayMinutes
         case ignoreAutomationInput
         case syncWithICloud
+        case keepUnlockedWithLidClosed
     }
 
     // Default values live in `init`, where the backing store is chosen.
@@ -41,6 +42,9 @@ final class AppSettings: ObservableObject {
     @AppStorage var keepDisplayAwake: Bool
     /// MacBooks: keep working with the lid closed while a session runs (needs the helper).
     @AppStorage var stayAwakeWithLidClosed: Bool
+    /// Under a shut lid the display is darkened rather than turned off, so the Mac
+    /// doesn't lock. Not synced: whether to leave a Mac unlocked is that Mac's call.
+    @AppStorage var keepUnlockedWithLidClosed: Bool
     /// App appearance override: "auto" (default), "light", or "dark".
     @AppStorage var appearanceModeRaw: String
     /// Software-update preferences, applied by `UpdaterService`.
@@ -73,6 +77,9 @@ final class AppSettings: ObservableObject {
         _hideCountdownSeconds = AppStorage(wrappedValue: false, Key.hideCountdownSeconds, store: store)
         _keepDisplayAwake = AppStorage(wrappedValue: true, Key.keepDisplayAwake, store: store)
         _stayAwakeWithLidClosed = AppStorage(wrappedValue: false, Key.stayAwakeWithLidClosed, store: store)
+        _keepUnlockedWithLidClosed = AppStorage(
+            wrappedValue: false, Key.keepUnlockedWithLidClosed, store: store
+        )
         _appearanceModeRaw = AppStorage(wrappedValue: AppearanceMode.auto.rawValue, Key.appearanceMode, store: store)
         _autoCheckUpdates = AppStorage(wrappedValue: true, Key.autoCheckUpdates, store: store)
         _updateChannelRaw = AppStorage(wrappedValue: UpdateChannel.stable.rawValue, Key.updateChannel, store: store)

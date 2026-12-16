@@ -80,6 +80,8 @@ final class DisplayDimmer {
     /// Displays that just connected need a moment before their brightness can be trusted.
     static let settleTime: TimeInterval = 1
     static let assertionRetry: TimeInterval = 60
+    /// Idle time after which a display kept on under a shut lid goes dark again.
+    static let shutLidDelay: TimeInterval = 5
     /// While lighting up, how often to see whether the backlight is back.
     static let revealInterval: TimeInterval = 1.0 / 30
     /// The longest the cover waits for the backlight, which may be faded in by another app.
@@ -143,7 +145,8 @@ final class DisplayDimmer {
     /// Call after the session, the switch or the delay changed.
     func refresh() {
         let conditions = conditions()
-        let wanted = (conditions.enabled || dimmedOnRequest) && conditions.sessionActive
+        let keptDark = shutLidMode == .keptUnlocked
+        let wanted = (conditions.enabled || dimmedOnRequest || keptDark) && conditions.sessionActive
         guard wanted, blockers.isEmpty else {
             check.cancel()
             watchingSince = nil
@@ -177,6 +180,27 @@ final class DisplayDimmer {
         dimmedOnRequest = true
         if !isDimmed { goDark(look()) }
     }
+
+    /// The lid is shut and nobody can see a screen (see `ShutLidMode`). A display turned
+    /// off has nothing to dim, and the assertion held for dimming would keep it lit. One
+    /// kept on, so the Mac doesn't lock, goes dark as with Dim Now until the lid opens,
+    /// a monitor comes, or someone uses the Mac.
+    func shutLidChanged(to mode: ShutLidMode) {
+        let wasKeptUnlocked = shutLidMode == .keptUnlocked
+        shutLidMode = mode
+        switch mode {
+        case .displayOff:
+            block(.shutLid)
+        case .keptUnlocked:
+            unblock(.shutLid)
+            dimNow()
+        case .notAlone:
+            unblock(.shutLid)
+            if wasKeptUnlocked { userIsBack() }
+        }
+    }
+
+    private var shutLidMode = ShutLidMode.notAlone
 
     /// Someone is at the Mac without having touched a key: they opened the lid.
     func userIsBack() {
@@ -214,7 +238,9 @@ final class DisplayDimmer {
         guard let watchingSince else { return }
         let sample = look()
         let idle = sample.idle
-        let remaining = conditions().delay - min(idle.hardware, clock() - watchingSince)
+        // Under a shut lid kept unlocked, dark again soon after a key lit it.
+        let delay = shutLidMode == .keptUnlocked ? Self.shutLidDelay : conditions().delay
+        let remaining = delay - min(idle.hardware, clock() - watchingSince)
         guard remaining <= 0 else {
             return check.after(max(remaining, 0.5)) { [weak self] in self?.dimIfIdle() }
         }

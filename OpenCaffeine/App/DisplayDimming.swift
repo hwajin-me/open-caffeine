@@ -74,10 +74,14 @@ final class DisplayDimming {
         if !closed { dimmer.userIsBack() }
     }
 
-    /// The lid is shut and nobody can see a screen, so there is nothing to dim, and
-    /// the display assertion held for dimming would keep the built-in one lit.
-    func setShutLid(_ isShut: Bool) {
-        if isShut { dimmer.block(.shutLid) } else { dimmer.unblock(.shutLid) }
+    /// The lid is shut and nobody can see a screen. When the display is turned off
+    /// there is nothing to dim, and the display assertion held for dimming would keep
+    /// the built-in one lit. When it is kept on (so the Mac doesn't lock), it goes dark
+    /// as with Dim Now, until the lid opens or someone uses the Mac.
+    func setShutLid(_ mode: ShutLidMode) {
+        // As for Dim Now: the backlight goes down only with the guard there to bring it back.
+        if mode == .keptUnlocked { registrar.sync(wanted: true) }
+        dimmer.shutLidChanged(to: mode)
     }
 
     func appWillTerminate() {

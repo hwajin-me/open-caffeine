@@ -49,6 +49,45 @@ final class DisplayDimmerTests: XCTestCase {
         XCTAssertFalse(assertion.isActive, line: line)
     }
 
+
+    // MARK: A shut lid kept unlocked
+
+    /// The display stays on (turning it off would lock the Mac) and goes dark at once,
+    /// even with dimming switched off; opening the lid lights it.
+    func testAShutLidKeptUnlockedIsDarkUntilTheLidOpens() {
+        conditions.enabled = false
+        dimmer.refresh()
+        dimmer.shutLidChanged(to: .keptUnlocked)
+        time.advance(by: 1)
+        assertDark()
+        time.advance(by: 3600)
+        assertDark()
+        dimmer.shutLidChanged(to: .notAlone)
+        time.advance(by: 2)
+        assertLit()
+    }
+
+    /// A key on an external keyboard lights it; nobody can see it, so it is dark again soon.
+    func testAShutLidKeptUnlockedGoesDarkAgainAfterInput() {
+        dimmer.shutLidChanged(to: .keptUnlocked)
+        time.advance(by: 1)
+        lastInput = time.now
+        time.advance(by: 1)
+        XCTAssertFalse(dimmer.isDimmed)
+        time.advance(by: DisplayDimmer.shutLidDelay + 1)
+        assertDark()
+    }
+
+    /// Turned off: nothing to dim, and no assertion to keep it lit.
+    func testAShutLidTurnedOffIsNotDimmed() {
+        startAndDim()
+        dimmer.shutLidChanged(to: .displayOff)
+        time.advance(by: 2)
+        assertLit()
+        dimmer.shutLidChanged(to: .notAlone)
+        XCTAssertFalse(dimmer.isDimmed)
+    }
+
     // MARK: Going dark
 
     func testWaitsForExactlyTheRestOfTheDelay() {
