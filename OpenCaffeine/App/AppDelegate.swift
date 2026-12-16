@@ -269,6 +269,11 @@ extension AppDelegate {
 
     private func installLidMode() {
         guard hasLid else { return }
+        // The switch is on but the helper isn't registered (a failed re-registration,
+        // or a reinstall): register it again rather than wait for the user to notice.
+        if settings.stayAwakeWithLidClosed, lidHelper.isUnregistered {
+            lidHelper.registerInBackground()
+        }
         lidHelper.onInterrupted = { [weak self] in self?.lidSleep.helperInterrupted() }
         lidHelper.onInvalidated = { [weak self] in self?.lidSleep.helperInvalidated() }
         // The main queue, not `RunLoop.main`: that waits while a dialog is open (e.g.

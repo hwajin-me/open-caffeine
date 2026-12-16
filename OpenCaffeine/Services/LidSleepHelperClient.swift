@@ -65,20 +65,36 @@ final class LidSleepHelperClient: SleepDisabling {
         // Invalidating reports through `onInvalidated`, like any lost connection.
         connection?.invalidate()
         guard reregister else { return }
-        // Off the main queue: launchd may take its time stopping and starting the job.
-        // A request sent meanwhile fails or times out and is retried with backoff.
+        // launchd keeps the program path from when the helper was registered;
+        // registering from this copy of the app points it here again.
+        registerInBackground(unregisteringFirst: true)
+    }
+
+    /// Off the main queue: launchd may take its time stopping and starting the job; a
+    /// request sent meanwhile fails or times out and is retried with backoff. Right
+    /// after an unregister, launchd can refuse the register ("Operation not permitted"),
+    /// so it is tried again for about half a minute. The approval poller notices once
+    /// it went through.
+    func registerInBackground(unregisteringFirst: Bool = false) {
         DispatchQueue.global(qos: .utility).async { [self] in
-            do {
-                // launchd keeps the program path from when the helper was registered;
-                // registering from this copy of the app points it here again.
-                try service.unregister()
-            } catch {
-                log.error("Helper unregister before re-registering failed: \(String(describing: error), privacy: .public)")
+            if unregisteringFirst {
+                do {
+                    try service.unregister()
+                } catch {
+                    log.error("Helper unregister before re-registering failed: \(String(describing: error), privacy: .public)")
+                }
             }
-            let result = register()
-            log.notice("Helper registered again: \(String(describing: result), privacy: .public)")
+            var result = register()
+            for delay: TimeInterval in [1, 2, 4, 8, 16] where result == .failed {
+                Thread.sleep(forTimeInterval: delay)
+                result = register()
+            }
+            log.notice("Helper registered: \(String(describing: result), privacy: .public)")
         }
     }
+
+    /// Whether the helper isn't registered at all (not merely awaiting approval).
+    var isUnregistered: Bool { service.status == .notRegistered || service.status == .notFound }
 
     /// The helper still running is from the app copy this one replaced (an update kept
     /// it alive to hold sleep across the relaunch): its code on disk changed under it, so
