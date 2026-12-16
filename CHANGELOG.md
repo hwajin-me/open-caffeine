@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version replaced was kept running to hold sleep across the relaunch, but with its
   code on disk replaced it failed the app's signature check: every request was refused
   until the Mac restarted. The app now has launchd replace that helper with its own.
+- When the helper has to be registered again, a refusal right after removing the old
+  one is retried, and at launch the helper is registered again if the switch is on but
+  it went missing.
 
 ## [1.5.7] - 2026-12-16
 
