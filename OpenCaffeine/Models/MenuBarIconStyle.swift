@@ -5,6 +5,7 @@ import Foundation
 /// preferences, so never rename them. Cases are in the picker's reading order.
 enum MenuBarIconStyle: String, CaseIterable, Identifiable {
     case macBook
+    case sunrise
     case outlineMug
     case outlineToGo
     case outlineSaucer
@@ -29,6 +30,7 @@ enum MenuBarIconStyle: String, CaseIterable, Identifiable {
         case .coffeeType1: return "Solid Mug"
         case .coffeeType2: return "Solid To-Go"
         case .coffeeType3: return "Solid Saucer"
+        case .sunrise: return "Sunrise"
         }
     }
 }

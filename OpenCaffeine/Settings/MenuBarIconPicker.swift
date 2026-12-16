@@ -5,7 +5,7 @@ import SwiftUI
 struct MenuBarIconPicker: View {
     @Binding var selection: MenuBarIconStyle
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
         LazyVGrid(columns: columns, spacing: 8) {

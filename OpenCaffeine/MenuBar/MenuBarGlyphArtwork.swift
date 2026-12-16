@@ -27,6 +27,7 @@ struct MenuBarGlyphArtwork {
         case .coffeeType1: addSolidMug(isAwake: icon.isAwake)
         case .coffeeType2: addSolidToGo(isAwake: icon.isAwake)
         case .coffeeType3: addSolidSaucer(isAwake: icon.isAwake)
+        case .sunrise: addSunrise(isAwake: icon.isAwake)
         }
     }
 
@@ -111,6 +112,40 @@ struct MenuBarGlyphArtwork {
         lid.addLine(to: CGPoint(x: 12.25, y: 2.75))
         lid.addLine(to: CGPoint(x: 13, y: 5.5))
         strokes.append(Stroke(path: lid, width: Self.outline))
+    }
+
+    /// The app icon's cup with the sun rising above it: hollow when idle; when awake
+    /// both fill and the sun sends out its rays.
+    private mutating func addSunrise(isAwake: Bool) {
+        let rim: CGFloat = 9.75
+        let sunCenter = CGPoint(x: 7.5, y: 7.5)
+        let sunRadius: CGFloat = 2.75  // outer edges on whole points: 4, 11 and 4
+        let sun = CGMutablePath()
+        sun.move(to: CGPoint(x: sunCenter.x - sunRadius, y: sunCenter.y))
+        sun.addArc(center: sunCenter, radius: sunRadius, startAngle: .pi, endAngle: 0, clockwise: false)
+        sun.closeSubpath()
+        strokes.append(Stroke(path: sun, width: Self.outline))
+
+        let cup = CGMutablePath()
+        cup.move(to: CGPoint(x: 2.75, y: rim))
+        cup.addLine(to: CGPoint(x: 12.25, y: rim))
+        cup.addLine(to: CGPoint(x: 12.25, y: 11.75))
+        cup.addQuadCurve(to: CGPoint(x: 8.75, y: 15.25), control: CGPoint(x: 12.25, y: 15.25))
+        cup.addLine(to: CGPoint(x: 6.25, y: 15.25))
+        cup.addQuadCurve(to: CGPoint(x: 2.75, y: 11.75), control: CGPoint(x: 2.75, y: 15.25))
+        cup.closeSubpath()
+        addOutlineCup(cup, isAwake: isAwake)
+        addHandle(atX: 12.25, top: 11.25, bottom: 13.75, reach: 4.4)
+
+        guard isAwake else { return }
+        fills.append(sun)
+        let rays = CGMutablePath()
+        for degrees in [-135.0, -90.0, -45.0] {
+            let angle = CGFloat(degrees) * .pi / 180
+            rays.move(to: CGPoint(x: sunCenter.x + 4.5 * cos(angle), y: sunCenter.y + 4.5 * sin(angle)))
+            rays.addLine(to: CGPoint(x: sunCenter.x + 5.875 * cos(angle), y: sunCenter.y + 5.875 * sin(angle)))
+        }
+        strokes.append(Stroke(path: rays, width: 1.25))
     }
 
     private static let outline: CGFloat = 1.5

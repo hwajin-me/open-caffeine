@@ -10,7 +10,7 @@ final class MenuBarIconStyleTests: XCTestCase {
 
     func testStoredRawValuesNeverChange() {
         XCTAssertEqual(MenuBarIconStyle.allCases.map(\.rawValue), [
-            "macBook", "outlineMug", "outlineToGo", "outlineSaucer",
+            "macBook", "sunrise", "outlineMug", "outlineToGo", "outlineSaucer",
             "dot", "coffeeType1", "coffeeType2", "coffeeType3"
         ])
     }
