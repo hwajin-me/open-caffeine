@@ -12,9 +12,12 @@ final class AppLaunchLogicTests: XCTestCase {
     }
 
     func testWakesAsleepDisplaysOnlyForAStartedDisplayKeepingSession() {
-        func wakes(_ started: Bool, _ keeps: Bool, _ asleep: Bool, _ nobodySees: Bool) -> Bool {
+        func wakes(
+            _ started: Bool, _ keeps: Bool, _ asleep: Bool, _ nobodySees: Bool, idle: TimeInterval = 5
+        ) -> Bool {
             AppLaunchLogic.wakesDisplays(
-                started: started, keepsDisplayAwake: keeps, displaysAsleep: asleep, nobodySees: nobodySees
+                started: started, keepsDisplayAwake: keeps, displaysAsleep: asleep, nobodySees: nobodySees,
+                idleSeconds: idle
             )
         }
         XCTAssertTrue(wakes(true, true, true, false))
@@ -22,6 +25,9 @@ final class AppLaunchLogicTests: XCTestCase {
         XCTAssertFalse(wakes(true, false, true, false), "the display may sleep")
         XCTAssertFalse(wakes(false, true, true, false), "no session")
         XCTAssertFalse(wakes(true, true, true, true), "shut lid, no external display")
+        XCTAssertFalse(wakes(true, true, true, false, idle: 3600), "nobody there: an update relaunch overnight")
+        XCTAssertFalse(wakes(true, true, true, false, idle: AppLaunchLogic.recentUseWindow))
+        XCTAssertTrue(wakes(true, true, true, false, idle: AppLaunchLogic.recentUseWindow - 1))
     }
 
     func testLaunchSessionStartsOnlyWhenWantedAndTheBatteryAllows() {

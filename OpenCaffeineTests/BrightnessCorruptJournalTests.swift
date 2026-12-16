@@ -81,6 +81,25 @@ final class BrightnessCorruptJournalTests: XCTestCase {
         XCTAssertTrue(journal.isCorrupt)
     }
 
+    /// Set aside, but the recovered journal can't be written: the displays are lit right away.
+    func testARecoveredJournalThatCantBeWrittenStillLightsTheDisplays() {
+        journal.saveFails = true
+        journal.backup = BrightnessJournal(owner: "old", displays: [entry("a", 0.7)])
+        core.start()
+        time.advance(by: 3)
+        XCTAssertEqual(journal.setAsideCount, 1)
+        XCTAssertEqual(displays.level("a"), 0.7)
+        XCTAssertEqual(displays.level("b"), 0.4)
+    }
+
+    /// A display whose level can't be read is taken as dark: it may be the one left black.
+    func testADisplayWithAnUnreadableLevelGetsAnEntryToo() {
+        displays.screens["b"]?.isReadable = false
+        core.connected(1)
+        _ = core.arm(owner: "app", generation: 1, displays: [], by: 1)
+        XCTAssertEqual(Set(journal.stored?.displays.map(\.id) ?? []), ["a", "b"])
+    }
+
     /// A journal that can't be read for the moment is no corrupt one: it stays as it is.
     func testAJournalUnreadableForTheMomentIsNotSetAside() {
         journal.isCorruptOnDisk = false

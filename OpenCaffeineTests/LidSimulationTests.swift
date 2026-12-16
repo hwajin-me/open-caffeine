@@ -247,6 +247,8 @@ extension LidTestMac: SleepDisabling, SystemSleeping, DisplaySleeping {
         completion(core.request(disabled, by: connection))
     }
 
+    func recover(reregister: Bool) {}  // replies come right away: nothing to time out
+
     func sleepNow() throws { isAsleep = true }
     func sleepDisplayNow() throws { isLit = false }
     func wakeDisplays() { isLit = true }

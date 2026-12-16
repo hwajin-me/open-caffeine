@@ -25,6 +25,13 @@ final class MockSleepDisabler: SleepDisabling {
         }
     }
 
+    /// Every `recover(reregister:)` call, in order.
+    private(set) var recoveries: [Bool] = []
+
+    func recover(reregister: Bool) {
+        recoveries.append(reregister)
+    }
+
     /// Delivers the oldest held reply.
     func reply(_ accepted: Bool) {
         guard !pending.isEmpty else { return XCTFail("nothing was asked") }

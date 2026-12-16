@@ -177,7 +177,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 keepsDisplayAwake: settings.keepDisplayAwake,
                 displaysAsleep: PMSetDisplaySleeper.anyDisplayAsleep(),
                 // Read here: lid mode hasn't looked at the lid yet this early.
-                nobodySees: Clamshell.current()?.closed == true && !LidMonitor.externalDisplayInUse()
+                nobodySees: Clamshell.current()?.closed == true && !LidMonitor.externalDisplayInUse(),
+                idleSeconds: IdleTime.current().hardware
             ) {
                 PMSetDisplaySleeper().wakeDisplays()
             }

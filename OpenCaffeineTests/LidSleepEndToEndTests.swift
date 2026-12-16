@@ -85,6 +85,8 @@ final class LidSleepEndToEndTests: XCTestCase {
 private final class InProcessHelper: SleepDisabling {
     private let core: SleepHelperCore
 
+    func recover(reregister: Bool) {}  // replies come right away: nothing to time out
+
     init(core: SleepHelperCore) {
         self.core = core
     }

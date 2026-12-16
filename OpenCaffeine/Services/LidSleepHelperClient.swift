@@ -57,6 +57,25 @@ final class LidSleepHelperClient: SleepDisabling {
         helper.setSleepDisabled(disabled, withReply: finish)
     }
 
+    func recover(reregister: Bool) {
+        // Invalidating reports through `onInvalidated`, like any lost connection.
+        connection?.invalidate()
+        guard reregister else { return }
+        // Off the main queue: launchd may take its time stopping and starting the job.
+        // A request sent meanwhile fails or times out and is retried with backoff.
+        DispatchQueue.global(qos: .utility).async { [self] in
+            do {
+                // launchd keeps the program path from when the helper was registered;
+                // registering from this copy of the app points it here again.
+                try service.unregister()
+            } catch {
+                log.error("Helper unregister before re-registering failed: \(String(describing: error), privacy: .public)")
+            }
+            let result = register()
+            log.notice("Helper registered again: \(String(describing: result), privacy: .public)")
+        }
+    }
+
     /// Only if there is a connection: without one the helper holds nothing for this app.
     func expectRelaunch() {
         (connection?.remoteObjectProxy as? LidSleepHelperProtocol)?.expectRelaunch()

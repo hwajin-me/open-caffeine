@@ -7,7 +7,13 @@ import os.log
 protocol SleepDisabling: AnyObject {
     /// `completion` runs on the main queue with whether macOS now matches the request.
     func setSleepDisabled(_ disabled: Bool, completion: @escaping (Bool) -> Void)
+    /// A request got no answer at all: launchd may be unable to start the helper (its
+    /// registration can point at an app copy that is gone, while SMAppService still
+    /// says `.enabled`). Drop the connection; with `reregister`, also register the
+    /// helper again from this app so launchd finds its program.
+    func recover(reregister: Bool)
 }
+
 
 /// Seam over "put the Mac to sleep now". The live implementation lives in `SystemAdapters`.
 protocol SystemSleeping {
@@ -64,6 +70,15 @@ final class LidSleepController: ObservableObject {
     /// How many times to look: a helper being stopped may take 30 s to put sleep back.
     private static let maxLidChecks = 12
     private var lidCheckPending = false
+    /// How long a request may go unanswered. launchd that can't start the helper
+    /// answers neither with a reply nor an error, and one request at a time would
+    /// then hold every later one back for good.
+    static let replyTimeout: TimeInterval = 15
+    /// Unanswered requests in a row before the helper is registered again.
+    static let timeoutsBeforeReregister = 2
+    private var timeouts = 0
+    /// Registering again once per run: a second time won't fix what the first didn't.
+    private var reregistered = false
 
     init(
         conditions: @escaping () -> LidSleepConditions,
@@ -122,6 +137,13 @@ final class LidSleepController: ObservableObject {
     func helperInvalidated() {
         let mayHaveHeld = mayHold
         confirmed = nil
+        if let value = inFlight {
+            // Its reply may still be queued, but the hold it confirms went with the
+            // connection. Count it as failed, so a helper that keeps refusing the
+            // connection is retried with backoff, not in a loop.
+            requestID += 1
+            finish(value, accepted: false)
+        }
         refresh()
         guard mayHaveHeld, !lidCheckPending else { return }
         scheduleLidCheck(checksLeft: Self.maxLidChecks)
@@ -170,8 +192,29 @@ final class LidSleepController: ObservableObject {
         requestID += 1
         helper.setSleepDisabled(value) { [weak self, requestID] accepted in
             guard let self, requestID == self.requestID else { return }
+            timeouts = 0
             finish(value, accepted: accepted)
         }
+        // Only for a reply still to come: one that came right away needs no watch.
+        let sent = requestID
+        guard inFlight == value, sent == requestID else { return }
+        schedule(Self.replyTimeout) { [weak self] in
+            guard let self, sent == requestID, inFlight == value else { return }
+            replyTimedOut(value)
+        }
+    }
+
+    private func replyTimedOut(_ value: Bool) {
+        timeouts += 1
+        self.requestID += 1  // a late reply is to a request given up on
+        let reregister = !reregistered && timeouts >= Self.timeoutsBeforeReregister
+        log.error("""
+            Helper didn't answer disablesleep=\(value, privacy: .public) within \
+            \(Self.replyTimeout, privacy: .public) s (\(self.timeouts)x)\(reregister ? "; registering it again" : "")
+            """)
+        if reregister { reregistered = true }
+        helper.recover(reregister: reregister)
+        finish(value, accepted: false)
     }
 
     private func finish(_ value: Bool, accepted: Bool) {

@@ -220,4 +220,56 @@ final class LidSleepControllerTests: XCTestCase {
         runScheduled()
         XCTAssertEqual(helper.requests, [true, false], "one release to be sure, then nothing more")
     }
+
+    // MARK: A helper that never answers
+
+    /// launchd that can't start the helper (stale registration) answers neither with a
+    /// reply nor an error: the request must not hold every later one back.
+    func testAnUnansweredRequestTimesOutAndIsRetried() {
+        helper.defersReplies = true
+        controller.refresh()
+        XCTAssertEqual(scheduled.map(\.delay), [LidSleepController.replyTimeout])
+        runScheduled()
+        XCTAssertEqual(controller.state, .unavailable, "says lid-close sleep isn't blocked")
+        XCTAssertEqual(helper.recoveries, [false], "drops the connection first")
+        runScheduled()  // the retry
+        XCTAssertEqual(helper.requests, [true, true])
+        helper.reply(true)  // the reply to the request given up on
+        XCTAssertEqual(controller.state, .unavailable, "a late reply to an abandoned request counts for nothing")
+        helper.reply(true)
+        XCTAssertEqual(controller.state, .active)
+    }
+
+    func testRegistersTheHelperAgainOnceAfterRepeatedSilence() {
+        helper.defersReplies = true
+        controller.refresh()
+        for _ in 0..<8 { runScheduled() }
+        XCTAssertEqual(helper.recoveries.filter { $0 }.count, 1, "registered again once per run")
+        XCTAssertEqual(helper.recoveries.prefix(2), [false, true])
+    }
+
+    func testAnAnsweredRequestLeavesNoTimeoutBehind() {
+        helper.defersReplies = true
+        controller.refresh()
+        helper.reply(true)
+        runScheduled()
+        XCTAssertEqual(controller.state, .active)
+        XCTAssertEqual(helper.recoveries, [])
+        XCTAssertEqual(helper.requests, [true])
+    }
+
+    /// The connection went away with a request on the wire: a reply still queued from
+    /// it can't confirm a hold that went with the connection.
+    func testAReplyFromALostConnectionDoesNotConfirmTheHold() {
+        helper.defersReplies = true
+        controller.refresh()
+        controller.helperInvalidated()
+        XCTAssertNotEqual(controller.state, .active)
+        helper.reply(true)  // queued before the invalidation reached the app
+        XCTAssertNotEqual(controller.state, .active)
+        runScheduled()  // the retry, with backoff
+        XCTAssertEqual(helper.requests, [true, true])
+        helper.reply(true)
+        XCTAssertEqual(controller.state, .active)
+    }
 }

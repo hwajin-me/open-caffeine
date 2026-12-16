@@ -219,7 +219,7 @@ extension LidSleepControllerTests {
         XCTAssertEqual(helper.requests, [true, true], "asked again right away")
         helper.reply(false)  // the first request's error
         XCTAssertEqual(controller.state, .off)
-        XCTAssertTrue(scheduled.isEmpty)
+        XCTAssertTrue(scheduled.allSatisfy { $0.delay == LidSleepController.replyTimeout }, "no retry, only reply watches")
         helper.reply(true)
         XCTAssertEqual(controller.state, .active)
     }

@@ -24,12 +24,19 @@ enum AppLaunchLogic {
     /// Whether to wake the displays after the launch session started. Its display
     /// assertion keeps a lit display on but doesn't light one already asleep, so
     /// without this "Awake" would sit behind a dark, locked screen.
-    /// A shut lid with no external display in use has no screen to wake.
+    /// A shut lid with no external display in use has no screen to wake, and nobody
+    /// to wake it for when the Mac has gone unused for a while (an update relaunching
+    /// the app overnight): the session keeps the Mac awake either way, and the user's
+    /// first touch lights the screen.
     static func wakesDisplays(
-        started: Bool, keepsDisplayAwake: Bool, displaysAsleep: Bool, nobodySees: Bool
+        started: Bool, keepsDisplayAwake: Bool, displaysAsleep: Bool, nobodySees: Bool,
+        idleSeconds: TimeInterval
     ) -> Bool {
-        started && keepsDisplayAwake && displaysAsleep && !nobodySees
+        started && keepsDisplayAwake && displaysAsleep && !nobodySees && idleSeconds < recentUseWindow
     }
+
+    /// How recently the Mac must have been used for the launch session to wake its displays.
+    static let recentUseWindow: TimeInterval = 120
 
     /// True when the app was launched only to host the unit tests. Its normal
     /// startup (menu-bar item, global hot key, updater, login item) would then run
