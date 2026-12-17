@@ -216,6 +216,7 @@ final class DisplayDimmer {
     /// sleep, a KVM switch), which must not light up a room at night; somebody who did
     /// plug it in is at the Mac, and any key or touch lights everything.
     func displaysDidChange() {
+        brightness.displaysDidChange()
         if isCovered { cover.show() }
         if isDimmed { brightness.forgetAbsentDisplays() }
         settle.after(Self.settleTime) { [weak self] in

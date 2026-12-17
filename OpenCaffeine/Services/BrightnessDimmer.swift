@@ -116,7 +116,7 @@ final class BrightnessDimmer {
         darkCheck = Rescheduler(schedule)
         reread = Rescheduler(schedule)
         reclaim = Rescheduler(schedule)
-        leftovers = BrightnessRestorer(journal: journal, control: control, schedule: schedule)
+        leftovers = BrightnessRestorer(journal: journal, control: control, clock: clock, schedule: schedule)
         guardian.onLost = { [weak self] in self?.connectionLost() }
     }
 
@@ -197,6 +197,10 @@ final class BrightnessDimmer {
                   let level = control.brightness(of: display) else { return true }
             return level >= entry.level - Self.brightTolerance
         }
+    }
+
+    func displaysDidChange() {
+        leftovers.displaysDidChange()
     }
 
     /// At launch and when displays change: an earlier run may have left displays dark, or
@@ -334,7 +338,8 @@ final class BrightnessDimmer {
     /// - Parameter holdBright: This is the restore right after the dimming, see `pass`.
     private func restore(attempt: Int, holdBright: Bool = false) {
         guard !entries.isEmpty else { return releaseIfPending() }
-        entries = BrightnessRestoration.pass(entries, on: control, attempt: attempt, holdBright: holdBright)
+        entries = BrightnessRestoration.pass(entries, on: control, attempt: attempt, holdBright: holdBright,
+                                             keepConfirmed: leftovers.isReconnecting)
         guard !entries.isEmpty else { return releaseIfPending() }
         // The first passes are over well within the unrenewed lease. A display that takes
         // longer is the agent's as well, as it was before.

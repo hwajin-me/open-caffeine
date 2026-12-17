@@ -63,7 +63,8 @@ enum BrightnessRestoration {
     /// - Parameter holdBright: Only for the app's own restore right after the dimming: a
     ///   display lit to full in the first passes gets its level as well (`isTooBright`).
     static func pass(
-        _ entries: [DimmedDisplay], on control: BrightnessControlling, attempt: Int, holdBright: Bool = false
+        _ entries: [DimmedDisplay], on control: BrightnessControlling, attempt: Int, holdBright: Bool = false,
+        keepConfirmed: Bool = false
     ) -> [DimmedDisplay] {
         let online = control.displays()
         /// Each display speaks for one entry: two identical monitors that both got a new
@@ -80,7 +81,7 @@ enum BrightnessRestoration {
             if isTooDark(current, original: entry.level)
                 || (holdBright && attempt < holdPasses && isTooBright(current, original: entry.level)) {
                 control.setBrightness(entry.level, of: display)
-            } else if attempt >= 2 {
+            } else if attempt >= 2 && !keepConfirmed {
                 return nil
             }
             var entry = entry

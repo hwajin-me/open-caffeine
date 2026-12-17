@@ -269,6 +269,26 @@ final class DisplayDimmerTests: XCTestCase {
 
     // MARK: Connecting and disconnecting
 
+    func testSecondMonitorResetsFirstNearEndOfReconnectWindow() {
+        startAndDim()
+        displays.screens["a"]?.isOnline = false
+        displays.screens["b"]?.isOnline = false
+        lastInput = time.now
+        time.advance(by: 100)
+        guardian.isEnabled = false  // The app handles the journal itself on reconnect.
+        displays.screens["a"]?.isOnline = true
+        dimmer.displaysDidChange()
+        time.advance(by: 2.9)
+        XCTAssertEqual(displays.level("a"), 0.8)
+        displays.screens["a"]?.level = 0
+        displays.screens["b"]?.isOnline = true
+        dimmer.displaysDidChange()
+        time.advance(by: 1)
+        assertLit()
+        time.advance(by: 5)
+        XCTAssertNil(journal.stored)
+    }
+
     func testADisplayConnectedWhileDarkGoesDarkToo() {
         startAndDim()
         displays.screens["c"] = FakeDisplays.Screen(level: 0.9)

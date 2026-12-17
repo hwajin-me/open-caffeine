@@ -111,6 +111,25 @@ final class BrightnessAgentCoreTests: XCTestCase {
         XCTAssertEqual(displays.level("b"), 0, "dark on purpose")
     }
 
+    func testSecondConnectionRechecksTheFirstMonitorBeforeClearingJournal() {
+        core.start()
+        time.advance(by: 10)
+        journal.stored = BrightnessJournal(owner: "old", displays: [entry("a", 0.8), entry("b", 0.4)])
+        displays.screens["a"]?.level = 0
+        displays.screens["b"]?.level = 0
+        displays.screens["b"]?.isOnline = false
+        core.displaysDidChange()
+        time.advance(by: 2.9)
+        XCTAssertEqual(displays.level("a"), 0.8)
+        displays.screens["a"]?.level = 0
+        displays.screens["b"]?.isOnline = true
+        core.displaysDidChange()
+        XCTAssertEqual(displays.level("a"), 0.8)
+        XCTAssertEqual(displays.level("b"), 0.4)
+        time.advance(by: 4)
+        XCTAssertNil(journal.stored)
+    }
+
     func testAnUnreadableJournalIsNotWrittenOver() {
         journal.stored = BrightnessJournal(owner: "old", displays: [entry("away", 0.7)])
         journal.isUnreadable = true

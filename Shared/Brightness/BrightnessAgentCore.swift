@@ -61,7 +61,7 @@ final class BrightnessAgentCore {
         starting = Rescheduler(schedule)
         expiry = Rescheduler(schedule)
         ending = Rescheduler(schedule)
-        restorer = BrightnessRestorer(journal: journal, control: control, schedule: schedule)
+        restorer = BrightnessRestorer(journal: journal, control: control, clock: clock, schedule: schedule)
         restorer.onFinish = { [weak self] in self?.idleCheck() }
     }
 
@@ -129,6 +129,7 @@ final class BrightnessAgentCore {
 
     /// A display may be back whose entry is still waiting.
     func displaysDidChange() {
+        restorer.displaysDidChange()
         if lease == nil, !isStarting { restore() }
     }
 

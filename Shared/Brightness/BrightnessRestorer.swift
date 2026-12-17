@@ -10,6 +10,16 @@ import os.log
 final class BrightnessRestorer {
     var onFinish: (() -> Void)?
 
+    // A second monitor can reset the first one after it already read back bright.
+    // Keep both levels through the connection burst without delaying the first write.
+    private let clock: () -> TimeInterval
+    private var keepUntil: TimeInterval = -.infinity
+    var isReconnecting: Bool { clock() < keepUntil }
+
+    func displaysDidChange() {
+        keepUntil = clock() + 3
+    }
+
     private let journal: BrightnessJournalStoring
     private let control: BrightnessControlling
     private let next: Rescheduler
@@ -19,8 +29,10 @@ final class BrightnessRestorer {
     init(
         journal: BrightnessJournalStoring,
         control: BrightnessControlling,
+        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         schedule: @escaping Rescheduler.Scheduler
     ) {
+        self.clock = clock
         self.journal = journal
         self.control = control
         next = Rescheduler(schedule)
@@ -48,7 +60,8 @@ final class BrightnessRestorer {
     /// One pass over the journal; `true` once nothing is left in it.
     func isRestored(attempt: Int) -> Bool {
         guard var current = journal.load() ?? (rebuildIfCorrupt() ? journal.load() : nil) else { return true }
-        let left = BrightnessRestoration.pass(current.displays, on: control, attempt: attempt)
+        let left = BrightnessRestoration.pass(current.displays, on: control, attempt: attempt,
+                                              keepConfirmed: isActive && isReconnecting)
         if left != current.displays {
             current.displays = left
             // Failing here does no harm: an entry whose display is bright is ignored.
