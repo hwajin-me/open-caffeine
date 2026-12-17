@@ -8,7 +8,7 @@ session from the menu bar or keep your Mac awake until you stop it.
 **Requires macOS 26 (Tahoe) or later.** The universal app runs on Apple silicon and
 Intel Macs that support Tahoe.
 
-[Download the latest release](https://github.com/hwajin-me/open-caffeine/releases/latest) · [What's new in 1.4.1](https://github.com/hwajin-me/open-caffeine/releases/tag/v1.4.1)
+[Download the latest release](https://github.com/hwajin-me/open-caffeine/releases/latest) · [Release notes](CHANGELOG.md)
 
 <p align="center">
   <a href="https://www.producthunt.com/products/open-caffeine?utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-open-caffeine" target="_blank">
@@ -57,15 +57,25 @@ To update an existing Homebrew installation, run:
 brew upgrade --cask --greedy hwajin-me/open-caffeine/open-caffeine
 ```
 
-To reinstall the app while keeping your settings and lid helper approval, run:
+If Homebrew reports that the app is current but the menu or settings look
+different, check both the Homebrew receipt and the installed app:
+
+```bash
+brew list --cask --versions open-caffeine
+plutil -extract CFBundleIdentifier raw "/Applications/Open Caffeine.app/Contents/Info.plist"
+plutil -extract CFBundleShortVersionString raw "/Applications/Open Caffeine.app/Contents/Info.plist"
+```
+
+The direct download and Homebrew app use `com.opencaffeine.OpenCaffeine`.
+If another app occupies that path, quit it and move it to a backup location.
+A matching version number can cause Homebrew to skip an upgrade. To restore
+the Homebrew app without deleting its preferences, run:
 
 ```bash
 brew reinstall --cask hwajin-me/open-caffeine/open-caffeine
 ```
 
-Reopen **Open Caffeine** from Applications after the reinstall. The sunrise icon
-introduced in 1.4.1 appears in Finder and About. You can still choose a separate
-menu bar icon in Settings.
+Reopen **Open Caffeine** from Applications and repeat the checks above.
 
 For a manual install, download the ZIP from [GitHub Releases](https://github.com/hwajin-me/open-caffeine/releases/latest),
 extract it, and move **Open Caffeine.app** to `/Applications`. The app is signed

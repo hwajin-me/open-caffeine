@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.10] - 2026-12-17
+
+### Changed
+
+- Updated the release notes link and documented how to verify and restore
+  the Homebrew app when another build has the same version number.
+  App features are unchanged.
+
 ## [1.5.9] - 2026-12-16
 
 ### Added
@@ -347,7 +355,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.9...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.10...HEAD
+[1.5.10]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.9...v1.5.10
 [1.5.9]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.8...v1.5.9
 [1.5.8]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.7...v1.5.8
 [1.5.7]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.6...v1.5.7
