@@ -1,4 +1,4 @@
-<img src="OpenCaffeine/Resources/Assets.xcassets/AppGlyph.imageset/app-glyph@2x.png" width="96" height="96" align="right" alt="Sunrise behind a white coffee cup">
+<img src="OpenCaffeine/Resources/Assets.xcassets/AppGlyph.imageset/app-glyph@2x.png" width="96" height="96" align="right" alt="Open silver MacBook with a glowing blue display">
 
 # Open Caffeine
 

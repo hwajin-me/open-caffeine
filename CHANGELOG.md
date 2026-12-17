@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.11] - 2026-12-17
+
+### Changed
+
+- The new Liquid Glass app icon shows an open MacBook with a lit blue
+  display. It adapts to light, dark, clear and tinted appearances.
+  Your menu bar icon preference stays the same.
+
 ## [1.5.10] - 2026-12-17
 
 ### Changed
@@ -355,7 +363,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.10...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.11...HEAD
+[1.5.11]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.10...v1.5.11
 [1.5.10]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.9...v1.5.10
 [1.5.9]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.8...v1.5.9
 [1.5.8]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.7...v1.5.8

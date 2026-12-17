@@ -1,118 +1,130 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.30000,0.72000,1.00000,1.00000",
-      "display-p3:0.04000,0.31000,0.90000,1.00000"
+  "fill": {
+    "linear-gradient": [
+      "display-p3:0.16,0.27,0.44,1",
+      "display-p3:0.025,0.048,0.13,1"
     ],
-    "orientation" : {
-      "start" : { "x" : 0.5, "y" : 0 },
-      "stop" : { "x" : 0.5, "y" : 1 }
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 1
+      }
     }
   },
-  "groups" : [
+  "groups": [
     {
-      "blur-material" : 0.6,
-      "layers" : [
+      "layers": [
         {
-          "fill-specializations" : [
-            {
-              "value" : {
-                "linear-gradient" : [
-                  "display-p3:1.00000,1.00000,1.00000,1.00000",
-                  "display-p3:1.00000,1.00000,1.00000,0.97000"
-                ],
-                "orientation" : {
-                  "start" : { "x" : 0.5, "y" : 0 },
-                  "stop" : { "x" : 0.5, "y" : 1 }
-                }
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "linear-gradient" : [
-                  "display-p3:0.42000,0.72000,1.00000,1.00000",
-                  "display-p3:0.12000,0.42000,0.98000,1.00000"
-                ],
-                "orientation" : {
-                  "start" : { "x" : 0.5, "y" : 0 },
-                  "stop" : { "x" : 0.5, "y" : 1 }
-                }
-              }
-            }
-          ],
-          "glass" : true,
-          "image-name" : "cup.svg",
-          "name" : "cup"
-        }
-      ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
-      "specular" : true,
-      "translucency" : { "enabled" : true, "value" : 0.12 }
-    },
-    {
-      "layers" : [
-        {
-          "fill-specializations" : [
-            {
-              "value" : {
-                "linear-gradient" : [
-                  "display-p3:1.00000,1.00000,1.00000,0.97000",
-                  "display-p3:1.00000,1.00000,1.00000,0.90000"
-                ],
-                "orientation" : {
-                  "start" : { "x" : 0.5, "y" : 0 },
-                  "stop" : { "x" : 0.5, "y" : 1 }
-                }
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "linear-gradient" : [
-                  "display-p3:0.42000,0.72000,1.00000,1.00000",
-                  "display-p3:0.12000,0.42000,0.98000,1.00000"
-                ],
-                "orientation" : {
-                  "start" : { "x" : 0.5, "y" : 0 },
-                  "stop" : { "x" : 0.5, "y" : 1 }
-                }
-              }
-            }
-          ],
-          "glass" : true,
-          "image-name" : "handle.svg",
-          "name" : "handle"
-        }
-      ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
-      "specular" : true,
-      "translucency" : { "enabled" : true, "value" : 0.12 }
-    },
-    {
-      "layers" : [
-        {
-          "fill" : {
-            "linear-gradient" : [
-              "display-p3:1.00000,0.91000,0.18000,1.00000",
-              "display-p3:1.00000,0.49000,0.01000,1.00000"
+          "name": "base",
+          "image-name": "base.svg",
+          "glass": true,
+          "fill": {
+            "linear-gradient": [
+              "display-p3:1,1,1,1.00000",
+              "display-p3:0.56,0.64,0.75,1.00000"
             ],
-            "orientation" : {
-              "start" : { "x" : 0.5, "y" : 0 },
-              "stop" : { "x" : 0.5, "y" : 1 }
+            "orientation": {
+              "start": {
+                "x": 0.5,
+                "y": 0
+              },
+              "stop": {
+                "x": 0.5,
+                "y": 1
+              }
             }
-          },
-          "glass" : true,
-          "image-name" : "sun.svg",
-          "name" : "sun"
+          }
         }
       ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
-      "specular" : true,
-      "translucency" : { "enabled" : true, "value" : 0.1 }
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.22
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.22
+      },
+      "blur-material": 0.55
+    },
+    {
+      "layers": [
+        {
+          "name": "display",
+          "image-name": "display.svg",
+          "glass": true,
+          "fill": {
+            "linear-gradient": [
+              "display-p3:0.28,1,1,1",
+              "display-p3:0.06,0.14,0.92,1"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0,
+                "y": 0
+              },
+              "stop": {
+                "x": 1,
+                "y": 1
+              }
+            }
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.22
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.16
+      },
+      "blur-material": 0.55
+    },
+    {
+      "layers": [
+        {
+          "name": "enclosure",
+          "image-name": "enclosure.svg",
+          "glass": true,
+          "fill": {
+            "linear-gradient": [
+              "display-p3:0.96,0.98,1,1.00000",
+              "display-p3:0.57,0.65,0.77,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.5,
+                "y": 0
+              },
+              "stop": {
+                "x": 0.5,
+                "y": 1
+              }
+            }
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.22
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.38
+      },
+      "blur-material": 0.55
     }
   ],
-  "supported-platforms" : {
-    "squares" : [ "macOS" ]
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
   }
 }
