@@ -407,14 +407,8 @@ extension AppDelegate {
     private func installUpdater() {
         let updater = UpdaterService.shared
         updater.onWillRelaunch = { [weak self] in self?.updateWillRelaunch() }
-        updater.mayInstallNow = { [weak self] in
-            guard let self else { return false }
-            return UpdateInstallPolicy(
-                idle: IdleTime.current(),
-                sessionIsActive: session.state.isActive,
-                lidIsShut: hasLid && Clamshell.isShut,
-                dialogIsOpen: NSApp.modalWindow != nil
-            ).mayInstall
+        updater.mayInstallNow = {
+            UpdateInstallPolicy(idle: IdleTime.current(), dialogIsOpen: NSApp.modalWindow != nil).mayInstall
         }
         updater.start(automaticallyChecks: settings.autoCheckUpdates)
     }

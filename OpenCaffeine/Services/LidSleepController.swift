@@ -66,9 +66,9 @@ final class LidSleepController: ObservableObject {
     private var appTerminating = false
     /// How long a lost helper may take to put sleep back, or a new one to hold it
     /// again, before a shut lid sleeps the Mac.
-    private static let lidGrace: TimeInterval = 5
+    private static let lidGrace: TimeInterval = 20  // replacing the helper after an update takes a few seconds
     /// How many times to look: a helper being stopped may take 30 s to put sleep back.
-    private static let maxLidChecks = 12
+    private static let maxLidChecks = 3
     private var lidCheckPending = false
     /// How long a request may go unanswered. launchd that can't start the helper
     /// answers neither with a reply nor an error, and one request at a time would

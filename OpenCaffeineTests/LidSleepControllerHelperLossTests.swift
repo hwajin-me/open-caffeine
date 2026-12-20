@@ -74,7 +74,7 @@ extension LidSleepControllerTests {
     func testLosingTheHelperTwiceSleepsTheMacOnce() {
         loseTheHelperWithTheLidShut()
         controller.helperInvalidated()
-        XCTAssertEqual(scheduled.map(\.delay), [5])
+        XCTAssertEqual(scheduled.map(\.delay), [20])
         runScheduled()
         XCTAssertEqual(system.sleepCount, 1)
     }

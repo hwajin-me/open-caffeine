@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-20
+
+### Fixed
+
+- "Install updates automatically" also installs with the lid shut during a session. A
+  MacBook always used that way would never have been updated.
+- With the lid shut, replacing the lid helper after an update has 20 seconds instead of
+  5 before the Mac may sleep.
+
 ## [1.6.0] - 2026-12-20
 
 ### Added
@@ -386,7 +395,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.12...v1.6.0
 [1.5.12]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.11...v1.5.12
 [1.5.11]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.10...v1.5.11

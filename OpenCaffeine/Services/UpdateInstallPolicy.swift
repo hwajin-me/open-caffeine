@@ -9,13 +9,11 @@ struct UpdateInstallPolicy {
     static let checkInterval: TimeInterval = 60
 
     var idle: IdleTime
-    var sessionIsActive: Bool
-    var lidIsShut: Bool
     var dialogIsOpen: Bool
 
-    /// Not under a shut lid during a session: for a moment nothing but the helper's grace
-    /// period would keep the Mac awake.
+    /// Also under a shut lid: the helper waits a minute for the new app before it sleeps
+    /// the Mac (`SleepHelperCore.expectRelaunch`), and the app takes seconds.
     var mayInstall: Bool {
-        min(idle.hardware, idle.session) >= Self.idleTime && !dialogIsOpen && !(sessionIsActive && lidIsShut)
+        min(idle.hardware, idle.session) >= Self.idleTime && !dialogIsOpen
     }
 }
