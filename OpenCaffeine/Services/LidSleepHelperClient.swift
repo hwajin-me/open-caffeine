@@ -51,7 +51,9 @@ final class LidSleepHelperClient: SleepDisabling {
         request(completion) { $0.setSleepDisabled(disabled, withReply: $1) }
     }
 
+    /// - Parameter isNew: Helpers before 1.6 don't know this request and drop the connection.
     private func request(
+        isNew: Bool = false,
         _ completion: @escaping (Bool) -> Void,
         _ send: (LidSleepHelperProtocol, @escaping (Bool) -> Void) -> Void
     ) {
@@ -59,7 +61,9 @@ final class LidSleepHelperClient: SleepDisabling {
         let proxy = openConnection().remoteObjectProxyWithErrorHandler { [weak self, log] error in
             log.error("Helper XPC error: \(String(describing: error), privacy: .public)")
             let error = error as NSError
-            if error.domain == NSCocoaErrorDomain, error.code == NSXPCConnectionCodeSigningRequirementFailure {
+            let isStale = error.code == NSXPCConnectionCodeSigningRequirementFailure
+                || (isNew && error.code == NSXPCConnectionInterrupted)
+            if error.domain == NSCocoaErrorDomain, isStale {
                 DispatchQueue.main.async { self?.replaceStaleHelper() }
             }
             finish(false)
@@ -70,7 +74,7 @@ final class LidSleepHelperClient: SleepDisabling {
 
     /// Whether the helper saved it; see `LoggedOutKeeper`.
     func setStaysAwakeLoggedOut(_ on: Bool, completion: @escaping (Bool) -> Void) {
-        request(completion) { $0.setStaysAwakeLoggedOut(on, withReply: $1) }
+        request(isNew: true, completion) { $0.setStaysAwakeLoggedOut(on, withReply: $1) }
     }
 
     func forgetLoggedOutUsers(completion: @escaping (Bool) -> Void) {
@@ -116,7 +120,9 @@ final class LidSleepHelperClient: SleepDisabling {
     /// it alive to hold sleep across the relaunch): its code on disk changed under it, so
     /// it fails the signature check, every request is refused, and it never exits while
     /// this app keeps asking. Registering again has launchd stop it (it puts sleep back)
-    /// and start this copy's helper at the next request. Once per run.
+    /// and start this copy's helper at the next request. Once per run. A replaced bundle
+    /// that was moved rather than overwritten still passes the check; its helper then
+    /// shows by dropping the connection at a request it doesn't know.
     private func replaceStaleHelper() {
         guard !replacedStaleHelper else { return }
         replacedStaleHelper = true

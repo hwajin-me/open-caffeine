@@ -10,6 +10,10 @@ final class LoggedOutAwakeController {
     /// launchd may be unable to start the helper, and then nothing answers at all.
     static let replyTimeout: TimeInterval = 15
 
+    /// A request that makes the helper drop the connection also interrupts a session's
+    /// hold for a moment, so don't keep doing that often.
+    static let longestDelay: TimeInterval = 900
+
     private let wanted: () -> Bool
     private let helperIsApproved: () -> Bool
     /// Whether the helper has something saved, so a Mac that never used this isn't asked.
@@ -74,7 +78,7 @@ final class LoggedOutAwakeController {
         failures += 1
         log.notice("Logged-out setting not confirmed (\(self.failures)x); trying again")
         retryPending = true
-        schedule(min(60, pow(2, Double(failures)))) { [weak self] in
+        schedule(min(Self.longestDelay, pow(2, Double(failures)))) { [weak self] in
             guard let self else { return }
             retryPending = false
             refresh()
