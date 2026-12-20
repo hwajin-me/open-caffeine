@@ -42,6 +42,7 @@ final class AppSettingsTests: XCTestCase {
         settings.hideCountdownSeconds = true
         settings.keepDisplayAwake = false
         settings.stayAwakeWithLidClosed = true
+        settings.stayAwakeLoggedOut = true
         settings.appearanceModeRaw = "dark"
         settings.autoCheckUpdates = false
         settings.updateChannelRaw = "beta"
@@ -58,6 +59,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(reloaded.hideCountdownSeconds)
         XCTAssertFalse(reloaded.keepDisplayAwake)
         XCTAssertTrue(reloaded.stayAwakeWithLidClosed)
+        XCTAssertTrue(reloaded.stayAwakeLoggedOut)
         XCTAssertEqual(reloaded.appearanceModeRaw, "dark")
         XCTAssertFalse(reloaded.autoCheckUpdates)
         XCTAssertEqual(reloaded.updateChannelRaw, "beta")

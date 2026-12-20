@@ -16,11 +16,6 @@ enum LidSleepState: Equatable {
     case restoreFailed
 }
 
-enum LidSleepPauseReason: Equatable {
-    case lowBattery
-    case tooHot
-}
-
 extension LidSleepState {
     /// The line under the switch; `nil` when there's nothing to say.
     var caption: String? {
@@ -67,14 +62,13 @@ struct LidSleepConditions: Equatable {
 
 enum LidSleepPolicy {
     /// On battery, below this charge the lid may put the Mac to sleep again.
-    static let minimumBatteryPercent = 20
+    static let minimumBatteryPercent = SleepBlockSafety.minimumBatteryPercent
 
     static func state(for conditions: LidSleepConditions) -> LidSleepState {
         guard conditions.enabled, conditions.sessionActive else { return .off }
         guard conditions.helperApproved else { return .needsApproval }
-        if conditions.thermal == .serious || conditions.thermal == .critical { return .paused(.tooHot) }
-        if conditions.power.onBattery, conditions.power.batteryPercent < minimumBatteryPercent {
-            return .paused(.lowBattery)
+        if let reason = SleepBlockSafety.pauseReason(power: conditions.power, thermal: conditions.thermal) {
+            return .paused(reason)
         }
         return .active
     }

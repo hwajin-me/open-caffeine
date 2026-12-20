@@ -93,6 +93,8 @@ duration under **Keep awake for**. During a timed session, click **+15 min** to 
 | Darken the screens without disconnecting them | Turn on **Dim displays when idle**. Choose a delay in **Settings › Sessions & Battery**. Move the mouse or press a key to restore brightness. |
 | Darken the screens now, while an automation keeps running | Click **Dim Now** in the menu, and turn on **Ignore automation tools** in **Settings › Sessions & Battery** so that input from the automation doesn't light them. |
 | Work with a MacBook closed | Turn on **Stay awake with lid closed** and follow the helper approval prompt. Review the [lid safety limits](#how-lid-mode-works). |
+| Stay awake at the login window, too | With lid mode on, turn on **Stay awake while logged out** in **Settings › Sessions & Battery**. |
+| Get updates without being asked | Turn on **Install updates automatically** in **Settings › Updates**. They install while you're away. |
 | Share preferences across Macs | Turn on **Sync settings with iCloud** in **Settings › General** on each Mac. [Existing iCloud settings take precedence](#how-settings-sync-works). |
 
 ## Uninstall
@@ -145,7 +147,7 @@ To cut a release:
    with `dist/Open-Caffeine-<version>.zip` attached.
 4. Push `main`: the committed `appcast.xml` is what `SUFeedURL` serves.
 
-The **Updates** settings tab ("Check Now" + automatic checks) drives the real
+The **Updates** settings tab ("Check Now", automatic checks and automatic installs) drives the real
 Sparkle updater against that feed.
 
 ## Run tests
@@ -304,6 +306,9 @@ only root can set. Open Caffeine ships a small helper for that:
 - Sleep is one system-wide setting: it stays disabled while any Open Caffeine
   connection holds it and comes back when the last one lets go — asks, quits,
   crashes, or is force-quit. A restore that fails is retried until it works.
+- With "Stay awake while logged out" the helper keeps running and holds sleep itself
+  while no user has a login session, under the same battery and heat limits. It remembers
+  who turned that on in `/Library/Application Support/Open Caffeine/awake-logged-out`.
 - Before disabling sleep it writes a marker file, removed only once sleep is
   confirmed back. If the helper itself dies, launchd restarts it (`KeepAlive`)
   and the restart puts sleep back; the same happens at boot. If launchd stops the

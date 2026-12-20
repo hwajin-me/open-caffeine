@@ -30,6 +30,13 @@ final class SleepHelperCore {
     /// restore, or lid check.
     var onIdle: () -> Void = {}
 
+    /// An app that held sleep is gone, its hold not released yet: perhaps its user is
+    /// logging out, and something else wants to hold on without a gap.
+    var onHolderLost: () -> Void = {}
+
+    /// Asked before leaving: something else still needs this process.
+    var staysResident: () -> Bool = { false }
+
     private let control: SleepControlling
     private let retryInterval: TimeInterval
     private let lidGrace: TimeInterval
@@ -50,6 +57,9 @@ final class SleepHelperCore {
     private var terminating = false
     private var appIsGone = false
     private var relaunching: Set<Int> = []
+    /// An update replaced the app and this helper on disk: the new app can't verify this
+    /// process anymore, so leave when there is nothing left to do, resident or not.
+    private var wasReplaced = false
     private var nextGrace: TimeInterval = 0
 
     init(
@@ -80,14 +90,23 @@ final class SleepHelperCore {
     /// The app quit, crashed, was killed, or was rejected by the signing check.
     func connectionClosed(_ holder: Int) {
         openConnections -= 1
-        release(holder, grace: relaunching.contains(holder) ? relaunchGrace : lidGrace)
-        relaunching.remove(holder)
+        let updating = relaunching.remove(holder) != nil
+        if !updating, holders.contains(holder) { onHolderLost() }
+        release(holder, grace: updating ? relaunchGrace : lidGrace)
+        if updating { wasReplaced = true }
         idleCheck()
     }
 
     /// This holder's app will be gone for a moment because of an update.
     func expectRelaunch(of holder: Int) {
         relaunching.insert(holder)
+    }
+
+    /// The app and this helper were replaced on disk. A hold goes on, also the one while
+    /// nobody is logged in; without one this process leaves.
+    func wasReplacedOnDisk() {
+        wasReplaced = true
+        idleCheck()
     }
 
     /// The app was deleted: let go of everything, whoever still asks for it. launchd
@@ -120,6 +139,7 @@ final class SleepHelperCore {
 
     func idleCheck() {
         guard openConnections <= 0 || appIsGone, holders.isEmpty, !restorePending, !sleepAfterRestore else { return }
+        guard appIsGone || wasReplaced || !staysResident() else { return }
         onIdle()
     }
 

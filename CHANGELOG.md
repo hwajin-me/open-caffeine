@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-20
+
+### Added
+
+- "Stay awake while logged out" (Settings › Sessions & Battery, MacBooks, off by
+  default, not synced). With "Stay awake with lid closed", the lid helper keeps the
+  Mac awake by itself while nobody is logged in: at the login window, after a restart
+  and during macOS setup or migration, when Open Caffeine can't run. It lets the Mac
+  sleep below 20% battery or when it is too hot, and hands over to the app after a login.
+  It can't work before a FileVault disk is unlocked, as macOS isn't running yet.
+- "Install updates automatically" (Settings › Updates, off by default). Updates are
+  downloaded without asking and installed once nobody has used the Mac for 2 minutes;
+  a running session goes on. Not with the lid shut during a session. Once an update is
+  downloaded, "Install and Reopen" installs it right away. Before, choosing automatic
+  installs in the update window left them waiting until the app was quit.
+
 ## [1.5.12] - 2026-12-18
 
 ### Fixed
@@ -370,7 +386,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.12...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.12...v1.6.0
 [1.5.12]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.11...v1.5.12
 [1.5.11]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.10...v1.5.11
 [1.5.10]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.9...v1.5.10

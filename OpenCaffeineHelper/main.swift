@@ -3,8 +3,9 @@ import os.log
 
 // OpenCaffeineHelper runs as root, started by launchd on Open Caffeine's behalf
 // (SMAppService.daemon). It can only run `pmset -a disablesleep 1|0` for the signed
-// Open Caffeine app, and `pmset sleepnow` when sleep comes back with the lid shut.
-// The rules live in `SleepHelperCore` and `PMSetSleepControl` (Shared, unit-tested);
+// Open Caffeine app, and `pmset sleepnow` when sleep comes back with the lid shut. If a
+// user asked for it, it also blocks sleep by itself while nobody is logged in.
+// The rules live in `SleepHelperCore`, `LoggedOutKeeper` and `PMSetSleepControl` (Shared, unit-tested);
 // this file wires them to the real system and to XPC.
 
 private let log = Logger(subsystem: "com.opencaffeine.helper", category: "helper")
@@ -42,11 +43,15 @@ private func pmset(_ arguments: [String]) -> String? {
 /// One per app connection; hands requests to the core on the main queue.
 private final class AppConnection: NSObject, LidSleepHelperProtocol {
     private let id: Int
+    private let user: uid_t
     private let core: SleepHelperCore
+    private let keeper: LoggedOutKeeper
 
-    init(id: Int, core: SleepHelperCore) {
+    init(id: Int, user: uid_t, core: SleepHelperCore, keeper: LoggedOutKeeper) {
         self.id = id
+        self.user = user
         self.core = core
+        self.keeper = keeper
     }
 
     func setSleepDisabled(_ disabled: Bool, withReply reply: @escaping (Bool) -> Void) {
@@ -56,15 +61,25 @@ private final class AppConnection: NSObject, LidSleepHelperProtocol {
     func expectRelaunch() {
         DispatchQueue.main.async { self.core.expectRelaunch(of: self.id) }
     }
+
+    func setStaysAwakeLoggedOut(_ on: Bool, withReply reply: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async { reply(self.keeper.set(on, for: self.user)) }
+    }
+
+    func forgetLoggedOutUsers(withReply reply: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async { reply(self.keeper.forgetEveryone()) }
+    }
 }
 
 private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
     private let core: SleepHelperCore
+    private let keeper: LoggedOutKeeper
     private let lock = NSLock()
     private var lastID = 0
 
-    init(core: SleepHelperCore) {
+    init(core: SleepHelperCore, keeper: LoggedOutKeeper) {
         self.core = core
+        self.keeper = keeper
     }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
@@ -78,7 +93,9 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
         }
         connection.setCodeSigningRequirement(requirement)
         connection.exportedInterface = NSXPCInterface(with: LidSleepHelperProtocol.self)
-        connection.exportedObject = AppConnection(id: id, core: core)
+        connection.exportedObject = AppConnection(
+            id: id, user: connection.effectiveUserIdentifier, core: core, keeper: keeper
+        )
         connection.invalidationHandler = { [core] in
             DispatchQueue.main.async { core.connectionClosed(id) }
         }
@@ -101,6 +118,20 @@ private let control = PMSetSleepControl(
 private let core = SleepHelperCore(control: control, retryInterval: 5, lidGrace: 5) { delay, work in
     DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
 }
+private let keeper = LoggedOutKeeper(
+    core: core,
+    store: LoggedOutUsers(url: LidSleepHelper.loggedOutUsers),
+    userExists: { getpwuid($0) != nil },
+    someoneIsLoggedIn: { LoginSessions.someoneIsLoggedIn },
+    pauseReason: {
+        SleepBlockSafety.pauseReason(
+            power: SystemBatteryProvider().currentPowerStatus(), thermal: ProcessInfo.processInfo.thermalState
+        )
+    },
+    now: { ProcessInfo.processInfo.systemUptime }
+)
+core.staysResident = { keeper.isOn }
+core.onHolderLost = { keeper.holderLost() }
 core.onIdle = {
     log.notice("Nothing left to do; exiting")
     exit(0)  // launchd starts the helper again on the next connection
@@ -123,8 +154,10 @@ termination.setEventHandler {
 termination.resume()
 
 core.recover()
+keeper.evaluate()
+private let loginObserver = LoginSessions.observe { keeper.evaluate() }
 
-private let delegate = ListenerDelegate(core: core)
+private let delegate = ListenerDelegate(core: core, keeper: keeper)
 private let listener = NSXPCListener(machServiceName: LidSleepHelper.label)
 listener.delegate = delegate
 listener.resume()
@@ -137,13 +170,17 @@ private var bundleWatch = AppBundleWatch(executable: URL(fileURLWithPath: String
 private let bundleTimer = DispatchSource.makeTimerSource(queue: .main)
 bundleTimer.schedule(deadline: .now() + 15, repeating: 15, leeway: .seconds(5))
 bundleTimer.setEventHandler {
+    keeper.evaluate()  // the battery, the heat, and the moment after a login
+    if bundleWatch?.isReplaced == true { core.wasReplacedOnDisk() }
     guard let bundle = bundleWatch?.bundle.path,
           bundleWatch?.isGone(exists: FileManager.default.fileExists(atPath: bundle)) == true else { return }
     log.notice("Open Caffeine was deleted; putting sleep back and leaving")
     bundleTimer.cancel()
+    _ = keeper.forgetEveryone()
     core.appWasDeleted()
 }
 bundleTimer.resume()
-// Started at boot (RunAtLoad) only to run the recovery above: leave if nobody connects.
+// Started at boot (RunAtLoad) to run the recovery above and to stay awake while nobody is
+// logged in. Without the latter, leave if nobody connects.
 DispatchQueue.main.asyncAfter(deadline: .now() + 30) { core.idleCheck() }
 dispatchMain()

@@ -37,6 +37,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         closedLidShouldSleep: { Clamshell.current()?.shouldSleep ?? false },
         sleepDisabledNow: { RootDomain.sleepDisabled }
     )
+    private lazy var loggedOutAwake = LoggedOutAwakeController(
+        wanted: { [settings] in settings.stayAwakeWithLidClosed && settings.stayAwakeLoggedOut },
+        helperIsApproved: { [unowned self] in self.lidHelper.isApproved },
+        mayBeSaved: { FileManager.default.fileExists(atPath: LidSleepHelper.loggedOutUsers.path) },
+        send: { [unowned self] in self.lidHelper.setStaysAwakeLoggedOut($0, completion: $1) },
+        schedule: scheduleOnMainRunLoop
+    )
     private var lidMonitor: LidMonitor?
     private lazy var shutLidDisplay = ShutLidDisplay(
         conditions: { [unowned self] in
@@ -108,8 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installLidMode()
         installNotificationWakeGuard()
         dimming.start()
-        UpdaterService.shared.onWillRelaunch = { [weak self] in self?.updateWillRelaunch() }
-        UpdaterService.shared.start(automaticallyChecks: settings.autoCheckUpdates)
+        installUpdater()
         installSettingsSync()
         startLaunchSession()
         showInstructionMessageIfNeeded()
@@ -251,6 +257,7 @@ extension AppDelegate {
     private func refreshLidMode() {
         guard hasLid else { return }
         lidSleep.refresh()
+        loggedOutAwake.refresh()
     }
 
     /// A notification lights sleeping displays only for a moment, unless the user is back.
@@ -297,17 +304,24 @@ extension AppDelegate {
         if settings.stayAwakeWithLidClosed, lidHelper.isUnregistered {
             lidHelper.registerInBackground()
         }
-        lidHelper.onInterrupted = { [weak self] in self?.lidSleep.helperInterrupted() }
-        lidHelper.onInvalidated = { [weak self] in self?.lidSleep.helperInvalidated() }
+        lidHelper.onInterrupted = { [weak self] in
+            self?.lidSleep.helperInterrupted()
+            self?.loggedOutAwake.helperLost()
+        }
+        lidHelper.onInvalidated = { [weak self] in
+            self?.lidSleep.helperInvalidated()
+            self?.loggedOutAwake.helperLost()
+        }
         // The main queue, not `RunLoop.main`: that waits while a dialog is open (e.g.
         // Custom Duration), and a session that ends meanwhile must give sleep back now.
         session.$state.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
-        // Only the lid switch matters here; other settings would just re-read the battery.
+        // Only these switches matter here; other settings would just re-read the battery.
+        let switches = { [settings] in [settings.stayAwakeWithLidClosed, settings.stayAwakeLoggedOut] }
         settings.objectWillChange.receive(on: DispatchQueue.main)
-            .map { [settings] _ in settings.stayAwakeWithLidClosed }
-            .prepend(settings.stayAwakeWithLidClosed)
+            .map { _ in switches() }
+            .prepend(switches())
             .removeDuplicates()
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
@@ -390,6 +404,21 @@ extension AppDelegate {
 // MARK: - Updates and removal
 
 extension AppDelegate {
+    private func installUpdater() {
+        let updater = UpdaterService.shared
+        updater.onWillRelaunch = { [weak self] in self?.updateWillRelaunch() }
+        updater.mayInstallNow = { [weak self] in
+            guard let self else { return false }
+            return UpdateInstallPolicy(
+                idle: IdleTime.current(),
+                sessionIsActive: session.state.isActive,
+                lidIsShut: hasLid && Clamshell.isShut,
+                dialogIsOpen: NSApp.modalWindow != nil
+            ).mayInstall
+        }
+        updater.start(automaticallyChecks: settings.autoCheckUpdates)
+    }
+
     /// A session goes on in the updated app. In between nobody holds sleep off: the
     /// helper puts sleep back as always and only waits longer before it sleeps a Mac
     /// whose lid is shut. So whatever goes wrong, the Mac can sleep.

@@ -6,6 +6,15 @@ final class UpdateStatusFormatterTests: XCTestCase {
         XCTAssertEqual(UpdateStatusFormatter.lastChecked(nil), "Not checked for updates yet")
     }
 
+    func testAReadyUpdateReplacesTheLastCheck() {
+        XCTAssertEqual(
+            UpdateStatusFormatter.status(readyVersion: "2.0", lastCheck: nil), "Version 2.0 is ready to install"
+        )
+        XCTAssertEqual(
+            UpdateStatusFormatter.status(readyVersion: nil, lastCheck: nil), "Not checked for updates yet"
+        )
+    }
+
     func testShowsTheDateAndTimeOfTheLastCheck() throws {
         let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
         let text = UpdateStatusFormatter.lastChecked(

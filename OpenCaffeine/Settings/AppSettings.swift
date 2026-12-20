@@ -26,6 +26,7 @@ final class AppSettings: ObservableObject {
         case ignoreAutomationInput
         case syncWithICloud
         case keepUnlockedWithLidClosed
+        case stayAwakeLoggedOut
     }
 
     // Default values live in `init`, where the backing store is chosen.
@@ -45,6 +46,9 @@ final class AppSettings: ObservableObject {
     /// Under a shut lid the display is darkened rather than turned off, so the Mac
     /// doesn't lock. Not synced: whether to leave a Mac unlocked is that Mac's call.
     @AppStorage var keepUnlockedWithLidClosed: Bool
+    /// MacBooks, with `stayAwakeWithLidClosed`: the helper also keeps the Mac awake while
+    /// nobody is logged in. Not synced: it changes what a Mac does with nobody there.
+    @AppStorage var stayAwakeLoggedOut: Bool
     /// App appearance override: "auto" (default), "light", or "dark".
     @AppStorage var appearanceModeRaw: String
     /// Software-update preferences, applied by `UpdaterService`.
@@ -80,6 +84,7 @@ final class AppSettings: ObservableObject {
         _keepUnlockedWithLidClosed = AppStorage(
             wrappedValue: false, Key.keepUnlockedWithLidClosed, store: store
         )
+        _stayAwakeLoggedOut = AppStorage(wrappedValue: false, Key.stayAwakeLoggedOut, store: store)
         _appearanceModeRaw = AppStorage(wrappedValue: AppearanceMode.auto.rawValue, Key.appearanceMode, store: store)
         _autoCheckUpdates = AppStorage(wrappedValue: true, Key.autoCheckUpdates, store: store)
         _updateChannelRaw = AppStorage(wrappedValue: UpdateChannel.stable.rawValue, Key.updateChannel, store: store)

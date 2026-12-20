@@ -1,0 +1,83 @@
+import Foundation
+import os.log
+
+/// Tells the helper whether to keep the Mac awake while nobody is logged in. The helper
+/// remembers it and does the rest (`LoggedOutKeeper`); this only makes sure it knows, and
+/// that it runs: it has to be there already when the app quits because of a logout.
+final class LoggedOutAwakeController {
+    typealias Scheduler = (TimeInterval, @escaping () -> Void) -> Void
+
+    /// launchd may be unable to start the helper, and then nothing answers at all.
+    static let replyTimeout: TimeInterval = 15
+
+    private let wanted: () -> Bool
+    private let helperIsApproved: () -> Bool
+    /// Whether the helper has something saved, so a Mac that never used this isn't asked.
+    private let mayBeSaved: () -> Bool
+    private let send: (Bool, @escaping (Bool) -> Void) -> Void
+    private let schedule: Scheduler
+    private let log = Logger(subsystem: "com.opencaffeine", category: "lid")
+
+    private var confirmed: Bool?
+    private var inFlight: Bool?
+    /// Bumped with every request and when the helper is lost: a late reply says nothing.
+    private var generation = 0
+    private var failures = 0
+    private var retryPending = false
+
+    init(
+        wanted: @escaping () -> Bool,
+        helperIsApproved: @escaping () -> Bool,
+        mayBeSaved: @escaping () -> Bool,
+        send: @escaping (Bool, @escaping (Bool) -> Void) -> Void,
+        schedule: @escaping Scheduler
+    ) {
+        self.wanted = wanted
+        self.helperIsApproved = helperIsApproved
+        self.mayBeSaved = mayBeSaved
+        self.send = send
+        self.schedule = schedule
+    }
+
+    /// Cheap when nothing changed.
+    func refresh() {
+        let value = wanted()
+        if confirmed == nil, !value, !mayBeSaved() { confirmed = false }
+        guard inFlight == nil, !retryPending, value != confirmed, helperIsApproved() else { return }
+        inFlight = value
+        generation += 1
+        let sent = generation
+        schedule(Self.replyTimeout) { [weak self] in
+            guard let self, sent == generation, inFlight != nil else { return }
+            helperLost()
+        }
+        send(value) { [weak self] saved in
+            guard let self, sent == generation else { return }
+            inFlight = nil
+            guard saved else { return retry() }
+            failures = 0
+            confirmed = value
+            refresh()  // the switch may have moved meanwhile
+        }
+    }
+
+    /// The helper is gone, or restarted: it may not be running anymore.
+    func helperLost() {
+        generation += 1
+        inFlight = nil
+        confirmed = nil
+        retry()
+    }
+
+    private func retry() {
+        guard !retryPending else { return }
+        failures += 1
+        log.notice("Logged-out setting not confirmed (\(self.failures)x); trying again")
+        retryPending = true
+        schedule(min(60, pow(2, Double(failures)))) { [weak self] in
+            guard let self else { return }
+            retryPending = false
+            refresh()
+        }
+    }
+}

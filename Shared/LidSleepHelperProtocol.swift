@@ -9,6 +9,11 @@ import Foundation
     /// An update is about to end this app and open the new one: when this connection
     /// closes, sleep still comes back at once, but a shut lid gets a little longer.
     func expectRelaunch()
+    /// Whether the helper keeps the Mac awake by itself while nobody is logged in.
+    /// Remembered for the calling user, across restarts. Replies whether it was saved.
+    func setStaysAwakeLoggedOut(_ on: Bool, withReply reply: @escaping (Bool) -> Void)
+    /// Open Caffeine is being removed: forgets that for every user.
+    func forgetLoggedOutUsers(withReply reply: @escaping (Bool) -> Void)
 }
 
 /// Names and trust rules shared by the app and the helper.
@@ -16,6 +21,8 @@ enum LidSleepHelper {
     /// Exists while sleep is, or may be, disabled. Written by the helper as root in a
     /// folder of its own; the app may look.
     static let marker = URL(fileURLWithPath: "/Library/Application Support/Open Caffeine/helper-disabled-sleep")
+    /// The users who want the Mac awake while nobody is logged in. Written by the helper.
+    static let loggedOutUsers = URL(fileURLWithPath: "/Library/Application Support/Open Caffeine/awake-logged-out")
     /// launchd label, Mach service name, and the helper's code-signing identifier.
     static let label = "com.opencaffeine.OpenCaffeine.helper"
     /// File name under `Contents/Library/LaunchDaemons` for `SMAppService.daemon(plistName:)`.

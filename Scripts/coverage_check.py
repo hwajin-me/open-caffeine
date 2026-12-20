@@ -51,7 +51,7 @@ EXCLUDE = {
     # Thin OS-API shims: IOKit / SMAppService / KeyboardShortcuts / NSWorkspace /
     # NSAlert / UserNotifications.
     "OpenCaffeine/Services/SystemAdapters.swift",
-    "OpenCaffeine/Services/SystemBatteryProvider.swift",
+    "Shared/SystemBatteryProvider.swift",
     "OpenCaffeine/Services/ScreenSaverLauncher.swift",
     # Idle dimming shells: wiring of notifications, event counters, black windows, the
     # SMAppService agent, and the DisplayServices framework. Logic: DisplayDimmer,
@@ -74,6 +74,7 @@ EXCLUDE = {
     "Shared/PeerTrust.swift",
     "Shared/ClamshellReader.swift",
     "Shared/RootDomain.swift",
+    "Shared/LoginSessions.swift",
     # Settings sync shell: NSFileCoordinator, NSFilePresenter and NSFileVersion. Logic:
     # SettingsFile, SyncDocument, SyncState and SettingsSync (tested).
     "OpenCaffeine/Sync/CoordinatedSettingsFile.swift",

@@ -23,6 +23,16 @@ struct DurationSettingsView: View {
                 } label: {
                     SettingsLabel("Default duration", subtitle: "For the hot key, at launch and in the menu.")
                 }
+                if LidMonitor.hasLid {
+                    SettingsToggle(
+                        "Stay awake while logged out",
+                        subtitle: "With \u{201C}Stay awake with lid closed\u{201D}, also without a session "
+                            + "while nobody is logged in: at the login window, after a restart and during "
+                            + "macOS setup. Not below \(SleepBlockSafety.minimumBatteryPercent)% battery or when hot.",
+                        isOn: $settings.stayAwakeLoggedOut
+                    )
+                    .disabled(!settings.stayAwakeWithLidClosed)
+                }
             }
 
             Section("Display") {

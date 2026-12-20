@@ -7,7 +7,12 @@ protocol SoftwareUpdating: ObservableObject {
     var canCheckForUpdates: Bool { get }
     var lastUpdateCheckDate: Date? { get }
     var automaticallyChecksForUpdates: Bool { get set }
+    /// Download updates without asking and install them while nobody uses the Mac.
+    var automaticallyInstallsUpdates: Bool { get set }
+    /// The version that is downloaded and waits to be installed.
+    var readyVersion: String? { get }
     func checkForUpdates()
+    func installReadyUpdate()
     func updateChannelDidChange()
 }
 
@@ -23,6 +28,12 @@ final class UpdaterService: NSObject, SoftwareUpdating {
 
     /// Sparkle is about to quit the app to install an update and open it again.
     var onWillRelaunch: (() -> Void)?
+    /// Whether a downloaded update may replace the running app now; see `UpdateInstallPolicy`.
+    var mayInstallNow: () -> Bool = { false }
+
+    @Published private(set) var readyVersion: String?
+    private var installReady: (() -> Void)?
+    private var installTimer: Timer?
 
     private var controller: SPUStandardUpdaterController!
     private var cancellables: Set<AnyCancellable> = []
@@ -58,6 +69,36 @@ final class UpdaterService: NSObject, SoftwareUpdating {
         set { controller.updater.automaticallyChecksForUpdates = newValue }
     }
 
+    /// Sparkle's own preference: its update window offers the same choice.
+    var automaticallyInstallsUpdates: Bool {
+        get { controller.updater.automaticallyDownloadsUpdates }
+        set {
+            objectWillChange.send()
+            controller.updater.automaticallyDownloadsUpdates = newValue
+        }
+    }
+
+    /// Replaces and reopens the app; a running session goes on.
+    func installReadyUpdate() {
+        installReady?()
+    }
+
+    /// Sparkle installs it when the app quits; this doesn't wait for that.
+    private func updateIsReady(_ version: String, install: @escaping () -> Void) {
+        readyVersion = version
+        installReady = install
+        installTimer?.invalidate()
+        let timer = Timer(timeInterval: UpdateInstallPolicy.checkInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.automaticallyInstallsUpdates, self.mayInstallNow() else { return }
+                self.installReadyUpdate()
+            }
+        }
+        timer.tolerance = UpdateInstallPolicy.checkInterval / 4
+        RunLoop.main.add(timer, forMode: .common)
+        installTimer = timer
+    }
+
     /// Sparkle asks for the channels on each check; this only re-plans the next one.
     func updateChannelDidChange() {
         controller.updater.resetUpdateCycleAfterShortDelay()
@@ -76,9 +117,24 @@ extension UpdaterService: SPUUpdaterDelegate {
 
     nonisolated func updater(
         _ updater: SPUUpdater,
+        willInstallUpdateOnQuit item: SUAppcastItem,
+        immediateInstallationBlock immediateInstallHandler: @escaping () -> Void
+    ) -> Bool {
+        MainActor.assumeIsolated { updateIsReady(item.displayVersionString, install: immediateInstallHandler) }
+        return true
+    }
+
+    nonisolated func updater(
+        _ updater: SPUUpdater,
         didFinishUpdateCycleFor updateCheck: SPUUpdateCheck,
         error: (any Error)?
     ) {
-        MainActor.assumeIsolated { lastUpdateCheckDate = controller.updater.lastUpdateCheckDate }
+        MainActor.assumeIsolated {
+            lastUpdateCheckDate = controller.updater.lastUpdateCheckDate
+            // The check that had an update ready is over without installing it.
+            readyVersion = nil
+            installReady = nil
+            installTimer?.invalidate()
+        }
     }
 }

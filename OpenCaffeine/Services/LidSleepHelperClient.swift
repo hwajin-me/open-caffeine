@@ -48,6 +48,13 @@ final class LidSleepHelperClient: SleepDisabling {
     }
 
     func setSleepDisabled(_ disabled: Bool, completion: @escaping (Bool) -> Void) {
+        request(completion) { $0.setSleepDisabled(disabled, withReply: $1) }
+    }
+
+    private func request(
+        _ completion: @escaping (Bool) -> Void,
+        _ send: (LidSleepHelperProtocol, @escaping (Bool) -> Void) -> Void
+    ) {
         let finish: (Bool) -> Void = { accepted in DispatchQueue.main.async { completion(accepted) } }
         let proxy = openConnection().remoteObjectProxyWithErrorHandler { [weak self, log] error in
             log.error("Helper XPC error: \(String(describing: error), privacy: .public)")
@@ -58,7 +65,16 @@ final class LidSleepHelperClient: SleepDisabling {
             finish(false)
         }
         guard let helper = proxy as? LidSleepHelperProtocol else { return finish(false) }
-        helper.setSleepDisabled(disabled, withReply: finish)
+        send(helper, finish)
+    }
+
+    /// Whether the helper saved it; see `LoggedOutKeeper`.
+    func setStaysAwakeLoggedOut(_ on: Bool, completion: @escaping (Bool) -> Void) {
+        request(completion) { $0.setStaysAwakeLoggedOut(on, withReply: $1) }
+    }
+
+    func forgetLoggedOutUsers(completion: @escaping (Bool) -> Void) {
+        request(completion) { $0.forgetLoggedOutUsers(withReply: $1) }
     }
 
     func recover(reregister: Bool) {

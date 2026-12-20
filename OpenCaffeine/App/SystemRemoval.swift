@@ -77,9 +77,25 @@ final class SystemRemoval: RemovalActions {
 
     var sleepMayBeDisabled: Bool { FileManager.default.fileExists(atPath: LidSleepHelper.marker.path) }
 
-    func askHelperToRestoreSleep() { helper.setSleepDisabled(false) { _ in } }
+    func askHelperToRestoreSleep() {
+        helper.forgetLoggedOutUsers { _ in }  // it may hold sleep by itself
+        helper.setSleepDisabled(false) { _ in }
+    }
 
-    func unregisterHelper() throws { try helper.unregister() }
+    func unregisterHelper() throws {
+        forgetLoggedOutSetting()
+        try helper.unregister()
+    }
+
+    /// Only the helper may change its file, so before it goes.
+    private func forgetLoggedOutSetting() {
+        let isSaved = FileManager.default.fileExists(atPath: LidSleepHelper.loggedOutUsers.path)
+        guard helper.isApproved, isSaved else { return }
+        var answered = false
+        helper.forgetLoggedOutUsers { _ in answered = true }
+        let end = Date(timeIntervalSinceNow: 5)
+        while !answered, Date() < end { Self.spin(for: 0.1) }
+    }
 
     func unregisterLoginItem() throws {
         if SMAppService.mainApp.state != .notRegistered { try SMAppService.mainApp.unregister() }

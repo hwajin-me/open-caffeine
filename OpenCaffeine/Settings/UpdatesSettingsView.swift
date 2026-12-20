@@ -14,6 +14,12 @@ struct UpdatesSettingsView<Updater: SoftwareUpdating>: View {
             Section { statusRow }
             Section {
                 SettingsToggle("Check for updates automatically", subtitle: "Once a day.", isOn: autoCheckBinding)
+                SettingsToggle(
+                    "Install updates automatically",
+                    subtitle: "Downloads them and installs them while you're away. A running session goes on.",
+                    isOn: $updater.automaticallyInstallsUpdates
+                )
+                .disabled(!settings.autoCheckUpdates)
                 Picker(selection: channelBinding) {
                     ForEach(UpdateChannel.allCases) { Text($0.displayName).tag($0) }
                 } label: {
@@ -43,12 +49,19 @@ struct UpdatesSettingsView<Updater: SoftwareUpdating>: View {
                 // Says what is installed. Whether that is the latest version is only
                 // known after a check, and Sparkle's own window reports it.
                 Text("Open Caffeine \(version)").font(.macTitle3)
-                Text(UpdateStatusFormatter.lastChecked(updater.lastUpdateCheckDate)).foregroundStyle(.secondary)
+                Text(UpdateStatusFormatter.status(
+                    readyVersion: updater.readyVersion, lastCheck: updater.lastUpdateCheckDate
+                )).foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
-            Button("Check Now") { updater.checkForUpdates() }
-                .controlSize(.regular)
-                .disabled(!updater.canCheckForUpdates)
+            if updater.readyVersion != nil {
+                Button("Install and Reopen") { updater.installReadyUpdate() }
+                    .controlSize(.regular)
+            } else {
+                Button("Check Now") { updater.checkForUpdates() }
+                    .controlSize(.regular)
+                    .disabled(!updater.canCheckForUpdates)
+            }
         }
     }
 

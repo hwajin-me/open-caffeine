@@ -3,16 +3,6 @@ import Foundation
 import IOKit.ps
 import os.log
 
-/// Where the Mac draws power from, and the battery charge (0 without a battery).
-struct PowerStatus: Equatable {
-    var onBattery: Bool
-    var batteryPercent: Int
-}
-
-protocol PowerStatusProviding {
-    func currentPowerStatus() -> PowerStatus
-}
-
 /// The charge is below the user's limit while running on battery power.
 struct LowBattery: Equatable {
     var percent: Int
@@ -24,32 +14,6 @@ struct LowBattery: Equatable {
     var limitCameFromAnotherMac = false
 
     var summary: String { "Your battery is at \(percent)%, below your \(limit)% limit." }
-}
-
-/// Pure parsing of IOKit power-source descriptions into a battery snapshot.
-enum BatterySnapshotParser {
-    /// The Mac's own battery when it is listed (a UPS or other source can come first),
-    /// else the first source with a capacity. Rounded like the menu bar shows it, and
-    /// never 0 for a charge above it: 0 stands for "couldn't be read".
-    static func parse(_ descriptions: [[String: AnyObject]]) -> (hasBattery: Bool, percent: Int) {
-        let isInternal = { (desc: [String: AnyObject]) in
-            desc[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
-        }
-        for desc in descriptions.filter(isInternal) + descriptions.filter({ !isInternal($0) }) {
-            if let maxCap = desc[kIOPSMaxCapacityKey] as? Int,
-               let current = desc[kIOPSCurrentCapacityKey] as? Int,
-               maxCap > 0 {
-                let percent = Int((Double(current) / Double(maxCap) * 100).rounded())
-                return (true, current > 0 ? max(1, percent) : 0)
-            }
-        }
-        return (false, 0)
-    }
-
-    /// - Parameter providingType: `IOPSGetProvidingPowerSourceType`, e.g. `kIOPSBatteryPowerValue`.
-    static func powerStatus(providingType: String?, descriptions: [[String: AnyObject]]) -> PowerStatus {
-        PowerStatus(onBattery: providingType == kIOPSBatteryPowerValue, batteryPercent: parse(descriptions).percent)
-    }
 }
 
 final class BatteryMonitor {
