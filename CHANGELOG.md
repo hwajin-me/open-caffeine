@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-21
+
 ### Added
 
 - An "External Monitor" profile condition, with is / is not: a profile can be used only
@@ -458,7 +460,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.1...v1.7.0
