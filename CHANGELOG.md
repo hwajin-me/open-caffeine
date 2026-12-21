@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.4] - 2026-12-21
+
+### Fixed
+
+- Ejecting the disk image Open Caffeine runs from, or running a download macOS opened
+  from a hidden copy, no longer asks whether the app was deleted.
+
 ## [1.8.3] - 2026-12-21
 
 ### Added
@@ -482,7 +489,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.3...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.4...HEAD
+[1.8.4]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.3...v1.8.4
 [1.8.3]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.0...v1.8.1
