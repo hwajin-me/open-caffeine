@@ -31,15 +31,13 @@ struct ConditionEditor: View {
             )
             .fontWeight(.medium)
             Spacer()
-            if condition.rule.kind != .power {
-                Picker("Condition", selection: $condition.negated) {
-                    Text("is").tag(false)
-                    Text("is not").tag(true)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .fixedSize()
+            Picker("Condition", selection: $condition.negated) {
+                Text("is").tag(false)
+                Text("is not").tag(true)
             }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .fixedSize()
             Button(role: .destructive, action: onDelete) {
                 Image(systemName: "minus.circle")
             }
@@ -155,6 +153,7 @@ private struct ListField: View {
     var body: some View {
         TextField(prompt, text: $text, prompt: Text(prompt))
             .labelsHidden()
+            .textFieldStyle(.roundedBorder)
             .onAppear { text = ProfileText.text(list) }
             .onChange(of: text) { _, new in
                 let parsed = ProfileText.list(new)
@@ -174,10 +173,12 @@ private struct LocationFields: View {
     var body: some View {
         TextField("Place name", text: $area.name, prompt: Text("Place name, e.g. Office"))
             .labelsHidden()
+            .textFieldStyle(.roundedBorder)
         HStack {
             TextField("Latitude", value: $area.latitude, format: .number.precision(.fractionLength(0...6)))
             TextField("Longitude", value: $area.longitude, format: .number.precision(.fractionLength(0...6)))
         }
+        .textFieldStyle(.roundedBorder)
         HStack {
             Stepper(value: $area.radiusMeters, in: LocationArea.radiusRange, step: 50) {
                 Text("Within \(area.radiusMeters) m")
@@ -280,24 +281,27 @@ private struct ScheduleFields: View {
         HStack(spacing: 4) {
             // Monday first.
             ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { day in
-                Toggle(Calendar.current.veryShortWeekdaySymbols[day - 1], isOn: Binding(
-                    get: { window.weekdays.contains(day) },
-                    set: { isOn in
-                        if isOn { window.weekdays.insert(day) } else { window.weekdays.remove(day) }
+                DayButton(day: day, isOn: window.weekdays.contains(day)) {
+                    if window.weekdays.contains(day) {
+                        window.weekdays.remove(day)
+                    } else {
+                        window.weekdays.insert(day)
                     }
-                ))
-                .toggleStyle(.button)
-                .accessibilityLabel(Calendar.current.weekdaySymbols[day - 1])
+                }
             }
         }
         HStack {
             DatePicker("From", selection: time(\.startMinute), displayedComponents: .hourAndMinute)
             DatePicker("To", selection: time(\.endMinute), displayedComponents: .hourAndMinute)
         }
-        Text(window.startMinute == window.endMinute
-             ? "The whole day." : window.endMinute < window.startMinute ? "Runs past midnight." : "")
-            .font(.macSubheadline)
-            .foregroundStyle(.secondary)
+        if let note {
+            Text(note).font(.macSubheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private var note: String? {
+        if window.startMinute == window.endMinute { return "The whole day." }
+        return window.endMinute < window.startMinute ? "Runs past midnight." : nil
     }
 
     private func time(_ path: WritableKeyPath<ScheduleWindow, Int>) -> Binding<Date> {
@@ -314,5 +318,27 @@ private struct ScheduleFields: View {
                 window[keyPath: path] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
             }
         )
+    }
+}
+
+/// A day of the week that is on or off. Drawn by hand: a button-style toggle shows no
+/// difference in a window that isn't key.
+private struct DayButton: View {
+    let day: Int
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(Calendar.current.veryShortWeekdaySymbols[day - 1])
+                .fontWeight(isOn ? .semibold : .regular)
+                .frame(width: 26, height: 22)
+                .foregroundStyle(isOn ? Color.white : Color.primary)
+                .background(isOn ? Color.accentColor : Color.secondary.opacity(0.18),
+                            in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Calendar.current.weekdaySymbols[day - 1])
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
