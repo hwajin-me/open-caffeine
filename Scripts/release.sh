@@ -80,10 +80,11 @@ done
 sign "$SPARKLE/Versions/Current/Autoupdate"
 sign "$SPARKLE/Versions/Current/Updater.app"
 sign "$SPARKLE"
-# The app pins the helper's identifier. None of these has entitlements.
+# The app pins the helper's identifier. The helpers have no entitlements; the app has
+# only Location, for profile conditions.
 sign --preserve-metadata=identifier "$HELPER"
 sign --preserve-metadata=identifier "$GUARD"
-sign "$APP"
+sign --entitlements OpenCaffeine/OpenCaffeine.entitlements "$APP"
 
 echo "▸ Checking signatures…"
 codesign --verify --deep --strict "$APP"

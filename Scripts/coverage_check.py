@@ -39,7 +39,13 @@ EXCLUDE = {
     # SwiftUI view bodies: declarative; logic lives in *Actions / *Formatter / *Model.
     "OpenCaffeine/Settings/PreferencesScene.swift",
     "OpenCaffeine/Settings/GeneralSettingsView.swift",
-    "OpenCaffeine/Settings/SyncProfileRow.swift",
+    "OpenCaffeine/Settings/ProfilesSettingsView.swift",
+    "OpenCaffeine/Settings/ProfileEditorView.swift",
+    "OpenCaffeine/Settings/ConditionEditor.swift",
+    # Wi-Fi, CoreLocation, libproc and the Focus filter: system boundaries. What they
+    # read is judged by ProfileMatcher, which is tested.
+    "OpenCaffeine/Profiles/SystemConditionSources.swift",
+    "OpenCaffeine/Profiles/ProfileFocusFilter.swift",
     "OpenCaffeine/Settings/AppearanceSettingsView.swift",
     "OpenCaffeine/Settings/DurationSettingsView.swift",
     "OpenCaffeine/Settings/UpdatesSettingsView.swift",

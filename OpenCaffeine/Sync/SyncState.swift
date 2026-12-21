@@ -39,7 +39,7 @@ struct SyncState: Codable, Equatable {
     mutating func recordLocalChanges(_ settings: [SyncedSetting], now: Date) {
         for setting in settings {
             guard let current = setting.current, current != baselines[setting.key] else { continue }
-            let key = setting.fileKey
+            let key = setting.key
             document.entries[key] = SyncEntry.change(to: current, from: document.entries[key], origin: origin, now: now)
             baselines[setting.key] = current
         }
@@ -71,7 +71,7 @@ struct SyncState: Codable, Equatable {
         recordLocalChanges(settings, now: now)
         document = remote.merged(with: document)
         for setting in settings {
-            let key = setting.fileKey
+            let key = setting.key
             if let value = document.entries[key]?.value {
                 if let new = setting.validated(value), new != setting.read() {
                     if setting.write(new) { adopted.applied[setting.key] = new } else { adopted.refused = true }

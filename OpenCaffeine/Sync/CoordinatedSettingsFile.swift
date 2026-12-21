@@ -204,14 +204,16 @@ extension SettingsSync {
     /// The app's own. Making it touches no files: that waits until sync is on.
     static let shared = SettingsSync(
         settings: .shared,
-        // One device ID for both: the profile entry and what `adopt` adds must agree.
-        synced: SyncedSetting.all(
-            settings: .shared, defaults: .standard, hotKey: ToggleHotKeyStore(), device: DeviceIdentity.current
-        ),
+        synced: SyncedSetting.all(settings: .shared, defaults: .standard, hotKey: ToggleHotKeyStore()),
         hotKeyChanges: ToggleHotKeyStore().changes,
         file: CoordinatedSettingsFile(file: .iCloudDrive),
         store: SyncStateStore(defaults: .standard),
         device: DeviceIdentity.current,
+        profiles: ProfileHooks(
+            inUse: { !ProfileEngine.shared.library.profiles.isEmpty },
+            active: { ProfileEngine.shared.active },
+            adoptLegacy: { ProfileEngine.shared.adoptLegacy($0) }
+        ),
         schedule: { delay, work in
             let timer = Timer(timeInterval: delay, repeats: false) { _ in work() }
             timer.tolerance = delay / 10

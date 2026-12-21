@@ -49,3 +49,17 @@ enum CaffeineDuration: Equatable, Hashable, Codable {
         .hours(1), .hours(2), .hours(4), .hours(6), .hours(12)
     ]
 }
+
+extension CaffeineDuration {
+    /// From a stored length: `-1` (any negative) is Forever. A preset's length gives the
+    /// preset itself, so a picker tagged with `standardPresets` finds it.
+    init(seconds: Int) {
+        if seconds < 0 {
+            self = .forever
+        } else if let preset = Self.standardPresets.first(where: { $0.timeInterval.map { Int($0) } == seconds }) {
+            self = preset
+        } else {
+            self = .custom(seconds: TimeInterval(seconds))
+        }
+    }
+}

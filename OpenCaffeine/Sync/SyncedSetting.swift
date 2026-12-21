@@ -14,22 +14,9 @@ struct SyncedSetting {
     /// makes no sense here: it is then ignored on this Mac but stays in the file, as a
     /// newer version may have written it.
     let validated: (JSONValue) -> JSONValue?
-    /// The profile this Mac uses, for a setting that profiles keep apart. `nil` for one
-    /// that every Mac shares.
-    var profile: (() -> String)?
-
     /// The value on this Mac, or `nil` if it isn't one that can be shared.
     var current: JSONValue? { validated(read()) }
 
-    /// Its name in the file, in the profile this Mac uses now.
-    var fileKey: String { profile.map { SyncProfiles.key(key, in: $0()) } ?? key }
-
-    /// The same setting, kept apart for each profile.
-    func inProfile(_ profile: @escaping () -> String) -> SyncedSetting {
-        var setting = self
-        setting.profile = profile
-        return setting
-    }
 }
 
 extension SyncedSetting {
@@ -38,49 +25,40 @@ extension SyncedSetting {
     ///
     /// These stay on each Mac, because they are about that Mac or that installation:
     /// start at login, start a session at launch, show in Dock, instruction message,
-    /// lid mode, dimming idle displays (turning it on registers a system item; only its
-    /// delay syncs), the update settings, and the sync switch itself.
+    /// the update settings, how this Mac picks its profile, and the sync switch itself.
     ///
-    /// The profile this Mac uses comes first: `SyncState` reads the profiled settings
-    /// from wherever it points. Those are about how a Mac is used; the look and the hot
-    /// key are the user's, the same on every Mac.
-    static func all(
-        settings: AppSettings, defaults: UserDefaults, hotKey: HotKeyStoring, device: String = DeviceIdentity.current
-    ) -> [SyncedSetting] {
+    /// The settings a profile changes travel inside the profile library, every profile
+    /// at once, Default included. Versions before 1.8 kept them as entries of their own,
+    /// which this version leaves alone (`LegacyProfiles` reads them once).
+    static func all(settings: AppSettings, defaults: UserDefaults, hotKey: HotKeyStoring) -> [SyncedSetting] {
         let table = SettingTable(settings: settings, defaults: defaults)
-        let durations = CaffeineDuration.standardPresets.map { $0.timeInterval.map { Int($0) } ?? -1 }
-        let profile = { [settings] in settings.syncProfile }
         return [
-            .deviceProfile(device, settings: settings, defaults: defaults),
+            .profileLibrary(settings: settings, defaults: defaults),
             table.choice("iconStyle", \.iconStyleRaw, of: MenuBarIconStyle.self),
             table.choice("appearanceMode", \.appearanceModeRaw, of: AppearanceMode.self),
-            table.number("defaultDurationSeconds", \.defaultDurationSeconds, isValid: durations.contains)
-                .inProfile(profile),
             table.toggle("showCountdown", \.showCountdown),
             table.toggle("hideCountdownSeconds", \.hideCountdownSeconds),
-            table.toggle("keepDisplayAwake", \.keepDisplayAwake).inProfile(profile),
-            table.number("sleepBelowBatteryPercent", \.sleepBelowBatteryPercent, isValid: (0...50).contains)
-                .inProfile(profile),
-            table.number("dimDelayMinutes", \.dimDelayMinutes) { DimDelay(rawValue: $0) != nil }.inProfile(profile),
+            table.number("sleepBelowBatteryPercent", \.sleepBelowBatteryPercent, isValid: (0...50).contains),
             .hotKey("hotKey", in: hotKey)
         ]
     }
 
-    /// Which profile `device` uses. Only that Mac changes it, but it is in the file so
-    /// that a Mac set up again finds its profile there. `SettingsSync` also adds it once
-    /// profiles are in use, so that every Mac shows up in Settings.
-    static func deviceProfile(_ device: String, settings: AppSettings, defaults: UserDefaults) -> SyncedSetting {
+    /// Every profile, with its conditions and settings, as one value: a profile is
+    /// edited as a whole, and rarely on two Macs at once.
+    static func profileLibrary(settings: AppSettings, defaults: UserDefaults) -> SyncedSetting {
         SyncedSetting(
-            key: SyncProfiles.profileKey(of: device),
-            isCustomized: { defaults.object(forKey: AppSettings.syncProfileKey) != nil },
-            read: { .string(settings.syncProfile) },
+            key: LegacyProfiles.libraryKey,
+            isCustomized: { defaults.object(forKey: AppSettings.profileLibraryKey) != nil },
+            // Before any profile is made, Default is the settings as they are.
+            read: {
+                (ProfileLibrary(text: settings.profileLibrary)
+                    ?? ProfileLibrary(defaultSettings: settings.profileSettings)).jsonOrNull
+            },
             write: { value in
-                if let profile = value.stringValue { settings.syncProfile = profile }
+                if let library = ProfileLibrary(json: value) { settings.profileLibrary = library.text }
                 return true
             },
-            validated: { value in
-                value.stringValue.flatMap { $0 == SyncProfiles.shared || SyncProfiles.isValidID($0) ? value : nil }
-            }
+            validated: { ProfileLibrary(json: $0)?.json }
         )
     }
 

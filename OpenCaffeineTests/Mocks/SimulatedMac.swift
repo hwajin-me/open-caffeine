@@ -105,7 +105,13 @@ final class SimulatedMac {
     let hotKey = FakeHotKeyStore()
     let schedule = ManualSchedule()
     let file: FolderSettingsFile
+    let conditions = FakeConditions()
     private var launched: SettingsSync?
+    private var engine: ProfileEngine?
+    var profiles: ProfileEngine {
+        guard let engine else { preconditionFailure("Not launched") }
+        return engine
+    }
     var sync: SettingsSync {
         guard let launched else { preconditionFailure("Not launched") }
         return launched
@@ -143,9 +149,14 @@ final class SimulatedMac {
 
     /// A new process: only the preferences and the files are left.
     func relaunch() {
+        let engine = ProfileEngine(
+            settings: settings, sources: conditions, device: device, tick: { _, _ in AnyCancellable {} }
+        )
+        engine.reload()
+        self.engine = engine
         launched = SettingsSync(
             settings: settings,
-            synced: SyncedSetting.all(settings: settings, defaults: store.defaults, hotKey: hotKey, device: device),
+            synced: SyncedSetting.all(settings: settings, defaults: store.defaults, hotKey: hotKey),
             hotKeyChanges: hotKey.changes,
             file: file,
             store: SyncStateStore(defaults: store.defaults),
@@ -153,6 +164,11 @@ final class SimulatedMac {
             newOrigin: { [name] in name },
             device: device,
             deviceName: { [name] in "Mac \(name)" },
+            profiles: ProfileHooks(
+                inUse: { !engine.library.profiles.isEmpty },
+                active: { engine.active },
+                adoptLegacy: { engine.adoptLegacy($0) }
+            ),
             schedule: { [schedule] in schedule.add($0, $1) }
         )
         sync.settingsDidChange()
@@ -172,6 +188,15 @@ final class SimulatedMac {
     func edit(_ change: (SimulatedMac) -> Void) {
         clock += 10
         change(self)
+        profiles.settingsDidChange()
+        sync.settingsDidChange()
+        schedule.fire()
+    }
+
+    /// The user edits profiles in Settings, and the quiet time passes.
+    func editProfiles(_ change: (ProfileEngine) -> Void) {
+        clock += 10
+        change(profiles)
         sync.settingsDidChange()
         schedule.fire()
     }
@@ -190,6 +215,7 @@ final class SimulatedMac {
     func receiveFile(from other: SimulatedMac) throws {
         try writeFile(XCTUnwrap(other.fileText))
         file.fileChanged()
+        profiles.settingsDidChange()
     }
 
     /// Both Macs changed the file: iCloud keeps this one's and adds the other as a conflict.

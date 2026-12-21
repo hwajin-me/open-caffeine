@@ -11,42 +11,31 @@ final class SyncedSettingTests: XCTestCase {
     }
 
     private func table() -> [SyncedSetting] {
-        allRows().filter { !$0.key.hasPrefix("devices/") }
+        allRows()
     }
 
     private func allRows() -> [SyncedSetting] {
         SyncedSetting.all(
-            settings: AppSettings(defaults: store.defaults), defaults: store.defaults, hotKey: hotKey, device: "d"
+            settings: AppSettings(defaults: store.defaults), defaults: store.defaults, hotKey: hotKey
         )
     }
 
-    func testThisMacsProfileComesFirstAndIsOfferedOncePicked() throws {
+    func testProfileLibraryComesFirstAndIsOfferedOnceChanged() throws {
         let row = try XCTUnwrap(allRows().first)
-        XCTAssertEqual(row.key, "devices/d/profile")
+        XCTAssertEqual(row.key, "profileLibrary")
         XCTAssertFalse(row.isCustomized())
-        XCTAssertEqual(row.current, .string(""))
-        XCTAssertEqual(row.validated(.string("Bad/ID")), nil)
-        XCTAssertEqual(row.validated(.int(1)), nil)
-        XCTAssertTrue(row.write(.string("abc123")))
-        XCTAssertEqual(AppSettings(defaults: store.defaults).syncProfile, "abc123")
-        XCTAssertTrue(row.isCustomized())
-    }
-
-    func testWhichSettingsProfilesKeepApart() {
-        XCTAssertEqual(table().filter { $0.profile != nil }.map(\.key).sorted(), [
-            "defaultDurationSeconds", "dimDelayMinutes", "keepDisplayAwake", "sleepBelowBatteryPercent"
-        ])
         let settings = AppSettings(defaults: store.defaults)
-        settings.syncProfile = "p1"
-        let row = table().first { $0.key == "keepDisplayAwake" }
-        XCTAssertEqual(row?.fileKey, "profiles/p1/keepDisplayAwake")
-        XCTAssertEqual(table().first { $0.key == "hotKey" }?.fileKey, "hotKey")
+        XCTAssertEqual(row.current, ProfileLibrary(defaultSettings: settings.profileSettings).json)
+        XCTAssertNil(row.validated(.string("x")))
+        XCTAssertNil(row.validated(.object([:])), "Not a library")
+        settings.profileLibrary = "not json"
+        XCTAssertEqual(row.current, ProfileLibrary(defaultSettings: settings.profileSettings).json)
     }
 
     func testWhatSyncs() {
         XCTAssertEqual(table().map(\.key).sorted(), [
-            "appearanceMode", "defaultDurationSeconds", "dimDelayMinutes", "hideCountdownSeconds", "hotKey",
-            "iconStyle", "keepDisplayAwake", "showCountdown", "sleepBelowBatteryPercent"
+            "appearanceMode", "hideCountdownSeconds", "hotKey", "iconStyle", "profileLibrary", "showCountdown",
+            "sleepBelowBatteryPercent"
         ])
     }
 
@@ -54,12 +43,13 @@ final class SyncedSettingTests: XCTestCase {
     func testEveryRowReadsBackWhatItWrites() throws {
         let values: [String: JSONValue] = [
             "appearanceMode": .string("dark"),
-            "defaultDurationSeconds": .int(3600),
-            "dimDelayMinutes": .int(10),
             "hideCountdownSeconds": .bool(true),
             "hotKey": .object(["keyCode": .int(8), "modifiers": .array([.string("option"), .string("command")])]),
             "iconStyle": .string("dot"),
-            "keepDisplayAwake": .bool(false),
+            "profileLibrary": try XCTUnwrap(ProfileLibrary(
+                defaultSettings: ProfileSettings(),
+                profiles: [Profile(id: "p1", name: "Desk", settings: ProfileSettings())]
+            ).json),
             "showCountdown": .bool(false),
             "sleepBelowBatteryPercent": .int(25)
         ]
@@ -80,15 +70,6 @@ final class SyncedSettingTests: XCTestCase {
         }
     }
 
-    func testEveryPresetDurationIsAccepted() throws {
-        let duration = try XCTUnwrap(table().first { $0.key == "defaultDurationSeconds" })
-        for preset in CaffeineDuration.standardPresets {
-            AppSettings(defaults: store.defaults).defaultDuration = preset
-            XCTAssertNotNil(duration.current)
-        }
-        XCTAssertNil(duration.validated(.int(61)))
-    }
-
     func testLocalValueThatMakesNoSenseIsNotShared() throws {
         store.defaults.set(5000, forKey: "sleepBelowBatteryPercent")
         var state = SyncState(origin: "a", settings: table())
@@ -100,15 +81,15 @@ final class SyncedSettingTests: XCTestCase {
     /// An app update started syncing a setting that this Mac's state doesn't know.
     func testSettingAddedByAnUpdate() throws {
         let settings = table()
-        let old = settings.filter { $0.key != "keepDisplayAwake" }
+        let old = settings.filter { $0.key != "showCountdown" }
         var state = SyncState(origin: "a", settings: old)
         state.adopt(SyncDocument(), settings: old, now: Date())
-        store.defaults.set(false, forKey: "keepDisplayAwake")
+        store.defaults.set(false, forKey: "showCountdown")
         state.startTracking(settings)
         state.recordLocalChanges(settings, now: Date())
         XCTAssertTrue(state.document.entries.isEmpty, "Having a value isn't a change")
         state.adopt(SyncDocument(), settings: settings, now: Date())
-        XCTAssertEqual(state.document.entries["keepDisplayAwake"]?.value, .bool(false))
+        XCTAssertEqual(state.document.entries["showCountdown"]?.value, .bool(false))
     }
 
     // MARK: Hot key

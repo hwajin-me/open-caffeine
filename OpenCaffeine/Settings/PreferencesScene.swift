@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The tabs of the Settings window, in sidebar order.
 enum SettingsTab: CaseIterable, Identifiable {
-    case general, appearance, sessions, updates, feedback
+    case general, appearance, profiles, sessions, updates, feedback
 
     var id: Self { self }
 
@@ -10,6 +10,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         switch self {
         case .general: return "General"
         case .appearance: return "Appearance"
+        case .profiles: return "Profiles"
         case .sessions: return "Sessions & Battery"
         case .updates: return "Updates"
         case .feedback: return "Feedback"
@@ -20,6 +21,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape"
         case .appearance: return "circle.lefthalf.filled"
+        case .profiles: return "person.crop.rectangle.stack"
         case .sessions: return "clock"
         case .updates: return "arrow.down.circle"
         case .feedback: return "text.bubble"
@@ -30,6 +32,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         switch self {
         case .general: return .gray
         case .appearance: return .blue
+        case .profiles: return .orange
         case .sessions: return .indigo
         case .updates: return .green
         case .feedback: return .pink
@@ -59,8 +62,12 @@ struct PreferencesScene: View {
                 )
             case .appearance:
                 AppearanceSettingsView(settings: settings)
+            case .profiles:
+                ProfilesSettingsView(
+                    engine: ProfileEngine.shared, sync: SettingsSync.shared, sources: SystemConditionSources.shared
+                )
             case .sessions:
-                DurationSettingsView(settings: settings)
+                DurationSettingsView(settings: settings, tab: $tab)
             case .updates:
                 UpdatesSettingsView(settings: settings, updater: UpdaterService.shared, onRemoveApp: onRemoveApp)
             case .feedback:

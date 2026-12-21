@@ -34,14 +34,12 @@ struct GeneralSettingsView: View {
             Section("iCloud") {
                 SettingsToggle(
                     "Sync settings with iCloud",
-                    subtitle: "Keeps your Macs alike. Settings already in iCloud replace the ones on this Mac.",
+                    subtitle: "Keeps your Macs alike, profiles included. Settings already in iCloud replace "
+                        + "the ones on this Mac.",
                     isOn: $settings.syncWithICloud
                 )
                 if let text = sync.status.text() {
                     SettingsNotice(text: text, isProblem: sync.status.isProblem)
-                }
-                if settings.syncWithICloud {
-                    SyncProfileRow(settings: settings, sync: sync)
                 }
             }
 

@@ -106,6 +106,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Hosting the unit tests: don't touch the menu bar, hot keys, updater,
         // login item, or the developer's real preferences.
         guard !AppLaunchLogic.isRunningAsTestHost(environment: ProcessInfo.processInfo.environment) else { return }
+        // First: it puts in the settings of the profile in use, which the rest reads.
+        ProfileEngine.shared.start()
+        FocusFilterState.refresh()
         loginItem.sync(enabled: settings.startAtLogin)
         applyDockVisibility(settings.showIconInDock)
         installMenuBar()

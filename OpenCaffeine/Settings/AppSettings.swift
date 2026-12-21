@@ -28,9 +28,13 @@ final class AppSettings: ObservableObject {
         case keepUnlockedWithLidClosed
         case stayAwakeLoggedOut
         case syncProfile
+        case dimDelaySeconds
+        case profileLibrary
+        case profileSelection
     }
 
     static let syncProfileKey = Key.syncProfile.rawValue
+    static let profileLibraryKey = Key.profileLibrary.rawValue
 
     // Default values live in `init`, where the backing store is chosen.
     @AppStorage var iconStyleRaw: String
@@ -63,14 +67,22 @@ final class AppSettings: ObservableObject {
     @AppStorage var sleepBelowBatteryPercent: Int
     /// During a session, darkens every display once nobody has used the Mac for `dimDelay`.
     @AppStorage var dimDisplaysWhenIdle: Bool
+    /// What versions before 1.8 used; `dimDelaySeconds` replaces it once set.
     @AppStorage var dimDelayMinutes: Int
+    /// `0` until set: `dimDelayMinutes` then counts.
+    @AppStorage var dimDelaySeconds: Int
     /// Only the user's own mouse, trackpad and keyboard count as use when dimming, not
     /// input that automation tools post. Needs the Input Monitoring permission.
     @AppStorage var ignoreAutomationInput: Bool
     /// Share some settings with the user's other Macs (see `SyncedSetting.all`).
     @AppStorage var syncWithICloud: Bool
-    /// The sync profile this Mac uses (`SyncProfiles`); "" is Shared.
+    /// The sync profile this Mac used before 1.8 (`SyncProfiles`); "" is Shared. No longer
+    /// used: profiles now pick a Mac by a "Mac" condition. Kept so the key isn't reused.
     @AppStorage var syncProfile: String
+    /// Every profile, as `ProfileLibrary.text`. Empty until a profile is made or changed.
+    @AppStorage var profileLibrary: String
+    /// How this Mac picks its profile (`ProfileSelection.raw`). Not synced.
+    @AppStorage var profileSelection: String
 
     private var defaultsObserver: AnyCancellable?
 
@@ -100,6 +112,9 @@ final class AppSettings: ObservableObject {
         _ignoreAutomationInput = AppStorage(wrappedValue: false, Key.ignoreAutomationInput, store: store)
         _syncWithICloud = AppStorage(wrappedValue: false, Key.syncWithICloud, store: store)
         _syncProfile = AppStorage(wrappedValue: SyncProfiles.shared, Key.syncProfile, store: store)
+        _dimDelaySeconds = AppStorage(wrappedValue: 0, Key.dimDelaySeconds, store: store)
+        _profileLibrary = AppStorage(wrappedValue: "", Key.profileLibrary, store: store)
+        _profileSelection = AppStorage(wrappedValue: "", Key.profileSelection, store: store)
 
         // @AppStorage drives SwiftUI view updates but does not forward through
         // ObservableObject.objectWillChange. Bridge UserDefaults changes so
@@ -135,23 +150,50 @@ final class AppSettings: ObservableObject {
 
     var dimDelay: DimDelay {
         get { DimDelay(rawValue: dimDelayMinutes) ?? .defaultDelay }
-        set { dimDelayMinutes = newValue.rawValue }
+        set {
+            dimDelayMinutes = newValue.rawValue
+            dimDelaySeconds = newValue.rawValue * 60
+        }
+    }
+
+    /// How long the Mac must go untouched before dimming, in seconds.
+    var dimDelayInSeconds: Int {
+        get { dimDelaySeconds > 0 ? ProfileSettings.clampedDelay(dimDelaySeconds) : dimDelay.rawValue * 60 }
+        set { dimDelaySeconds = ProfileSettings.clampedDelay(newValue) }
+    }
+
+    /// The settings a profile changes, as they are now.
+    var profileSettings: ProfileSettings {
+        get {
+            ProfileSettings(
+                keepDisplayAwake: keepDisplayAwake,
+                dimDisplaysWhenIdle: dimDisplaysWhenIdle,
+                dimDelaySeconds: dimDelayInSeconds,
+                defaultDurationSeconds: defaultDurationSeconds,
+                stayAwakeWithLidClosed: stayAwakeWithLidClosed
+            )
+        }
+        set {
+            // Only what differs: every write wakes the observers.
+            if keepDisplayAwake != newValue.keepDisplayAwake { keepDisplayAwake = newValue.keepDisplayAwake }
+            if dimDisplaysWhenIdle != newValue.dimDisplaysWhenIdle {
+                dimDisplaysWhenIdle = newValue.dimDisplaysWhenIdle
+            }
+            if dimDelayInSeconds != newValue.dimDelaySeconds { dimDelayInSeconds = newValue.dimDelaySeconds }
+            if defaultDurationSeconds != newValue.defaultDurationSeconds {
+                defaultDurationSeconds = newValue.defaultDurationSeconds
+            }
+            if stayAwakeWithLidClosed != newValue.stayAwakeWithLidClosed {
+                stayAwakeWithLidClosed = newValue.stayAwakeWithLidClosed
+            }
+        }
     }
 
     /// Round-trips through `defaultDurationSeconds`. Reconstructs canonical
     /// preset cases when the stored value matches one, so Picker tag matching
     /// against `CaffeineDuration.standardPresets` works after a relaunch.
     var defaultDuration: CaffeineDuration {
-        get {
-            if defaultDurationSeconds < 0 { return .forever }
-            let seconds = defaultDurationSeconds
-            if let preset = CaffeineDuration.standardPresets.first(where: {
-                $0.timeInterval.map { Int($0) } == seconds
-            }) {
-                return preset
-            }
-            return .custom(seconds: TimeInterval(seconds))
-        }
+        get { CaffeineDuration(seconds: defaultDurationSeconds) }
         set {
             defaultDurationSeconds = newValue.timeInterval.map { Int($0) } ?? -1
         }

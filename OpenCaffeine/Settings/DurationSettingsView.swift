@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DurationSettingsView: View {
     @ObservedObject var settings: AppSettings
+    @Binding var tab: SettingsTab
     /// The user turned the brightness guard off in System Settings.
     @State private var guardIsOff = false
     /// "Ignore automation" can't see keys yet.
@@ -16,12 +17,14 @@ struct DurationSettingsView: View {
     var body: some View {
         SettingsForm {
             Section("Session") {
-                Picker(selection: $settings.defaultDuration) {
-                    ForEach(CaffeineDuration.choices(including: settings.defaultDuration), id: \.self) { duration in
-                        Text(duration.displayName).tag(duration)
-                    }
+                LabeledContent {
+                    Button("Open Profiles") { tab = .profiles }
                 } label: {
-                    SettingsLabel("Default duration", subtitle: "For the hot key, at launch and in the menu.")
+                    SettingsLabel(
+                        "Duration, display and lid",
+                        subtitle: "The default duration, keeping the display awake, dimming and staying awake "
+                            + "with the lid closed are set for each profile."
+                    )
                 }
                 if LidMonitor.hasLid {
                     SettingsToggle(
@@ -37,11 +40,6 @@ struct DurationSettingsView: View {
             }
 
             Section("Display") {
-                SettingsToggle(
-                    "Keep display awake",
-                    subtitle: "When off, the display can sleep while your Mac stays awake.",
-                    isOn: $settings.keepDisplayAwake
-                )
                 if LidMonitor.hasLid {
                     SettingsToggle(
                         "Don't lock with the lid closed",
@@ -52,20 +50,6 @@ struct DurationSettingsView: View {
                     )
                     .disabled(!settings.stayAwakeWithLidClosed)
                 }
-                SettingsToggle(
-                    "Dim displays when idle",
-                    subtitle: "Darkens every display during a session until you use your Mac.",
-                    isOn: $settings.dimDisplaysWhenIdle
-                )
-                Picker(selection: $settings.dimDelay) {
-                    ForEach(DimDelay.allCases, id: \.self) { Text($0.label).tag($0) }
-                } label: {
-                    SettingsLabel(
-                        "Dim after",
-                        subtitle: "Monitors your Mac can't dim turn black but stay backlit."
-                    )
-                }
-                .disabled(!settings.dimDisplaysWhenIdle)
                 if guardIsOff {  // only once dimming was used: Dim Now needs it too
                     SettingsNotice(text: "Allow Open Caffeine in Login Items to dim the backlight too.") {
                         Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }

@@ -26,6 +26,10 @@
 	<string>Open Caffeine keeps the settings you share between your Macs in iCloud Drive.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
+	<key>NSLocationUsageDescription</key>
+	<string>Profiles with a location or Wi-Fi condition need to know where your Mac is and which network it is on.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Profiles with a location or Wi-Fi condition need to know where your Mac is and which network it is on.</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>

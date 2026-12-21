@@ -32,8 +32,7 @@ final class SettingsSync: ObservableObject {
     static let retryDelays: [TimeInterval] = [10, 60, 300, 1800]
 
     @Published private(set) var status = SyncStatus.off
-    /// What the synced file says about profiles and Macs, for Settings. Empty while off.
-    @Published private(set) var profiles: [SyncProfile] = []
+    /// The Macs that sync, for Settings. Empty while off.
     @Published private(set) var devices: [SyncDevice] = []
     /// This Mac, in `devices`.
     let device: String
@@ -46,6 +45,8 @@ final class SettingsSync: ObservableObject {
     private let now: () -> Date
     private let newOrigin: () -> String
     private let deviceName: () -> String
+    /// How profiles are used on this Mac, from `ProfileEngine`.
+    private let profiles: ProfileHooks
     /// Read when sync is turned on: asking configd on every sync would be wasted.
     private var localName = ""
     /// Whether this launch put `localName` in the file. Only once: two Macs that ended
@@ -75,6 +76,7 @@ final class SettingsSync: ObservableObject {
         newOrigin: @escaping () -> String = SyncProfiles.newID,
         device: String = DeviceIdentity.current,
         deviceName: @escaping () -> String = { DeviceIdentity.computerName() },
+        profiles: ProfileHooks = ProfileHooks(),
         schedule: @escaping Debouncer.Schedule
     ) {
         self.settings = settings
@@ -86,6 +88,7 @@ final class SettingsSync: ObservableObject {
         self.newOrigin = newOrigin
         self.device = device
         self.deviceName = deviceName
+        self.profiles = profiles
         localChange = Debouncer(schedule: schedule)
         retry = Debouncer(schedule: schedule)
     }
@@ -231,18 +234,20 @@ final class SettingsSync: ObservableObject {
         guard var state else { return false }
         let adopted = state.adopt(document, settings: synced, now: now())
         remember(adopted)
-        if state.document.isDeleted(settings.syncProfile) {
-            settings.syncProfile = SyncProfiles.shared
-            remember(state.adopt(state.document, settings: synced, now: now()))
+        // Profiles of an older version, made before this Mac had any.
+        if let legacy = LegacyProfiles.library(from: state.document, local: settings.profileSettings) {
+            profiles.adoptLegacy(legacy)
         }
-        if settings.syncProfile != SyncProfiles.shared || !state.document.profiles.isEmpty {
-            // So that Settings on the other Macs can list this one. The name goes out in
-            // plain text: it is what the user sees in Sharing settings, not an ID.
+        if profiles.inUse() {
+            // So that Settings on the other Macs can list this one, for a "Mac" condition.
+            // The name goes out in plain text: it is what the user sees in Sharing
+            // settings, not an ID. Older versions read the profile in use; they call
+            // Default "Shared".
             let profileKey = SyncProfiles.profileKey(of: device)
-            state.offer(profileKey, .string(settings.syncProfile), now: now())
-            // Another Mac forgot this one, which is still in use: it comes back.
-            if state.document.entries[profileKey]?.value == .null {
-                state.set(profileKey, to: .string(settings.syncProfile), now: now())
+            let active = profiles.active()
+            let used = JSONValue.string(active == ProfileIDs.defaultID ? SyncProfiles.shared : active)
+            if state.document.entries[profileKey]?.value != used {
+                state.set(profileKey, to: used, now: now())
             }
             let nameKey = SyncProfiles.deviceNameKey(of: device)
             if !nameShared || state.document.entries[nameKey]?.value?.stringValue == nil {
@@ -269,58 +274,9 @@ final class SettingsSync: ObservableObject {
     }
 }
 
-// MARK: Profiles
+// MARK: Macs
 
 extension SettingsSync {
-    /// The profile this Mac uses, `SyncProfiles.shared` included. Its settings change
-    /// right away to what this Mac last knew of it, even with iCloud out of reach.
-    func useProfile(_ profile: String) {
-        guard state != nil, profile != settings.syncProfile else { return }
-        // Changes made before the switch belong to the profile they were made in.
-        recordLocalChanges()
-        settings.syncProfile = profile
-        applyKnownValues()
-        refresh()
-    }
-
-    /// Whether `name` can name `profile` (`nil` for a new one): not blank, and not the
-    /// name of another profile, which the picker couldn't tell apart.
-    func canUseName(_ name: String, for profile: String? = nil) -> Bool {
-        guard let name = SyncProfiles.cleanName(name) else { return false }
-        return !profiles.contains { $0.id != profile && $0.name.caseInsensitiveCompare(name) == .orderedSame }
-    }
-
-    /// Makes a profile from this Mac's settings, and uses it.
-    func createProfile(named name: String) {
-        guard state != nil, canUseName(name), let name = SyncProfiles.cleanName(name) else { return }
-        recordLocalChanges()
-        let profile = SyncProfiles.newID()
-        let onShared = settings.syncProfile == SyncProfiles.shared
-        update { state, now in
-            state.set(SyncProfiles.nameKey(of: profile), to: .string(name), now: now)
-            // All of them, not only those changed from the default: every Mac that joins
-            // later should end up with the same values.
-            for setting in synced where setting.profile != nil {
-                guard let current = setting.current else { continue }
-                state.set(SyncProfiles.key(setting.key, in: profile), to: current, now: now)
-                // Shared leaves out defaults. A Mac coming back to it would offer the
-                // values of the profile it comes from instead, so they go in now.
-                if onShared { state.offer(setting.key, current, now: now) }
-            }
-        }
-        settings.syncProfile = profile
-        refresh()
-    }
-
-    /// Only a profile that is still there: a name newer than its deletion would bring it
-    /// back without the Macs that used it.
-    func renameProfile(_ profile: String, to name: String) {
-        guard profiles.contains(where: { $0.id == profile }), canUseName(name, for: profile),
-              let name = SyncProfiles.cleanName(name) else { return }
-        update { state, now in state.set(SyncProfiles.nameKey(of: profile), to: .string(name), now: now) }
-        refresh()
-    }
-
     /// Takes a Mac that is no longer used, such as one sold, off the list. One that is
     /// still syncing puts itself back.
     func forgetDevice(_ id: String) {
@@ -332,28 +288,6 @@ extension SettingsSync {
         refresh()
     }
 
-    /// Macs that use it go back to Shared when they next sync. Its settings stay in the
-    /// file, where older versions keep them anyway.
-    func deleteProfile(_ profile: String) {
-        guard profile != SyncProfiles.shared else { return }
-        recordLocalChanges()
-        update { state, now in state.set(SyncProfiles.nameKey(of: profile), to: .null, now: now) }
-        if settings.syncProfile == profile {
-            settings.syncProfile = SyncProfiles.shared
-            applyKnownValues()
-        }
-        refresh()
-    }
-
-    /// Brings the settings in line with the file as this Mac last knew it.
-    private func applyKnownValues() {
-        guard var state else { return }
-        remember(state.adopt(state.document, settings: synced, now: now()))
-        self.state = state
-        store.save(state)
-        publishCatalog()
-    }
-
     private func update(_ change: (inout SyncState, Date) -> Void) {
         guard var state else { return }
         change(&state, now())
@@ -363,9 +297,17 @@ extension SettingsSync {
     }
 
     private func publishCatalog() {
-        let document = state?.document ?? SyncDocument()
-        let profiles = document.profiles, devices = document.devices
-        if profiles != self.profiles { self.profiles = profiles }
+        let devices = (state?.document ?? SyncDocument()).devices
         if devices != self.devices { self.devices = devices }
     }
+}
+
+/// What sync needs to know of the profiles on this Mac.
+struct ProfileHooks {
+    /// Whether any profile was made, so that Macs should show up for "Mac" conditions.
+    var inUse: @MainActor () -> Bool = { false }
+    /// The profile in use, or `ProfileIDs.defaultID`.
+    var active: @MainActor () -> String = { ProfileIDs.defaultID }
+    /// Profiles of an older version were found in the file.
+    var adoptLegacy: @MainActor (ProfileLibrary) -> Void = { _ in }
 }

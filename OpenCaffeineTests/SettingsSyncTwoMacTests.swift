@@ -84,14 +84,14 @@ final class SettingsSyncTwoMacTests: SimulatedMacTestCase {
 
     func testChangesToDifferentSettingsAreBothKept() throws {
         let (first, second) = try makeSyncedPair()
-        first.edit { $0.settings.defaultDuration = .hours(1) }
-        second.edit { $0.settings.keepDisplayAwake = false }
+        first.edit { $0.settings.sleepBelowBatteryPercent = 25 }
+        second.edit { $0.settings.showCountdown = false }
         try first.receiveConflict(from: second)
         XCTAssertEqual(first.resolvedConflicts, 1)
         try settle(first, second)
         for mac in [first, second] {
-            XCTAssertEqual(mac.settings.defaultDuration, .hours(1))
-            XCTAssertFalse(mac.settings.keepDisplayAwake)
+            XCTAssertEqual(mac.settings.sleepBelowBatteryPercent, 25)
+            XCTAssertFalse(mac.settings.showCountdown)
         }
     }
 
@@ -194,7 +194,7 @@ final class SettingsSyncTwoMacTests: SimulatedMacTestCase {
             $0.settings.startSessionAtLaunch = true
             $0.settings.showIconInDock = true
             $0.settings.showInstructionMessage = true
-            $0.settings.stayAwakeWithLidClosed = true
+            $0.settings.profileSelection = "abc"
             $0.settings.autoCheckUpdates = false
             $0.settings.updateChannel = .beta
         }

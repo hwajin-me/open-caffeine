@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A Profiles tab in Settings. Profiles work without iCloud, and Automatic picks the first
+  one whose conditions hold: Wi-Fi network, location, which Mac, battery or power
+  adapter, a running process (Claude Code, Codex, agy, omp and other agents), a
+  schedule, or a Focus that names the profile in its Open Caffeine filter.
+- Each profile sets the default duration, keeping the display awake, dimming when idle
+  (now in seconds, from 5 seconds to an hour) and staying awake with the lid closed.
+
+### Changed
+
+- Sync profiles from earlier versions are brought over: each Mac keeps its profile
+  through a "Mac" condition. Profiles sync as one whole, with their conditions.
+- The default duration, display and dimming settings moved from Sessions & Battery to
+  Profiles. The battery threshold is now the same for every profile.
+
 ## [1.7.1] - 2026-12-21
 
 ### Fixed

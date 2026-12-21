@@ -4,142 +4,116 @@ import XCTest
 /// A Mac that stays shut on a desk and one that travels, keeping different settings.
 @MainActor
 final class SettingsSyncProfileTests: SimulatedMacTestCase {
-    /// `a` makes a "Desk" profile and uses it; `b` stays on Shared.
+    /// `a` makes a "Desk" profile, used on `a` only, that lets the display sleep.
     private func makeDeskAndLaptop() throws -> (desk: SimulatedMac, laptop: SimulatedMac) {
         let (desk, laptop) = try makeSyncedPair()
-        desk.edit { $0.settings.sleepBelowBatteryPercent = 0 }
-        laptop.edit { $0.settings.sleepBelowBatteryPercent = 20 }
+        var profile: Profile?
+        desk.editProfiles { engine in
+            let id = engine.createProfile(named: "  Desk  ")
+            guard var created = engine.library.profiles.first(where: { $0.id == id }) else { return }
+            created.conditions = [ProfileCondition(rule: .device(ids: ["a"]))]
+            created.settings.keepDisplayAwake = false
+            engine.update(created)
+            profile = created
+        }
         try settle(desk, laptop)
-        desk.clock += 10
-        desk.sync.createProfile(named: "  Desk  ")
-        try settle(desk, laptop)
+        XCTAssertNotNil(profile)
         return (desk, laptop)
     }
 
-    func testNewProfileStartsFromThisMacsSettings() throws {
-        let (desk, laptop) = try makeDeskAndLaptop()
-        let profile = desk.settings.syncProfile
-        XCTAssertNotEqual(profile, SyncProfiles.shared)
-        XCTAssertEqual(laptop.sync.profiles, [SyncProfile(id: profile, name: "Desk")])
-        let document = try desk.document()
-        XCTAssertEqual(document.entries["profiles/\(profile)/sleepBelowBatteryPercent"]?.value, .int(20))
-        XCTAssertEqual(document.entries["profiles/\(profile)/keepDisplayAwake"]?.value, .bool(true))
-        XCTAssertEqual(document.entries["devices/a/profile"]?.value, .string(profile))
-        XCTAssertEqual(
-            laptop.sync.devices,
-            [SyncDevice(id: "a", name: "Mac a", profile: profile), SyncDevice(id: "b", name: "Mac b", profile: "")]
-        )
+    private func deskProfile(_ desk: SimulatedMac) throws -> String {
+        try XCTUnwrap(desk.profiles.library.profiles.first).id
     }
 
-    func testProfiledSettingsStayApartAndTheRestIsShared() throws {
+    func testProfilesReachTheOtherMacAndEachUsesItsOwn() throws {
         let (desk, laptop) = try makeDeskAndLaptop()
-        desk.edit {
-            $0.settings.keepDisplayAwake = false
-            $0.settings.dimDelayMinutes = 10
-        }
-        laptop.edit {
-            $0.settings.sleepBelowBatteryPercent = 30
-            $0.settings.appearanceMode = .dark
-        }
-        try settle(desk, laptop)
-
+        let profile = try deskProfile(desk)
+        XCTAssertEqual(laptop.profiles.library.profiles.map(\.name), ["Desk"])
+        XCTAssertEqual(desk.profiles.active, profile)
+        XCTAssertEqual(laptop.profiles.active, ProfileIDs.defaultID)
         XCTAssertFalse(desk.settings.keepDisplayAwake)
         XCTAssertTrue(laptop.settings.keepDisplayAwake)
-        XCTAssertEqual(desk.settings.dimDelayMinutes, 10)
-        XCTAssertNotEqual(laptop.settings.dimDelayMinutes, 10)
-        XCTAssertEqual(desk.settings.sleepBelowBatteryPercent, 20)
-        XCTAssertEqual(laptop.settings.sleepBelowBatteryPercent, 30)
-        XCTAssertEqual(desk.settings.appearanceMode, .dark)
+        XCTAssertEqual(try desk.document().entries["devices/a/profile"]?.value, .string(profile))
+        XCTAssertEqual(try desk.document().entries["devices/b/profile"]?.value, .string(SyncProfiles.shared))
     }
 
-    func testSecondMacOnTheProfileTakesItsSettings() throws {
+    func testChangeOutsideTheProfilesTabChangesTheProfileInUse() throws {
         let (desk, laptop) = try makeDeskAndLaptop()
-        desk.edit { $0.settings.keepDisplayAwake = false }
+        let profile = try deskProfile(desk)
+        desk.edit { $0.settings.keepDisplayAwake = true }
         try settle(desk, laptop)
-        laptop.clock += 10
-        laptop.sync.useProfile(desk.settings.syncProfile)
-        XCTAssertFalse(laptop.settings.keepDisplayAwake)
-        try settle(desk, laptop)
-
-        laptop.sync.useProfile(SyncProfiles.shared)
-        XCTAssertTrue(laptop.settings.keepDisplayAwake)
-        try settle(desk, laptop)
-        XCTAssertFalse(desk.settings.keepDisplayAwake)
+        XCTAssertEqual(laptop.profiles.library.settings(of: profile)?.keepDisplayAwake, true)
+        XCTAssertEqual(laptop.profiles.library.defaultSettings, desk.profiles.library.defaultSettings)
     }
 
-    /// The device ID is the hardware's, so a Mac set up again finds its profile.
+    func testDefaultChangeReachesAMacOnDefault() throws {
+        let (desk, laptop) = try makeDeskAndLaptop()
+        desk.editProfiles { engine in
+            var settings = engine.library.defaultSettings
+            settings.defaultDurationSeconds = 3600
+            engine.updateDefault(settings)
+        }
+        try settle(desk, laptop)
+        XCTAssertEqual(laptop.settings.defaultDurationSeconds, 3600)
+        XCTAssertEqual(desk.settings.defaultDurationSeconds, -1, "Desk keeps its own")
+    }
+
+    func testDeletingAProfileReachesTheOtherMac() throws {
+        let (desk, laptop) = try makeDeskAndLaptop()
+        let profile = try deskProfile(desk)
+        laptop.editProfiles { $0.delete(profile) }
+        try settle(desk, laptop)
+        XCTAssertTrue(desk.profiles.library.profiles.isEmpty)
+        XCTAssertEqual(desk.profiles.active, ProfileIDs.defaultID)
+        XCTAssertTrue(desk.settings.keepDisplayAwake)
+    }
+
     func testMacSetUpAgainFindsItsProfile() throws {
         let (desk, laptop) = try makeDeskAndLaptop()
-        desk.edit { $0.settings.keepDisplayAwake = false }
-        try settle(desk, laptop)
-        let profile = desk.settings.syncProfile
-        // New preferences, same hardware.
-        let again = try makeMac("a-again", device: "a", clock: desk.clock + 100)
-        XCTAssertEqual(again.settings.syncProfile, SyncProfiles.shared)
-        try again.writeFile(XCTUnwrap(desk.fileText))
+        let profile = try deskProfile(desk)
+        let again = try makeMac("again", device: "a", clock: desk.clock + 50)
+        try again.writeFile(XCTUnwrap(laptop.fileText))
         again.turnOn()
-        XCTAssertEqual(again.settings.syncProfile, profile)
+        again.profiles.settingsDidChange()
+        XCTAssertEqual(again.profiles.active, profile)
         XCTAssertFalse(again.settings.keepDisplayAwake)
-        try settle(again, laptop)
-        XCTAssertTrue(laptop.settings.keepDisplayAwake)
     }
 
-    func testDeletedProfileSendsItsMacsBackToShared() throws {
-        let (desk, laptop) = try makeDeskAndLaptop()
-        desk.edit { $0.settings.keepDisplayAwake = false }
-        try settle(desk, laptop)
-        laptop.clock += 10
-        laptop.sync.deleteProfile(desk.settings.syncProfile)
-        try settle(desk, laptop)
-
-        XCTAssertEqual(desk.settings.syncProfile, SyncProfiles.shared)
-        XCTAssertTrue(desk.settings.keepDisplayAwake)
-        XCTAssertEqual(desk.sync.profiles, [])
-        XCTAssertEqual(try desk.document().entries["devices/a/profile"]?.value, .string(""))
-    }
-
-    func testSwitchingWorksWithICloudOutOfReach() throws {
-        let (desk, laptop) = try makeDeskAndLaptop()
-        desk.edit { $0.settings.keepDisplayAwake = false }
-        try settle(desk, laptop)
-        laptop.file.problem = .driveOff
-        laptop.sync.useProfile(desk.settings.syncProfile)
-        XCTAssertFalse(laptop.settings.keepDisplayAwake)
-        laptop.sync.useProfile(SyncProfiles.shared)
-        XCTAssertTrue(laptop.settings.keepDisplayAwake)
-    }
-
-    func testDeletingThisMacsProfileGoesBackToSharedAtOnce() throws {
-        let (desk, laptop) = try makeDeskAndLaptop()
-        desk.edit { $0.settings.keepDisplayAwake = false }
-        try settle(desk, laptop)
-        desk.file.problem = .driveOff
-        desk.sync.deleteProfile(desk.settings.syncProfile)
-        XCTAssertEqual(desk.settings.syncProfile, SyncProfiles.shared)
-        XCTAssertTrue(desk.settings.keepDisplayAwake)
-        XCTAssertEqual(desk.sync.profiles, [])
-    }
-
-    func testRenamingADeletedProfileDoesNotBringItBack() throws {
-        let (desk, laptop) = try makeDeskAndLaptop()
-        let profile = desk.settings.syncProfile
-        laptop.clock += 10
-        laptop.sync.deleteProfile(profile)
-        try settle(desk, laptop)
-        desk.clock += 10
-        desk.sync.renameProfile(profile, to: "Back")
-        try settle(desk, laptop)
-        XCTAssertEqual(laptop.sync.profiles, [])
-        XCTAssertTrue(try desk.document().isDeleted(profile))
-    }
-
-    func testNamesMustDiffer() throws {
-        let (desk, laptop) = try makeDeskAndLaptop()
-        XCTAssertFalse(desk.sync.canUseName("desk"))
-        XCTAssertTrue(desk.sync.canUseName("Desk", for: desk.settings.syncProfile))
-        laptop.sync.createProfile(named: "DESK")
-        XCTAssertEqual(laptop.sync.profiles.count, 1)
-        XCTAssertEqual(laptop.settings.syncProfile, SyncProfiles.shared)
+    /// Versions before 1.8 put each Mac on a profile by hand.
+    func testProfilesOfAnOlderVersionAreBroughtOver() throws {
+        let old = try makeMac("a")
+        let time = SyncTimestamp(milliseconds: 1_700_000_000_000)
+        var document = SyncDocument()
+        for (key, value) in [
+            ("profiles/p1/name", JSONValue.string("Desk")),
+            ("profiles/p1/keepDisplayAwake", .bool(false)),
+            ("profiles/p1/dimDelayMinutes", .int(10)),
+            ("profiles/p1/defaultDurationSeconds", .int(7200)),
+            ("devices/a/profile", .string("p1")),
+            ("devices/a/name", .string("Mac a")),
+            ("devices/c/profile", .string("")),
+            ("keepDisplayAwake", .bool(true)),
+            ("dimDelayMinutes", .int(7))
+        ] {
+            document.entries[key] = SyncEntry(value: value, modified: time, origin: "old")
+        }
+        try old.writeFile(XCTUnwrap(String(bytes: document.data(), encoding: .utf8)))
+        old.turnOn()
+        old.edit { _ in }  // the library it made is shared after the quiet time
+        let library = old.profiles.library
+        XCTAssertEqual(library.profiles.map(\.id), ["p1"])
+        XCTAssertEqual(library.profiles.first?.conditions.map(\.rule), [.device(ids: ["a"])])
+        XCTAssertEqual(library.settings(of: "p1")?.dimDelaySeconds, 600)
+        XCTAssertEqual(library.settings(of: "p1")?.defaultDurationSeconds, 7200)
+        XCTAssertEqual(library.defaultSettings.dimDelaySeconds, 300, "Not a valid delay then")
+        XCTAssertEqual(old.profiles.active, "p1")
+        XCTAssertFalse(old.settings.keepDisplayAwake)
+        XCTAssertNotNil(try old.document().entries[LegacyProfiles.libraryKey]?.value)
+        // Once there is a library, old profiles are left alone.
+        XCTAssertNil(LegacyProfiles.library(from: try old.document(), local: ProfileSettings()))
+        XCTAssertNil(LegacyProfiles.library(from: SyncDocument(), local: ProfileSettings()))
+        old.profiles.adoptLegacy(ProfileLibrary(defaultSettings: ProfileSettings()))
+        XCTAssertEqual(old.profiles.library, library)
     }
 
     /// Say a cloned virtual Mac: both claim one device. They must not fight over its name.
@@ -153,6 +127,7 @@ final class SettingsSyncProfileTests: SimulatedMacTestCase {
 
     func testForgottenMacLeavesTheListUntilItSyncsAgain() throws {
         let (desk, laptop) = try makeDeskAndLaptop()
+        let profile = try deskProfile(desk)
         laptop.clock += 10
         laptop.sync.forgetDevice("a")
         laptop.sync.forgetDevice("b")
@@ -161,27 +136,14 @@ final class SettingsSyncProfileTests: SimulatedMacTestCase {
         // Still in use: it puts itself back, with its profile.
         try settle(desk, laptop)
         XCTAssertEqual(laptop.sync.devices.map(\.id), ["a", "b"])
-        XCTAssertEqual(try laptop.document().entries["devices/a/profile"]?.value, .string(desk.settings.syncProfile))
+        XCTAssertEqual(try laptop.document().entries["devices/a/profile"]?.value, .string(profile))
         XCTAssertEqual(try laptop.document().entries["devices/a/name"]?.value, .string("Mac a"))
     }
 
-    func testRenameReachesTheOtherMac() throws {
-        let (desk, laptop) = try makeDeskAndLaptop()
-        laptop.clock += 10
-        laptop.sync.renameProfile(desk.settings.syncProfile, to: "Clamshell")
-        try settle(desk, laptop)
-        XCTAssertEqual(desk.sync.profiles.map(\.name), ["Clamshell"])
-    }
-
-    func testBlankNamesAndSharedAreLeftAlone() throws {
-        let (desk, laptop) = try makeDeskAndLaptop()
-        let before = try desk.document()
-        desk.sync.createProfile(named: "   ")
-        desk.sync.renameProfile(SyncProfiles.shared, to: "Nope")
-        desk.sync.deleteProfile(SyncProfiles.shared)
-        desk.sync.renameProfile(desk.settings.syncProfile, to: "\n")
-        try settle(desk, laptop)
-        XCTAssertEqual(try desk.document(), before)
+    func testNoMacsAreListedWithoutProfiles() throws {
+        let (first, second) = try makeSyncedPair()
+        try settle(first, second)
+        XCTAssertTrue(first.sync.devices.isEmpty)
     }
 
     func testCatalogIgnoresDamagedIDs() {
@@ -229,11 +191,11 @@ final class SettingsSyncProfileTests: SimulatedMacTestCase {
             synced: SyncedSetting.all(settings: settings, defaults: store.defaults, hotKey: FakeHotKeyStore()),
             file: FolderSettingsFile(file: SettingsFile(drive: drive)),
             store: SyncStateStore(defaults: store.defaults),
+            profiles: ProfileHooks(inUse: { true }),
             schedule: { _, _ in }
         )
         settings.syncWithICloud = true
         sync.settingsDidChange()
-        sync.createProfile(named: "Desk")
         XCTAssertEqual(sync.devices.map(\.name), [DeviceIdentity.computerName()])
         XCTAssertEqual(sync.devices.map(\.id), [DeviceIdentity.current])
     }

@@ -92,7 +92,7 @@ final class CoordinatedSettingsFileTests: XCTestCase {
             let sync = SettingsSync(
                 settings: settings,
                 synced: SyncedSetting.all(
-                    settings: settings, defaults: store.defaults, hotKey: FakeHotKeyStore(), device: device
+                    settings: settings, defaults: store.defaults, hotKey: FakeHotKeyStore()
                 ),
                 file: CoordinatedSettingsFile(file: settingsFile),
                 store: SyncStateStore(defaults: store.defaults),

@@ -31,7 +31,7 @@ final class DisplayDimming {
                 DimConditions(
                     enabled: settings.dimDisplaysWhenIdle,
                     sessionActive: session.state.isActive,
-                    delay: settings.dimDelay.timeInterval
+                    delay: TimeInterval(settings.dimDelayInSeconds)
                 )
             },
             idleTime: { [deviceInput] in
@@ -100,7 +100,7 @@ final class DisplayDimming {
             .sink { [dimmer] _ in dimmer.refresh() }
             .store(in: &observers)
         settings.objectWillChange.receive(on: DispatchQueue.main)
-            .map { settings.dimDisplaysWhenIdle ? settings.dimDelay.rawValue : 0 }
+            .map { settings.dimDisplaysWhenIdle ? settings.dimDelayInSeconds : 0 }
             .removeDuplicates()
             .sink { [dimmer] _ in dimmer.refresh() }
             .store(in: &observers)
