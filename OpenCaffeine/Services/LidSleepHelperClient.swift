@@ -77,6 +77,11 @@ final class LidSleepHelperClient: SleepDisabling {
         request(isNew: true, completion) { $0.setStaysAwakeLoggedOut(on, withReply: $1) }
     }
 
+    /// Whether the helper applied it; see `ScreenShareRelock`.
+    func setNoRelockAfterScreenSharing(_ on: Bool, completion: @escaping (Bool) -> Void) {
+        request(isNew: true, completion) { $0.setNoRelockAfterScreenSharing(on, withReply: $1) }
+    }
+
     func forgetLoggedOutUsers(completion: @escaping (Bool) -> Void) {
         request(completion) { $0.forgetLoggedOutUsers(withReply: $1) }
     }

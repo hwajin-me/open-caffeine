@@ -44,6 +44,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         send: { [unowned self] in self.lidHelper.setStaysAwakeLoggedOut($0, completion: $1) },
         schedule: scheduleOnMainRunLoop
     )
+    /// "Don't lock with the lid closed" also keeps Screen Sharing from locking the Mac
+    /// when the viewer leaves; only the helper can change that (`ScreenShareRelock`).
+    private lazy var noRelock = LoggedOutAwakeController(
+        wanted: { [settings] in settings.stayAwakeWithLidClosed && settings.keepUnlockedWithLidClosed },
+        helperIsApproved: { [unowned self] in self.lidHelper.isApproved },
+        mayBeSaved: { FileManager.default.fileExists(atPath: LidSleepHelper.noRelockUsers.path) },
+        send: { [unowned self] in self.lidHelper.setNoRelockAfterScreenSharing($0, completion: $1) },
+        schedule: scheduleOnMainRunLoop,
+        name: "Screen-sharing relock"
+    )
     private var lidMonitor: LidMonitor?
     private lazy var shutLidDisplay = ShutLidDisplay(
         conditions: { [unowned self] in
@@ -267,6 +277,7 @@ extension AppDelegate {
         guard hasLid else { return }
         lidSleep.refresh()
         loggedOutAwake.refresh()
+        noRelock.refresh()
     }
 
     /// A notification lights sleeping displays only for a moment, unless the user is back.
@@ -316,10 +327,12 @@ extension AppDelegate {
         lidHelper.onInterrupted = { [weak self] in
             self?.lidSleep.helperInterrupted()
             self?.loggedOutAwake.helperLost()
+            self?.noRelock.helperLost()
         }
         lidHelper.onInvalidated = { [weak self] in
             self?.lidSleep.helperInvalidated()
             self?.loggedOutAwake.helperLost()
+            self?.noRelock.helperLost()
         }
         // The main queue, not `RunLoop.main`: that waits while a dialog is open (e.g.
         // Custom Duration), and a session that ends meanwhile must give sleep back now.
@@ -327,7 +340,9 @@ extension AppDelegate {
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
         // Only these switches matter here; other settings would just re-read the battery.
-        let switches = { [settings] in [settings.stayAwakeWithLidClosed, settings.stayAwakeLoggedOut] }
+        let switches = { [settings] in
+            [settings.stayAwakeWithLidClosed, settings.stayAwakeLoggedOut, settings.keepUnlockedWithLidClosed]
+        }
         settings.objectWillChange.receive(on: DispatchQueue.main)
             .map { _ in switches() }
             .prepend(switches())

@@ -161,7 +161,8 @@ struct ProfileSettingsSection: View {
                 SettingsToggle(
                     "Don't lock with the lid closed",
                     subtitle: "With the lid closed and no monitor in use, the display goes dark instead of off, "
-                        + "so your Mac stays unlocked. Anyone who opens it can use it.",
+                        + "so your Mac stays unlocked. Leaving Screen Sharing doesn't lock it either. "
+                        + "Anyone who opens it can use it.",
                     isOn: $settings.keepUnlockedWithLidClosed
                 )
                 .disabled(!settings.stayAwakeWithLidClosed)

@@ -12,8 +12,11 @@ import Foundation
     /// Whether the helper keeps the Mac awake by itself while nobody is logged in.
     /// Remembered for the calling user, across restarts. Replies whether it was saved.
     func setStaysAwakeLoggedOut(_ on: Bool, withReply reply: @escaping (Bool) -> Void)
-    /// Open Caffeine is being removed: forgets that for every user.
+    /// Open Caffeine is being removed: forgets that, and the one below, for every user.
     func forgetLoggedOutUsers(withReply reply: @escaping (Bool) -> Void)
+    /// Whether leaving a Screen Sharing session may lock the Mac again (`ScreenShareRelock`).
+    /// Remembered for the calling user, across restarts. Replies whether it was applied.
+    func setNoRelockAfterScreenSharing(_ on: Bool, withReply reply: @escaping (Bool) -> Void)
 }
 
 /// Names and trust rules shared by the app and the helper.
@@ -23,6 +26,12 @@ enum LidSleepHelper {
     static let marker = URL(fileURLWithPath: "/Library/Application Support/Open Caffeine/helper-disabled-sleep")
     /// The users who want the Mac awake while nobody is logged in. Written by the helper.
     static let loggedOutUsers = URL(fileURLWithPath: "/Library/Application Support/Open Caffeine/awake-logged-out")
+    /// The users who don't want Screen Sharing to lock the Mac when they leave it.
+    static let noRelockUsers = URL(
+        fileURLWithPath: "/Library/Application Support/Open Caffeine/no-relock-after-sharing"
+    )
+    /// Exists while the helper, not someone else, turned Screen Sharing's relock off.
+    static let noRelockOwned = URL(fileURLWithPath: "/Library/Application Support/Open Caffeine/relock-turned-off")
     /// launchd label, Mach service name, and the helper's code-signing identifier.
     static let label = "com.opencaffeine.OpenCaffeine.helper"
     /// File name under `Contents/Library/LaunchDaemons` for `SMAppService.daemon(plistName:)`.

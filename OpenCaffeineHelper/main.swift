@@ -46,12 +46,14 @@ private final class AppConnection: NSObject, LidSleepHelperProtocol {
     private let user: uid_t
     private let core: SleepHelperCore
     private let keeper: LoggedOutKeeper
+    private let relock: ScreenShareRelock
 
-    init(id: Int, user: uid_t, core: SleepHelperCore, keeper: LoggedOutKeeper) {
+    init(id: Int, user: uid_t, core: SleepHelperCore, keeper: LoggedOutKeeper, relock: ScreenShareRelock) {
         self.id = id
         self.user = user
         self.core = core
         self.keeper = keeper
+        self.relock = relock
     }
 
     func setSleepDisabled(_ disabled: Bool, withReply reply: @escaping (Bool) -> Void) {
@@ -67,19 +69,28 @@ private final class AppConnection: NSObject, LidSleepHelperProtocol {
     }
 
     func forgetLoggedOutUsers(withReply reply: @escaping (Bool) -> Void) {
-        DispatchQueue.main.async { reply(self.keeper.forgetEveryone()) }
+        DispatchQueue.main.async {
+            let relockForgotten = self.relock.forgetEveryone()
+            reply(self.keeper.forgetEveryone() && relockForgotten)
+        }
+    }
+
+    func setNoRelockAfterScreenSharing(_ on: Bool, withReply reply: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async { reply(self.relock.set(on, for: self.user)) }
     }
 }
 
 private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
     private let core: SleepHelperCore
     private let keeper: LoggedOutKeeper
+    private let relock: ScreenShareRelock
     private let lock = NSLock()
     private var lastID = 0
 
-    init(core: SleepHelperCore, keeper: LoggedOutKeeper) {
+    init(core: SleepHelperCore, keeper: LoggedOutKeeper, relock: ScreenShareRelock) {
         self.core = core
         self.keeper = keeper
+        self.relock = relock
     }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
@@ -94,7 +105,7 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
         connection.setCodeSigningRequirement(requirement)
         connection.exportedInterface = NSXPCInterface(with: LidSleepHelperProtocol.self)
         connection.exportedObject = AppConnection(
-            id: id, user: connection.effectiveUserIdentifier, core: core, keeper: keeper
+            id: id, user: connection.effectiveUserIdentifier, core: core, keeper: keeper, relock: relock
         )
         connection.invalidationHandler = { [core] in
             DispatchQueue.main.async { core.connectionClosed(id) }
@@ -130,6 +141,12 @@ private let keeper = LoggedOutKeeper(
     },
     now: { ProcessInfo.processInfo.systemUptime }
 )
+private let relock = ScreenShareRelock(
+    store: LoggedOutUsers(url: LidSleepHelper.noRelockUsers),
+    ownedMarker: LidSleepHelper.noRelockOwned,
+    preference: RemoteManagementRelockPreference(),
+    userExists: { getpwuid($0) != nil }
+)
 core.staysResident = { keeper.isOn }
 core.onHolderLost = { keeper.holderLost() }
 core.onIdle = {
@@ -155,9 +172,10 @@ termination.resume()
 
 core.recover()
 keeper.evaluate()
+relock.apply()  // a user deleted since, or the preference changed meanwhile
 private let loginObserver = LoginSessions.observe { keeper.evaluate() }
 
-private let delegate = ListenerDelegate(core: core, keeper: keeper)
+private let delegate = ListenerDelegate(core: core, keeper: keeper, relock: relock)
 private let listener = NSXPCListener(machServiceName: LidSleepHelper.label)
 listener.delegate = delegate
 listener.resume()
@@ -177,6 +195,7 @@ bundleTimer.setEventHandler {
     log.notice("Open Caffeine was deleted; putting sleep back and leaving")
     bundleTimer.cancel()
     _ = keeper.forgetEveryone()
+    _ = relock.forgetEveryone()
     core.appWasDeleted()
 }
 bundleTimer.resume()

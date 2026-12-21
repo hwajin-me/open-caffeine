@@ -20,6 +20,8 @@ final class LoggedOutAwakeController {
     private let mayBeSaved: () -> Bool
     private let send: (Bool, @escaping (Bool) -> Void) -> Void
     private let schedule: Scheduler
+    /// What is being told, for the log.
+    private let name: String
     private let log = Logger(subsystem: "com.opencaffeine", category: "lid")
 
     private var confirmed: Bool?
@@ -37,8 +39,10 @@ final class LoggedOutAwakeController {
         helperIsApproved: @escaping () -> Bool,
         mayBeSaved: @escaping () -> Bool,
         send: @escaping (Bool, @escaping (Bool) -> Void) -> Void,
-        schedule: @escaping Scheduler
+        schedule: @escaping Scheduler,
+        name: String = "Logged-out"
     ) {
+        self.name = name
         self.wanted = wanted
         self.helperIsApproved = helperIsApproved
         self.mayBeSaved = mayBeSaved
@@ -85,7 +89,7 @@ final class LoggedOutAwakeController {
     private func retry(counting: Bool = true) {
         guard !retryPending else { return }
         if counting { failures += 1 }
-        log.notice("Logged-out setting not confirmed (\(self.failures)x); trying again")
+        log.notice("\(self.name, privacy: .public) setting not confirmed (\(self.failures)x); trying again")
         retryPending = true
         schedule(min(Self.longestDelay, pow(2, Double(max(failures, 1))))) { [weak self] in
             guard let self else { return }
