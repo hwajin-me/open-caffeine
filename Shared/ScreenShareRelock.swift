@@ -64,20 +64,28 @@ final class ScreenShareRelock {
         return apply() && saved
     }
 
+    /// It turned the preference off and has to put it back. The helper keeps running
+    /// meanwhile, so it can still do that if the app is deleted.
+    var isOwned: Bool { FileManager.default.fileExists(atPath: ownedMarker.path) }
+
     /// Makes the preference match: also after a restart, or after someone else changed it.
+    /// The marker holds the value from before (empty: unset), so it is put back exactly.
     @discardableResult
     func apply() -> Bool {
         let files = FileManager.default
-        let owned = files.fileExists(atPath: ownedMarker.path)
         if isOn {
-            guard preference.value != false else { return true }  // off already
-            do {
-                let folder = ownedMarker.deletingLastPathComponent()
-                try files.createDirectory(at: folder, withIntermediateDirectories: true)
-                try Data().write(to: ownedMarker, options: .atomic)
-            } catch {
-                log.error("Could not mark the screen-sharing setting: \(String(describing: error), privacy: .public)")
-                return false
+            let current = preference.value
+            guard current != false else { return true }  // off already
+            if !isOwned {
+                do {
+                    let folder = ownedMarker.deletingLastPathComponent()
+                    try files.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try Data(current == true ? "true".utf8 : "".utf8).write(to: ownedMarker, options: .atomic)
+                } catch {
+                    let reason = String(describing: error)
+                    log.error("Could not mark the screen-sharing setting: \(reason, privacy: .public)")
+                    return false
+                }
             }
             guard preference.set(false) else {
                 log.error("Could not turn off locking after screen sharing")
@@ -86,9 +94,11 @@ final class ScreenShareRelock {
             log.notice("Screen Sharing no longer locks the Mac when the viewer leaves")
             return true
         }
-        guard owned else { return true }
+        guard isOwned else { return true }
+        // Someone else changed it since: theirs now, leave it.
         if preference.value == false {
-            guard preference.set(nil) else {
+            let original: Bool? = (try? Data(contentsOf: ownedMarker)) == Data("true".utf8) ? true : nil
+            guard preference.set(original) else {
                 log.error("Could not put back locking after screen sharing")
                 return false
             }

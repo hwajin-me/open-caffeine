@@ -147,7 +147,7 @@ private let relock = ScreenShareRelock(
     preference: RemoteManagementRelockPreference(),
     userExists: { getpwuid($0) != nil }
 )
-core.staysResident = { keeper.isOn }
+core.staysResident = { keeper.isOn || relock.isOwned }
 core.onHolderLost = { keeper.holderLost() }
 core.onIdle = {
     log.notice("Nothing left to do; exiting")

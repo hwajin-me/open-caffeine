@@ -87,9 +87,10 @@ final class SystemRemoval: RemovalActions {
         try helper.unregister()
     }
 
-    /// Only the helper may change its file, so before it goes.
+    /// Only the helper may change its files, or put Screen Sharing's relock back, so before it goes.
     private func forgetLoggedOutSetting() {
-        let isSaved = FileManager.default.fileExists(atPath: LidSleepHelper.loggedOutUsers.path)
+        let isSaved = [LidSleepHelper.loggedOutUsers, LidSleepHelper.noRelockUsers, LidSleepHelper.noRelockOwned]
+            .contains { FileManager.default.fileExists(atPath: $0.path) }
         guard helper.isApproved, isSaved else { return }
         var answered = false
         helper.forgetLoggedOutUsers { _ in answered = true }

@@ -47,6 +47,26 @@ final class ScreenShareRelockTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: users.path))
     }
 
+    func testPutsBackAnExplicitOn() {
+        preference.value = true
+        let relock = make()
+        XCTAssertTrue(relock.set(true, for: 501))
+        XCTAssertEqual(preference.value, false)
+        XCTAssertTrue(relock.isOwned)
+        XCTAssertTrue(relock.set(false, for: 501))
+        XCTAssertEqual(preference.value, true)
+        XCTAssertFalse(relock.isOwned)
+    }
+
+    func testLeavesAValueSomeoneElseChangedSince() {
+        let relock = make()
+        XCTAssertTrue(relock.set(true, for: 501))
+        preference.value = true  // an administrator turned it back on
+        XCTAssertTrue(relock.set(false, for: 501))
+        XCTAssertEqual(preference.value, true)
+        XCTAssertFalse(relock.isOwned)
+    }
+
     func testStaysOffWhileAnotherUserWantsIt() {
         let relock = make()
         XCTAssertTrue(relock.set(true, for: 501))
