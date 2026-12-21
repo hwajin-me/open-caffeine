@@ -43,6 +43,19 @@ final class BundleTrashWatchTests: XCTestCase {
         XCTAssertEqual(told, [.inTrash, .gone])
     }
 
+    func testWaitsUntilItCanAsk() {
+        var canAsk = false
+        var told: [BundlePlace] = []
+        let watch = BundleTrashWatch(
+            locate: { nil }, schedule: { _, _ in }, canAsk: { canAsk }, onTrashed: { told.append($0) }
+        )
+        watch.check()
+        XCTAssertEqual(told, [])
+        canAsk = true
+        watch.check()
+        XCTAssertEqual(told, [.gone])
+    }
+
     func testStopsWithItsOwner() {
         var pending: [() -> Void] = []
         var watch: BundleTrashWatch? = BundleTrashWatch(

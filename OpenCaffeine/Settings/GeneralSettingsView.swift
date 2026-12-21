@@ -51,8 +51,6 @@ struct GeneralSettingsView: View {
                         Button("Reinstall Helper") {
                             reinstall()
                             refreshHelperState()
-                            // Registering takes a moment, off the main queue.
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refreshHelperState() }
                         }
                     } label: {
                         SettingsLabel(
@@ -81,6 +79,9 @@ struct GeneralSettingsView: View {
             loginItemNotice = actions.loginItemNotice()
             refreshHelperState()
         }
+        // Registering runs off the main queue and may retry for half a minute, and approval
+        // happens in System Settings: look again now and then while this is shown.
+        .onReceive(Timer.publish(every: 3, on: .main, in: .common).autoconnect()) { _ in refreshHelperState() }
     }
 
     private func refreshHelperState() {

@@ -29,6 +29,7 @@ final class BundleTrashWatch {
 
     private let locate: () -> String?
     private let schedule: (TimeInterval, @escaping () -> Void) -> Void
+    private let canAsk: () -> Bool
     private let onTrashed: (BundlePlace) -> Void
     /// Told once for each time it leaves its place.
     private var told = false
@@ -37,10 +38,12 @@ final class BundleTrashWatch {
     init(
         locate: @escaping () -> String?,
         schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void,
+        canAsk: @escaping () -> Bool = { true },
         onTrashed: @escaping (BundlePlace) -> Void
     ) {
         self.locate = locate
         self.schedule = schedule
+        self.canAsk = canAsk
         self.onTrashed = onTrashed
     }
 
@@ -57,7 +60,7 @@ final class BundleTrashWatch {
             told = false  // put back: a next time counts again
             return
         }
-        guard !told else { return }
+        guard !told, canAsk() else { return }
         told = true
         onTrashed(place)
     }

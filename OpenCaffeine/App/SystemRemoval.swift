@@ -38,8 +38,11 @@ final class SystemRemoval: RemovalActions {
     }
 
     /// "Remove Open Caffeine…", from the running app: on success the app is gone and exits.
+    /// - Parameter ownBundle: This app's bundle where it is now, found by identity: `nil`
+    ///   when it is in the Trash already or gone. Never the path it started from, where
+    ///   another copy may be by now.
     @MainActor
-    static func removeFromApp(_ actions: SystemRemoval) {
+    static func removeFromApp(_ actions: SystemRemoval, ownBundle: @escaping () -> URL?) {
         switch AppRemoval(actions: actions, wait: spin).run(.everything) {
         case .appStillRunning:
             RemovalPrompt.show("Open Caffeine wasn't removed", "Another copy of it is still running. Quit it first.")
@@ -50,9 +53,8 @@ final class SystemRemoval: RemovalActions {
             )
         case .done(let problems):
             do {
-                // Dragged to the Trash already: nothing is left where it started.
-                if FileManager.default.fileExists(atPath: Bundle.main.bundleURL.path) {
-                    try FileManager.default.trashItem(at: Bundle.main.bundleURL, resultingItemURL: nil)
+                if let bundle = ownBundle() {
+                    try FileManager.default.trashItem(at: bundle, resultingItemURL: nil)
                 }
                 if !problems.isEmpty {
                     RemovalPrompt.show("Open Caffeine was removed, except for:", problems.joined(separator: "\n"))
@@ -111,6 +113,15 @@ final class SystemRemoval: RemovalActions {
 
     func unregisterHelper() throws {
         forgetLoggedOutSetting()
+        // Only the helper can put Screen Sharing's relock back. Keep it registered (it stays
+        // running while it owns the change, and tries again when it sees the app gone)
+        // rather than leave the Mac never relocking.
+        if FileManager.default.fileExists(atPath: LidSleepHelper.noRelockOwned.path) {
+            throw CocoaError(.fileWriteNoPermission, userInfo: [
+                NSLocalizedDescriptionKey: "Screen Sharing's lock setting couldn't be put back yet, so the helper "
+                    + "stays. Restart your Mac and remove Open Caffeine again.",
+            ])
+        }
         try helper.unregister()
     }
 
@@ -200,8 +211,21 @@ enum RemovalPrompt {
 final class TrashedApp {
     let launchedFrom = Bundle.main.bundleURL
     private let bookmark = try? Bundle.main.bundleURL.bookmarkData()
+    private let fileNumber = TrashedApp.fileNumber(of: Bundle.main.bundleURL)
 
     func currentPath() -> String? { current()?.path ?? (bookmark == nil ? launchedFrom.path : nil) }
+
+    /// This very bundle, if it is still outside the Trash.
+    func inPlace() -> URL? {
+        let url = current() ?? launchedFrom
+        guard BundlePlace(path: url.path) == .inPlace, fileNumber != nil,
+              Self.fileNumber(of: url) == fileNumber else { return nil }
+        return url
+    }
+
+    private static func fileNumber(of url: URL) -> UInt64? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? UInt64
+    }
 
     private func current() -> URL? {
         guard let bookmark else { return nil }

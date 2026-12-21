@@ -119,6 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var trashWatch = BundleTrashWatch(
         locate: { [trashedApp] in trashedApp.currentPath() },
         schedule: { delay, work in scheduleOnMainRunLoop(after: delay) { MainActor.assumeIsolated { work() } } },
+        // Not over another alert, or while a menu is open: it asks next time instead.
+        canAsk: { NSApp.modalWindow == nil && RunLoop.current.currentMode != .eventTracking },
         onTrashed: { [weak self] place in self?.appWasTrashed(place) }
     )
 
@@ -493,6 +495,6 @@ extension AppDelegate {
             self.refreshLidMode()
             self.dimming.appWillTerminate()
         }
-        SystemRemoval.removeFromApp(actions)
+        SystemRemoval.removeFromApp(actions, ownBundle: { [trashedApp] in trashedApp.inPlace() })
     }
 }
