@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- An "External Monitor" profile condition, with is / is not: a profile can be used only
+  while this Mac is on its own, or only at a desk with a monitor.
+- "Don't lock with the lid closed" is set for each profile, next to "Stay awake with lid
+  closed". It moved there from Sessions & Battery.
+
 ## [1.8.0] - 2026-12-21
 
 ### Added

@@ -87,6 +87,13 @@ final class ProfileMatcherTests: XCTestCase {
         XCTAssertTrue(holds(.schedule(workdays), context()))
     }
 
+    func testExternalDisplay() {
+        XCTAssertTrue(holds(.externalDisplay, context { $0.externalDisplay = true }))
+        XCTAssertFalse(holds(.externalDisplay, context { $0.externalDisplay = false }))
+        XCTAssertTrue(holds(.externalDisplay, negated: true, context { $0.externalDisplay = false }))
+        XCTAssertFalse(holds(.externalDisplay, context()), "Not read")
+    }
+
     func testFocusAndUnknown() {
         XCTAssertTrue(holds(.focus, context { $0.focusProfile = "p1" }))
         XCTAssertFalse(holds(.focus, context { $0.focusProfile = "p2" }))
@@ -130,9 +137,9 @@ final class ProfileMatcherTests: XCTestCase {
         var profile = Profile(name: "All", settings: ProfileSettings())
         profile.conditions = [
             .wifi(networks: []), .location(office), .power(.onBattery), .process(names: []),
-            .device(ids: []), .schedule(.workdays), .focus, .unknown(.null)
+            .device(ids: []), .schedule(.workdays), .focus, .externalDisplay, .unknown(.null)
         ].map { ProfileCondition(rule: $0) }
-        XCTAssertEqual(ConditionNeeds([profile]), [.network, .location, .power, .processes])
+        XCTAssertEqual(ConditionNeeds([profile]), [.network, .location, .power, .processes, .displays])
         profile.isEnabled = false
         XCTAssertEqual(ConditionNeeds([profile]), [])
     }

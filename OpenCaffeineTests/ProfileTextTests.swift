@@ -56,6 +56,8 @@ final class ProfileTextTests: XCTestCase {
         XCTAssertEqual(describe(.schedule(window), negated: true), "Outside No days 01:00–02:00")
         XCTAssertEqual(describe(.focus), "Its Focus is on")
         XCTAssertEqual(describe(.focus, negated: true), "Its Focus is off")
+        XCTAssertEqual(describe(.externalDisplay), "External monitor in use")
+        XCTAssertEqual(describe(.externalDisplay, negated: true), "No external monitor")
         XCTAssertEqual(describe(.unknown(.null)), "A condition from a newer version")
     }
 

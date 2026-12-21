@@ -22,8 +22,8 @@ struct DurationSettingsView: View {
                 } label: {
                     SettingsLabel(
                         "Duration, display and lid",
-                        subtitle: "The default duration, keeping the display awake, dimming and staying awake "
-                            + "with the lid closed are set for each profile."
+                        subtitle: "The default duration, keeping the display awake, dimming, staying awake with the "
+                            + "lid closed and not locking with it closed are set for each profile."
                     )
                 }
                 if LidMonitor.hasLid {
@@ -40,16 +40,6 @@ struct DurationSettingsView: View {
             }
 
             Section("Display") {
-                if LidMonitor.hasLid {
-                    SettingsToggle(
-                        "Don't lock with the lid closed",
-                        subtitle: "With \u{201C}Stay awake with lid closed\u{201D} on in the menu, "
-                            + "the display goes dark "
-                            + "instead of off, so your Mac stays unlocked. Anyone who opens it can use it.",
-                        isOn: $settings.keepUnlockedWithLidClosed
-                    )
-                    .disabled(!settings.stayAwakeWithLidClosed)
-                }
                 if guardIsOff {  // only once dimming was used: Dim Now needs it too
                     SettingsNotice(text: "Allow Open Caffeine in Login Items to dim the backlight too.") {
                         Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }

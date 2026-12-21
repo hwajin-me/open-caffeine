@@ -100,6 +100,9 @@ struct ConditionEditor: View {
                 }
                 Spacer()
             }
+        case .externalDisplay:
+            caption("Holds while a monitor or AirPlay screen is in use. Sidecar and displays that exist only "
+                + "in software don't count. Use “is not” for when this Mac is on its own.")
         case .unknown:
             caption("Made by a newer version of Open Caffeine. It never holds here.")
         }

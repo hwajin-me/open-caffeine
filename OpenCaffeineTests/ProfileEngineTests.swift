@@ -171,6 +171,24 @@ final class ProfileEngineTests: XCTestCase {
         XCTAssertEqual(self.settings.dimDelayInSeconds, 5)
     }
 
+    /// "Don't lock" while on its own: a profile used when no monitor is in use.
+    func testNoMonitorProfileKeepsTheMacUnlocked() throws {
+        let id = try XCTUnwrap(engine.createProfile(named: "Alone"))
+        var profile = try XCTUnwrap(engine.library.profiles.first { $0.id == id })
+        profile.conditions = [ProfileCondition(negated: true, rule: .externalDisplay)]
+        profile.settings.stayAwakeWithLidClosed = true
+        profile.settings.keepUnlockedWithLidClosed = true
+        engine.update(profile)
+        XCTAssertEqual(conditions.prepared.last, [.displays])
+        XCTAssertEqual(engine.active, id)
+        XCTAssertTrue(settings.keepUnlockedWithLidClosed)
+        conditions.externalDisplay = true
+        conditions.subject.send()
+        engine.evaluate()
+        XCTAssertEqual(engine.active, ProfileIDs.defaultID)
+        XCTAssertFalse(settings.keepUnlockedWithLidClosed)
+    }
+
     func testRelaunchKeepsTheLibrary() throws {
         let profile = try makeAgentsProfile()
         conditions.processes = ["claude"]
@@ -202,10 +220,11 @@ final class AppSettingsProfileTests: XCTestCase {
         let settings = AppSettings(defaults: store.defaults)
         let wanted = ProfileSettings(
             keepDisplayAwake: false, dimDisplaysWhenIdle: true, dimDelaySeconds: 20,
-            defaultDurationSeconds: 1800, stayAwakeWithLidClosed: true
+            defaultDurationSeconds: 1800, stayAwakeWithLidClosed: true, keepUnlockedWithLidClosed: true
         )
         settings.profileSettings = wanted
         XCTAssertEqual(settings.profileSettings, wanted)
+        XCTAssertTrue(settings.keepUnlockedWithLidClosed)
         settings.profileSettings = wanted
         XCTAssertEqual(settings.defaultDuration, .minutes(30))
     }

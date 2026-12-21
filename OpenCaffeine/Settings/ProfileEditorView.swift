@@ -158,6 +158,13 @@ struct ProfileSettingsSection: View {
                     subtitle: "Turn it on once in the menu first, to allow the helper it needs.",
                     isOn: $settings.stayAwakeWithLidClosed
                 )
+                SettingsToggle(
+                    "Don't lock with the lid closed",
+                    subtitle: "With the lid closed and no monitor in use, the display goes dark instead of off, "
+                        + "so your Mac stays unlocked. Anyone who opens it can use it.",
+                    isOn: $settings.keepUnlockedWithLidClosed
+                )
+                .disabled(!settings.stayAwakeWithLidClosed)
             }
         }
     }

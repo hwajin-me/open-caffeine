@@ -16,6 +16,7 @@ final class ProfileModelTests: XCTestCase {
             .process(names: ["claude", "codex"]),
             .schedule(ScheduleWindow(weekdays: [1, 7], startMinute: 60, endMinute: 120)),
             .focus,
+            .externalDisplay,
             .unknown(.object(["type": .string("bluetooth"), "device": .string("AirPods")]))
         ].map { ProfileCondition(negated: true, rule: $0) }
         let library = ProfileLibrary(defaultSettings: ProfileSettings(), profiles: [profile])
@@ -51,6 +52,9 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertEqual(library.profiles[1].match, .all)
         XCTAssertFalse(library.profiles[1].settings.keepDisplayAwake)
         XCTAssertFalse(library.profiles[1].settings.dimDisplaysWhenIdle)
+        XCTAssertFalse(library.profiles[1].settings.keepUnlockedWithLidClosed, "Missing in 1.8.0: locks")
+        XCTAssertEqual(decode(#"{"defaultSettings":{"keepUnlockedWithLidClosed":true}}"#)?
+            .defaultSettings.keepUnlockedWithLidClosed, true)
     }
 
     private func firstRule(_ conditions: String) -> ProfileRule? {

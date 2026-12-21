@@ -75,6 +75,8 @@ enum ProfileText {
             return condition.negated ? "Outside \(span)" : span
         case .focus:
             return condition.negated ? "Its Focus is off" : "Its Focus is on"
+        case .externalDisplay:
+            return condition.negated ? "No external monitor" : "External monitor in use"
         case .unknown:
             return "A condition from a newer version"
         }

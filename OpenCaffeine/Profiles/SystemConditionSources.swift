@@ -27,6 +27,10 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
             self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil
         )
         FocusFilterState.onChange = { [weak self] in self?.subject.send() }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screensDidChange),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil
+        )
     }
 
     var changes: AnyPublisher<Void, Never> { subject.eraseToAnyPublisher() }
@@ -57,6 +61,7 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
             if battery.currentBattery().hasBattery { context.power = battery.currentPowerStatus() }
         }
         if needs.contains(.processes) { context.processes = RunningProcesses.names() }
+        if needs.contains(.displays) { context.externalDisplay = LidMonitor.externalDisplayInUse() }
         return context
     }
 
@@ -74,6 +79,14 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
         pendingFix.append(done)
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
         manager.requestLocation()
+    }
+
+    /// A monitor may drop out for a moment (a dock resetting), so look again a moment
+    /// later rather than switch profiles back and forth.
+    @objc private func screensDidChange() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + ShutLidDisplay.settleTime) { [weak self] in
+            self?.subject.send()
+        }
     }
 
     @objc private func didWake() {

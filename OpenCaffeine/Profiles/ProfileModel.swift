@@ -11,18 +11,22 @@ struct ProfileSettings: Codable, Equatable {
     /// `-1` means Forever.
     var defaultDurationSeconds = -1
     var stayAwakeWithLidClosed = false
+    /// With the lid shut and no other screen, the display is darkened rather than turned
+    /// off, so the Mac doesn't lock.
+    var keepUnlockedWithLidClosed = false
 
     init() {}
 
     init(
         keepDisplayAwake: Bool, dimDisplaysWhenIdle: Bool, dimDelaySeconds: Int,
-        defaultDurationSeconds: Int, stayAwakeWithLidClosed: Bool
+        defaultDurationSeconds: Int, stayAwakeWithLidClosed: Bool, keepUnlockedWithLidClosed: Bool = false
     ) {
         self.keepDisplayAwake = keepDisplayAwake
         self.dimDisplaysWhenIdle = dimDisplaysWhenIdle
         self.dimDelaySeconds = Self.clampedDelay(dimDelaySeconds)
         self.defaultDurationSeconds = defaultDurationSeconds
         self.stayAwakeWithLidClosed = stayAwakeWithLidClosed
+        self.keepUnlockedWithLidClosed = keepUnlockedWithLidClosed
     }
 
     /// Fields a newer or older version left out keep their defaults.
@@ -40,6 +44,9 @@ struct ProfileSettings: Codable, Equatable {
         defaultDurationSeconds = duration.map { $0 < 0 ? -1 : max($0, 60) } ?? fallback.defaultDurationSeconds
         stayAwakeWithLidClosed = try container.decodeIfPresent(Bool.self, forKey: .stayAwakeWithLidClosed)
             ?? fallback.stayAwakeWithLidClosed
+        // Missing from 1.8.0's profiles: locking is the safe side.
+        keepUnlockedWithLidClosed = try container.decodeIfPresent(Bool.self, forKey: .keepUnlockedWithLidClosed)
+            ?? fallback.keepUnlockedWithLidClosed
     }
 
     static func clampedDelay(_ seconds: Int) -> Int {
@@ -174,6 +181,8 @@ enum ProfileRule: Equatable {
     case process(names: [String])
     case schedule(ScheduleWindow)
     case focus
+    /// A monitor or AirPlay screen is in use (`LidMonitor.externalDisplayInUse`).
+    case externalDisplay
     case unknown(JSONValue)
 
     var networks: [String]? { if case .wifi(let value) = self { value } else { nil } }
@@ -192,13 +201,14 @@ enum ProfileRule: Equatable {
         case .process: return .process
         case .schedule: return .schedule
         case .focus: return .focus
+        case .externalDisplay: return .display
         case .unknown: return nil
         }
     }
 }
 
 enum ProfileRuleKind: String, CaseIterable, Identifiable {
-    case wifi, location, device, power, process, schedule, focus
+    case wifi, location, device, display, power, process, schedule, focus
 
     var id: Self { self }
 
@@ -207,6 +217,7 @@ enum ProfileRuleKind: String, CaseIterable, Identifiable {
         case .wifi: return "Wi-Fi"
         case .location: return "Location"
         case .device: return "Mac"
+        case .display: return "External Monitor"
         case .power: return "Battery"
         case .process: return "Running Process"
         case .schedule: return "Schedule"
@@ -219,6 +230,7 @@ enum ProfileRuleKind: String, CaseIterable, Identifiable {
         case .wifi: return "wifi"
         case .location: return "location"
         case .device: return "laptopcomputer"
+        case .display: return "display"
         case .power: return "battery.75percent"
         case .process: return "terminal"
         case .schedule: return "calendar.badge.clock"
@@ -232,6 +244,7 @@ enum ProfileRuleKind: String, CaseIterable, Identifiable {
         case .wifi: return .wifi(networks: network.map { [$0] } ?? [])
         case .location: return .location(LocationArea(name: "", latitude: 0, longitude: 0, radiusMeters: 200))
         case .device: return .device(ids: [device])
+        case .display: return .externalDisplay
         case .power: return .power(.onBattery)
         case .process: return .process(names: [])
         case .schedule: return .schedule(.workdays)
@@ -259,6 +272,7 @@ extension ProfileRule: Codable {
         case .process: self = .process(names: try container.decode([String].self, forKey: .names))
         case .schedule: self = .schedule(try container.decode(ScheduleWindow.self, forKey: .schedule))
         case .focus: self = .focus
+        case .display: self = .externalDisplay
         case nil: self = .unknown(try JSONValue(from: decoder))
         }
     }
@@ -279,7 +293,7 @@ extension ProfileRule: Codable {
             try container.encodeIfPresent(rule.percent, forKey: .percent)
         case .process(let names): try container.encode(names, forKey: .names)
         case .schedule(let window): try container.encode(window, forKey: .schedule)
-        case .focus, .unknown: break
+        case .focus, .externalDisplay, .unknown: break
         }
     }
 }

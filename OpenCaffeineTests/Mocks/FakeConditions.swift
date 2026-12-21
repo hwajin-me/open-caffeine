@@ -11,6 +11,7 @@ final class FakeConditions: ConditionReading {
     var processes: Set<String> = []
     var date = Date(timeIntervalSince1970: 1_800_000_000)
     var focusProfile: String?
+    var externalDisplay = false
     private(set) var prepared: [ConditionNeeds] = []
     private(set) var reads: [ConditionNeeds] = []
     let subject = PassthroughSubject<Void, Never>()
@@ -31,7 +32,8 @@ final class FakeConditions: ConditionReading {
             power: needs.contains(.power) ? power : nil,
             processes: needs.contains(.processes) ? processes : [],
             date: date,
-            focusProfile: focusProfile
+            focusProfile: focusProfile,
+            externalDisplay: needs.contains(.displays) ? externalDisplay : nil
         )
     }
 }

@@ -51,7 +51,7 @@ final class AppSettings: ObservableObject {
     /// MacBooks: keep working with the lid closed while a session runs (needs the helper).
     @AppStorage var stayAwakeWithLidClosed: Bool
     /// Under a shut lid the display is darkened rather than turned off, so the Mac
-    /// doesn't lock. Not synced: whether to leave a Mac unlocked is that Mac's call.
+    /// doesn't lock. Set by the profile in use, so it syncs only inside profiles.
     @AppStorage var keepUnlockedWithLidClosed: Bool
     /// MacBooks, with `stayAwakeWithLidClosed`: the helper also keeps the Mac awake while
     /// nobody is logged in. Not synced: it changes what a Mac does with nobody there.
@@ -170,7 +170,8 @@ final class AppSettings: ObservableObject {
                 dimDisplaysWhenIdle: dimDisplaysWhenIdle,
                 dimDelaySeconds: dimDelayInSeconds,
                 defaultDurationSeconds: defaultDurationSeconds,
-                stayAwakeWithLidClosed: stayAwakeWithLidClosed
+                stayAwakeWithLidClosed: stayAwakeWithLidClosed,
+                keepUnlockedWithLidClosed: keepUnlockedWithLidClosed
             )
         }
         set {
@@ -185,6 +186,9 @@ final class AppSettings: ObservableObject {
             }
             if stayAwakeWithLidClosed != newValue.stayAwakeWithLidClosed {
                 stayAwakeWithLidClosed = newValue.stayAwakeWithLidClosed
+            }
+            if keepUnlockedWithLidClosed != newValue.keepUnlockedWithLidClosed {
+                keepUnlockedWithLidClosed = newValue.keepUnlockedWithLidClosed
             }
         }
     }

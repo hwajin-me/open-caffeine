@@ -12,6 +12,8 @@ struct ConditionContext: Equatable {
     var date: Date
     /// The profile that the Open Caffeine filter of the Focus that is on names.
     var focusProfile: String?
+    /// A monitor or AirPlay screen is in use. `nil` when not read.
+    var externalDisplay: Bool?
 
     struct Coordinate: Equatable {
         var latitude: Double
@@ -37,6 +39,7 @@ struct ConditionNeeds: OptionSet, Hashable {
     static let location = ConditionNeeds(rawValue: 1 << 1)
     static let power = ConditionNeeds(rawValue: 1 << 2)
     static let processes = ConditionNeeds(rawValue: 1 << 3)
+    static let displays = ConditionNeeds(rawValue: 1 << 4)
 
     init(rawValue: Int) { self.rawValue = rawValue }
 
@@ -49,6 +52,7 @@ struct ConditionNeeds: OptionSet, Hashable {
                 case .location: needs.insert(.location)
                 case .power: needs.insert(.power)
                 case .process: needs.insert(.processes)
+                case .externalDisplay: needs.insert(.displays)
                 case .device, .schedule, .focus, .unknown: break
                 }
             }
@@ -99,6 +103,8 @@ enum ProfileMatcher {
             return contains(window, date: context.date)
         case .focus:
             return context.focusProfile == profile
+        case .externalDisplay:
+            return context.externalDisplay ?? false
         case .unknown:
             return nil
         }
