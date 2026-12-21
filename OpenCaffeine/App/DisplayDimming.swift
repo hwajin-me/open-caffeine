@@ -55,8 +55,12 @@ final class DisplayDimming {
     }
 
     /// Also when the switch is off: an earlier run may have died with the displays dark.
-    func start() {
+    /// Notifications only tell of changes: the app may start with the displays asleep or
+    /// in a session switched away from, and then must not darken anything.
+    func start(displaysAsleep: Bool, isConsoleUser: Bool) {
         brightness.restoreLeftovers()
+        if displaysAsleep { dimmer.block(.displaysAsleep) }
+        if !isConsoleUser { dimmer.block(.otherUser) }
         dimmer.refresh()
     }
 

@@ -265,6 +265,6 @@ struct BrightnessAgentRegistration: AgentRegistering {
 /// A timer that also fires while a menu is open, with some slack to save energy.
 func scheduleOnMainRunLoop(after delay: TimeInterval, _ work: @escaping () -> Void) {
     let timer = Timer(timeInterval: delay, repeats: false) { _ in work() }
-    timer.tolerance = min(delay / 10, 1)
+    timer.tolerance = min(delay / 5, 1)
     RunLoop.main.add(timer, forMode: .common)
 }

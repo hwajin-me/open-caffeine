@@ -26,7 +26,8 @@ struct DurationSettingsView: View {
                 if LidMonitor.hasLid {
                     SettingsToggle(
                         "Stay awake while logged out",
-                        subtitle: "With \u{201C}Stay awake with lid closed\u{201D}, also without a session "
+                        subtitle: "With \u{201C}Stay awake with lid closed\u{201D} on in the menu, "
+                            + "also without a session "
                             + "while nobody is logged in: at the login window, after a restart and during "
                             + "macOS setup. Not below \(SleepBlockSafety.minimumBatteryPercent)% battery or when hot.",
                         isOn: $settings.stayAwakeLoggedOut
@@ -44,7 +45,8 @@ struct DurationSettingsView: View {
                 if LidMonitor.hasLid {
                     SettingsToggle(
                         "Don't lock with the lid closed",
-                        subtitle: "With \u{201C}Stay awake with lid closed\u{201D}, the display goes dark "
+                        subtitle: "With \u{201C}Stay awake with lid closed\u{201D} on in the menu, "
+                            + "the display goes dark "
                             + "instead of off, so your Mac stays unlocked. Anyone who opens it can use it.",
                         isOn: $settings.keepUnlockedWithLidClosed
                     )
@@ -101,7 +103,9 @@ struct DurationSettingsView: View {
             checkGuard()  // perhaps back from System Settings
             checkInputMonitoring()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            // Only Settings: asking launchd on every menu panel or alert would be wasted.
+            guard (note.object as? NSWindow)?.title == "Settings" else { return }
             checkGuard()  // Dim Now from the menu may have registered the guard meanwhile
         }
     }

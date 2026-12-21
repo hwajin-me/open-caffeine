@@ -68,6 +68,17 @@ final class MenuBarIconModelTests: XCTestCase {
         XCTAssertEqual(MenuBarIconModel.accessibilityLabel, "Open Caffeine")
         XCTAssertEqual(MenuBarIconModel.accessibilityValue(isActive: true), "Keeping your Mac awake")
         XCTAssertEqual(MenuBarIconModel.accessibilityValue(isActive: false), "Idle, your Mac can sleep")
+        XCTAssertEqual(
+            MenuBarIconModel.accessibilityValue(isActive: true, remaining: 3599),
+            "Keeping your Mac awake, 1 hour left"
+        )
+        XCTAssertEqual(
+            MenuBarIconModel.accessibilityValue(isActive: true, remaining: 3661),
+            "Keeping your Mac awake, 1 hour, 2 minutes left"
+        )
+        XCTAssertEqual(
+            MenuBarIconModel.accessibilityValue(isActive: true, remaining: -5), "Keeping your Mac awake, 0 minutes left"
+        )
     }
 
     // MARK: Refresh schedule

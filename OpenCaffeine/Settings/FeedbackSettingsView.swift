@@ -130,6 +130,7 @@ struct FeedbackSettingsView: View {
             Text("Sent through [Usero](https://usero.io)").foregroundStyle(.secondary)
             Spacer()
             statusBanner
+                .onChange(of: model.phase) { announce(model.phase) }
             Button { Task { await model.send() } } label: {
                 HStack(spacing: 6) {
                     if model.phase == .sending { ProgressView().controlSize(.small) }
@@ -141,6 +142,15 @@ struct FeedbackSettingsView: View {
             .disabled(!model.canSend)
         }
         .font(.macSubheadline)
+    }
+
+    /// Read out by VoiceOver, which wouldn't otherwise notice the banner change.
+    private func announce(_ phase: FeedbackViewModel.Phase) {
+        switch phase {
+        case .success: AccessibilityNotification.Announcement("Thanks for the feedback!").post()
+        case .failed(let message): AccessibilityNotification.Announcement(message).post()
+        case .idle, .sending: break
+        }
     }
 
     @ViewBuilder private var statusBanner: some View {

@@ -177,7 +177,8 @@ struct ProgressRing: View {
                 .trim(from: 0, to: progress)
                 .stroke(Color.accentColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .linear(duration: 1), value: progress)
+                // Short, not the whole second between ticks: the glass panel redraws while it runs.
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: progress)
         }
         .frame(width: size, height: size)
     }

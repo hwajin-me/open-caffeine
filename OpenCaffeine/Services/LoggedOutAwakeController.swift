@@ -24,6 +24,9 @@ final class LoggedOutAwakeController {
 
     private var confirmed: Bool?
     private var inFlight: Bool?
+    /// The value last sent. A different one goes out at once, even while a retry waits:
+    /// the user who just turned this on shouldn't wait out the last failures' delay.
+    private var attempted: Bool?
     /// Bumped with every request and when the helper is lost: a late reply says nothing.
     private var generation = 0
     private var failures = 0
@@ -47,8 +50,11 @@ final class LoggedOutAwakeController {
     func refresh() {
         let value = wanted()
         if confirmed == nil, !value, !mayBeSaved() { confirmed = false }
-        guard inFlight == nil, !retryPending, value != confirmed, helperIsApproved() else { return }
+        guard inFlight == nil, !retryPending || value != attempted, value != confirmed, helperIsApproved() else {
+            return
+        }
         inFlight = value
+        attempted = value
         generation += 1
         let sent = generation
         schedule(Self.replyTimeout) { [weak self] in
@@ -66,19 +72,22 @@ final class LoggedOutAwakeController {
     }
 
     /// The helper is gone, or restarted: it may not be running anymore.
+    /// Only a request that got no answer counts as a failure: a helper that restarted
+    /// while nothing was asked of it just needs to be told again.
     func helperLost() {
+        let wasAsking = inFlight != nil
         generation += 1
         inFlight = nil
         confirmed = nil
-        retry()
+        retry(counting: wasAsking)
     }
 
-    private func retry() {
+    private func retry(counting: Bool = true) {
         guard !retryPending else { return }
-        failures += 1
+        if counting { failures += 1 }
         log.notice("Logged-out setting not confirmed (\(self.failures)x); trying again")
         retryPending = true
-        schedule(min(Self.longestDelay, pow(2, Double(failures)))) { [weak self] in
+        schedule(min(Self.longestDelay, pow(2, Double(max(failures, 1))))) { [weak self] in
             guard let self else { return }
             retryPending = false
             refresh()

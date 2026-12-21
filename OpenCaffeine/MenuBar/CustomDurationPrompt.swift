@@ -17,6 +17,8 @@ enum CustomDurationPrompt {
 
             let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
             input.stringValue = text
+            input.placeholderString = "Minutes"
+            input.setAccessibilityLabel("Minutes")
             alert.accessoryView = input
 
             guard FrontPresenter.runModal(alert, focusing: input) == .alertFirstButtonReturn else { return nil }

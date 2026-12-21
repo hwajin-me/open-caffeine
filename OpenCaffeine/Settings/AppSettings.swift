@@ -109,7 +109,8 @@ final class AppSettings: ObservableObject {
         let values = { Key.allCases.map { store.object(forKey: $0.rawValue) as? NSObject } }
         defaultsObserver = NotificationCenter.default
             .publisher(for: UserDefaults.didChangeNotification, object: store)
-            .receive(on: RunLoop.main)
+            // Not `RunLoop.main`, which waits out a slider drag and leaves its label behind.
+            .receive(on: DispatchQueue.main)
             .map { _ in values() }
             .prepend(values())
             .removeDuplicates()

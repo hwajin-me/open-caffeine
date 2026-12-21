@@ -28,8 +28,14 @@ enum MenuBarIconModel {
     /// What VoiceOver reads for the menu-bar button: its name, then this value.
     static let accessibilityLabel = "Open Caffeine"
 
-    static func accessibilityValue(isActive: Bool) -> String {
-        isActive ? "Keeping your Mac awake" : "Idle, your Mac can sleep"
+    /// With the time left in a timed session, in whole minutes rounded up: the menu bar
+    /// shows it, so VoiceOver should say it too.
+    static func accessibilityValue(isActive: Bool, remaining: TimeInterval? = nil) -> String {
+        guard isActive else { return "Idle, your Mac can sleep" }
+        guard let remaining else { return "Keeping your Mac awake" }
+        let minutes = Int((max(remaining, 0) / 60).rounded(.up))
+        let left = Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+        return "Keeping your Mac awake, \(left) left"
     }
 
     /// When the title should refresh: first after `delay`, then every `interval`.

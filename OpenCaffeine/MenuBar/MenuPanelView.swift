@@ -187,12 +187,13 @@ struct MenuPanelView: View {
             .modifier(focusTarget(.screensaver, shape: ActionTile.shape))
             ActionTile(
                 icon: "display", title: "Display Off", spokenTitle: "Turn Display Off",
-                help: "Turns the display off now. Your Mac keeps running."
+                help: "Turns the display off now. Your Mac keeps running, and a session starts if none is."
             ) { activate(.displayOff) }
             .modifier(focusTarget(.displayOff, shape: ActionTile.shape))
             ActionTile(
                 icon: "sun.min", title: "Dim Now", spokenTitle: "Dim Displays Now",
-                help: "Darkens every display until you use your Mac. Doesn't lock it, and apps keep working."
+                help: "Darkens every display until you use your Mac. Doesn't lock it, apps keep working, "
+                    + "and a session starts if none is."
             ) { activate(.dimNow) }
             .modifier(focusTarget(.dimNow, shape: ActionTile.shape))
         }

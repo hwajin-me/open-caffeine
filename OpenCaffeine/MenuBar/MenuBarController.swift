@@ -105,7 +105,6 @@ final class MenuBarController: NSObject {
         guard icon != shownIcon, let button = statusItem.button else { return }
         shownIcon = icon
         button.image = MenuBarGlyphRenderer.image(icon)
-        button.setAccessibilityValue(MenuBarIconModel.accessibilityValue(isActive: icon.isAwake))
     }
 
     func closePanel() {
@@ -208,5 +207,7 @@ final class MenuBarController: NSObject {
             remaining: state.remaining()
         )
         if button.title != title { button.title = title }
+        let spoken = MenuBarIconModel.accessibilityValue(isActive: state.isActive, remaining: state.remaining())
+        if button.accessibilityValue() as? String != spoken { button.setAccessibilityValue(spoken) }
     }
 }

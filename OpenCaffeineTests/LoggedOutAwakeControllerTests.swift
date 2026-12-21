@@ -61,6 +61,34 @@ final class LoggedOutAwakeControllerTests: XCTestCase {
         XCTAssertEqual(sent, [true])
     }
 
+    func testTurningItOnDoesNotWaitOutEarlierFailures() {
+        saved = true
+        controller.refresh()
+        for index in 0..<5 {
+            replies[index](false)
+            runScheduled()
+        }
+        XCTAssertEqual(sent.count, 6)
+        replies[5](false)  // a retry is now waiting
+        wanted = true
+        controller.refresh()
+        XCTAssertEqual(sent.last, true)
+    }
+
+    func testAHelperRestartWithNothingAskedIsNoFailure() {
+        wanted = true
+        controller.refresh()
+        replies[0](true)
+        for index in 1...5 {
+            scheduled = []
+            controller.helperLost()
+            XCTAssertEqual(scheduled.map(\.delay), [2])
+            runScheduled()
+            replies[index](true)
+        }
+        XCTAssertEqual(sent.count, 6)
+    }
+
     func testASwitchMovedWhileWaitingIsSentNext() {
         wanted = true
         controller.refresh()

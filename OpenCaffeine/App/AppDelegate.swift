@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installBatteryMonitor()
         installLidMode()
         installNotificationWakeGuard()
-        dimming.start()
+        dimming.start(displaysAsleep: PMSetDisplaySleeper.anyDisplayAsleep(), isConsoleUser: isConsoleUser)
         installUpdater()
         installSettingsSync()
         startLaunchSession()
@@ -182,17 +182,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .none: break
         case .start:
             let started = starter.start(resumed?.duration ?? settings.defaultDuration, elapsed: resumed?.elapsed ?? 0)
+            let displaysAsleep = PMSetDisplaySleeper.anyDisplayAsleep()
             // A Mac left alone, or an app relaunched after a crash, may find the
             // displays asleep already: the assertion only stops them going to sleep.
             if AppLaunchLogic.wakesDisplays(
                 started: started,
                 keepsDisplayAwake: settings.keepDisplayAwake,
-                displaysAsleep: PMSetDisplaySleeper.anyDisplayAsleep(),
+                displaysAsleep: displaysAsleep,
                 // Read here: lid mode hasn't looked at the lid yet this early.
                 nobodySees: Clamshell.current()?.closed == true && !LidMonitor.externalDisplayInUse(),
                 idleSeconds: IdleTime.current().hardware
             ) {
                 PMSetDisplaySleeper().wakeDisplays()
+            } else if displaysAsleep {
+                // Left asleep on purpose, say by an update installed while nobody was
+                // there: a notification may light them only for a moment, as after any
+                // other display sleep.
+                notificationWake.displaysDidSleep()
             }
         case .batteryTooLow(let battery): lowBattery.launchSessionSkipped(battery)
         }

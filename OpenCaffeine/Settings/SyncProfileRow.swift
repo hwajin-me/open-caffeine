@@ -7,7 +7,8 @@ struct SyncProfileRow: View {
     @ObservedObject var sync: SettingsSync
     @State private var naming: Naming?
     @State private var name = ""
-    @State private var isConfirmingDelete = false
+    /// Kept while the dialog is open, in case another Mac deletes it meanwhile.
+    @State private var deleting: SyncProfile?
 
     private enum Naming {
         case new
@@ -60,9 +61,9 @@ struct SyncProfileRow: View {
             }
         }
         .confirmationDialog(
-            "Delete “\(current?.name ?? "")”?", isPresented: $isConfirmingDelete, titleVisibility: .visible
+            "Delete “\(deleting?.name ?? "")”?", isPresented: isDeleting, titleVisibility: .visible
         ) {
-            Button("Delete", role: .destructive) { current.map { sync.deleteProfile($0.id) } }
+            Button("Delete", role: .destructive) { deleting.map { sync.deleteProfile($0.id) } }
         } message: {
             Text("Every Mac that uses it goes back to Shared.")
         }
@@ -77,14 +78,14 @@ struct SyncProfileRow: View {
             Button("New Profile…") { startNaming(.new, name: "") }
             if let current {
                 Button("Rename “\(current.name)”…") { startNaming(.rename(current), name: current.name) }
-                Button("Delete “\(current.name)”…", role: .destructive) { isConfirmingDelete = true }
+                Button("Delete “\(current.name)”…", role: .destructive) { deleting = current }
             }
             let others = sync.devices.filter { $0.id != sync.device }
             if !others.isEmpty {
                 Divider()
                 Menu("Forget a Mac") {
                     ForEach(others) { mac in
-                        Button(mac.name) { sync.forgetDevice(mac.id) }
+                        Button("\(mac.name) (\(profileName(mac.profile)))") { sync.forgetDevice(mac.id) }
                     }
                 }
             }
@@ -121,6 +122,15 @@ struct SyncProfileRow: View {
 
     private var selection: Binding<String> {
         Binding(get: { settings.syncProfile }, set: { sync.useProfile($0) })
+    }
+
+    private var isDeleting: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+    }
+
+    /// Tells apart Macs that share a name.
+    private func profileName(_ id: String) -> String {
+        id == SyncProfiles.shared ? "Shared" : sync.profiles.first { $0.id == id }?.name ?? "deleted profile"
     }
 
     private var isNaming: Binding<Bool> {

@@ -106,8 +106,9 @@ final class BatteryMonitor {
     func startObserving() {
         stopObserving()
         let context = Unmanaged.passUnretained(self).toOpaque()
-        let source = IOPSNotificationCreateRunLoopSource(batteryPowerSourceDidChange, context)
-            .takeRetainedValue()
+        // NULL if power management doesn't answer: no notifications then, rather than a crash.
+        guard let source = IOPSNotificationCreateRunLoopSource(batteryPowerSourceDidChange, context)?
+            .takeRetainedValue() else { return }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)  // also while a dialog is open
         runLoopSource = source
     }
