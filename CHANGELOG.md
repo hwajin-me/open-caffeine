@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-21
+
+### Fixed
+
+- A failed battery reading can no longer crash the app or the lid helper.
+- Turning on "Stay awake while logged out" reaches the lid helper at once, rather than
+  up to 15 minutes later after earlier failures.
+- Opened with the displays asleep, say after an update installed while nobody was
+  there, a notification lights them only for a moment, and dimming waits. Dimming also
+  waits when the app opens in a session switched away from.
+- The battery slider's label follows the drag instead of catching up at the end.
+- Deleting a sync profile that another Mac deletes meanwhile no longer shows an empty
+  dialog. "Forget a Mac" shows each Mac's profile, to tell apart Macs with one name.
+
+### Changed
+
+- VoiceOver reads the time left on the menu-bar icon, and the result of sending
+  feedback. The custom duration field is labelled "Minutes".
+- Settings says that "Stay awake with lid closed" is switched on in the menu.
+- Display Off and Dim Now say that they start a session if none is running.
+- Less energy: the dimmer's timers get more slack, and the menu's progress ring
+  animates briefly instead of all the time.
+
 ## [1.7.0] - 2026-12-21
 
 ### Added
@@ -410,7 +433,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.12...v1.6.0
