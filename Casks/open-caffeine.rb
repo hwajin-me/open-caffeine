@@ -1,6 +1,6 @@
 cask "open-caffeine" do
-  version "1.8.1"
-  sha256 "0517742bc5d62d9f0393f46d11e5d315d4ecda4f7dfbf55879eff29394cef2d5"
+  version "1.8.2"
+  sha256 "1244f4e89141a6ae32782822f771adacecaa3bf349dfe0a6026f24cc62fa5e0d"
 
   url "https://github.com/hwajin-me/open-caffeine/releases/download/v#{version}/Open-Caffeine-#{version}.zip"
   name "Open Caffeine"

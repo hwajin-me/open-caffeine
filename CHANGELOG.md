@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-21
+
+### Fixed
+
+- Leaving a Screen Sharing session no longer locks a Mac with "Don't lock with the lid
+  closed" on. macOS locks the Mac again when the viewer leaves if it was locked when they
+  connected; the helper now turns that off while the switch is on, and puts it back after.
+
 ## [1.8.1] - 2026-12-21
 
 ### Added
@@ -460,7 +468,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.2...HEAD
+[1.8.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.7.0...v1.7.1
