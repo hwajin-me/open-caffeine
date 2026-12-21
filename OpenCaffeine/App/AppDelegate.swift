@@ -119,8 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var trashWatch = BundleTrashWatch(
         locate: { [trashedApp] in trashedApp.currentPath() },
         schedule: { delay, work in scheduleOnMainRunLoop(after: delay) { MainActor.assumeIsolated { work() } } },
-        // Not over another alert, or while a menu is open: it asks next time instead.
         canAsk: { NSApp.modalWindow == nil && RunLoop.current.currentMode != .eventTracking },
+        launchFolderExists: { [trashedApp] in trashedApp.launchFolderExists },
         onTrashed: { [weak self] place in self?.appWasTrashed(place) }
     )
 
@@ -144,11 +144,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installSettingsSync()
         startLaunchSession()
         showInstructionMessageIfNeeded()
-        trashWatch.start()
+        if trashedApp.isWatchable { trashWatch.start() }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        if menuBar != nil { trashWatch.check() }
+        if menuBar != nil, trashedApp.isWatchable { trashWatch.check() }
         recheckApproval()
         settingsSync?.refresh()
     }

@@ -29,7 +29,11 @@ final class BundleTrashWatch {
 
     private let locate: () -> String?
     private let schedule: (TimeInterval, @escaping () -> Void) -> Void
+    /// Not over another alert, or while a menu is open: it asks next time instead.
     private let canAsk: () -> Bool
+    /// The folder it started from is still there. Gone with it is an ejected disk or
+    /// volume, not a deletion.
+    private let launchFolderExists: () -> Bool
     private let onTrashed: (BundlePlace) -> Void
     /// Told once for each time it leaves its place.
     private var told = false
@@ -39,8 +43,10 @@ final class BundleTrashWatch {
         locate: @escaping () -> String?,
         schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void,
         canAsk: @escaping () -> Bool = { true },
+        launchFolderExists: @escaping () -> Bool = { true },
         onTrashed: @escaping (BundlePlace) -> Void
     ) {
+        self.launchFolderExists = launchFolderExists
         self.locate = locate
         self.schedule = schedule
         self.canAsk = canAsk
@@ -56,7 +62,7 @@ final class BundleTrashWatch {
     /// Also when the app becomes active: the user may have just dragged it.
     func check() {
         let place = BundlePlace(path: locate())
-        guard place != .inPlace else {
+        guard place != .inPlace, place == .inTrash || launchFolderExists() else {
             told = false  // put back: a next time counts again
             return
         }

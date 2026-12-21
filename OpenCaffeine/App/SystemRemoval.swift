@@ -213,6 +213,18 @@ final class TrashedApp {
     private let bookmark = try? Bundle.main.bundleURL.bookmarkData()
     private let fileNumber = TrashedApp.fileNumber(of: Bundle.main.bundleURL)
 
+    /// Not when run from a disk image, or by macOS from a hidden copy of a download (App
+    /// Translocation): both are read-only, can't be dragged to the Trash, and vanish when
+    /// ejected. Sparkle needs no exception: it swaps the bundles only after the app quit.
+    var isWatchable: Bool {
+        let readOnly = (try? launchedFrom.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? true
+        return !readOnly && !launchedFrom.path.contains("/AppTranslocation/")
+    }
+
+    var launchFolderExists: Bool {
+        FileManager.default.fileExists(atPath: launchedFrom.deletingLastPathComponent().path)
+    }
+
     func currentPath() -> String? { current()?.path ?? (bookmark == nil ? launchedFrom.path : nil) }
 
     /// This very bundle, if it is still outside the Trash.

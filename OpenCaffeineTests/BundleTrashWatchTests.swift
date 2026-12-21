@@ -56,6 +56,27 @@ final class BundleTrashWatchTests: XCTestCase {
         XCTAssertEqual(told, [.gone])
     }
 
+    func testAnEjectedDiskIsNotADeletion() {
+        var folderExists = false
+        var path: String?
+        var told: [BundlePlace] = []
+        let watch = BundleTrashWatch(
+            locate: { path }, schedule: { _, _ in }, launchFolderExists: { folderExists },
+            onTrashed: { told.append($0) }
+        )
+        watch.check()
+        XCTAssertEqual(told, [])
+        path = "/Users/me/.Trash/Open Caffeine.app"  // the Trash is always the Trash
+        watch.check()
+        XCTAssertEqual(told, [.inTrash])
+        path = "/Applications/Open Caffeine.app"
+        watch.check()
+        path = nil
+        folderExists = true
+        watch.check()
+        XCTAssertEqual(told, [.inTrash, .gone])
+    }
+
     func testStopsWithItsOwner() {
         var pending: [() -> Void] = []
         var watch: BundleTrashWatch? = BundleTrashWatch(
