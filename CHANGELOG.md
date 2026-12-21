@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-21
+
+### Added
+
+- Sync profiles (Settings › General › iCloud, with sync on). Each Mac uses a profile:
+  Shared, or one you make, say "Desk" for a Mac that stays shut and "Travel" for one
+  you carry. The default duration, keeping the display awake, sleeping below a battery
+  level and the dimming delay follow the profile; the look and the hot key stay the
+  same on every Mac. A new profile starts with this Mac's settings, and switching
+  applies at once, even offline. Macs are told apart by an ID made from their hardware,
+  hashed, so a Mac set up again finds its profile. Deleting a profile sends its Macs
+  back to Shared; "Forget a Mac" takes one you no longer use off the list. Once you
+  use profiles, your other Macs see each Mac's name. Older versions keep working and
+  see every Mac on Shared.
+
 ## [1.6.1] - 2026-12-20
 
 ### Fixed
@@ -395,7 +410,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.12...v1.6.0
 [1.5.12]: https://github.com/hwajin-me/open-caffeine/compare/v1.5.11...v1.5.12
