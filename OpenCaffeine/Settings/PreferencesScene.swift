@@ -47,7 +47,7 @@ struct PreferencesScene: View {
     @StateObject private var feedback = FeedbackViewModel(service: FeedbackService())
     private let loginItem = LoginItemManager()
     let onDockVisibilityChange: (Bool) -> Void
-    let onRemoveApp: () -> Void
+    let maintenance: MaintenanceActions
 
     @State private var tab: SettingsTab = .general
 
@@ -58,7 +58,8 @@ struct PreferencesScene: View {
                 GeneralSettingsView(
                     settings: settings,
                     loginItem: loginItem,
-                    onDockVisibilityChange: onDockVisibilityChange
+                    onDockVisibilityChange: onDockVisibilityChange,
+                    maintenance: maintenance
                 )
             case .appearance:
                 AppearanceSettingsView(settings: settings)
@@ -69,7 +70,7 @@ struct PreferencesScene: View {
             case .sessions:
                 DurationSettingsView(settings: settings, tab: $tab)
             case .updates:
-                UpdatesSettingsView(settings: settings, updater: UpdaterService.shared, onRemoveApp: onRemoveApp)
+                UpdatesSettingsView(settings: settings, updater: UpdaterService.shared)
             case .feedback:
                 FeedbackSettingsView(model: feedback)
             }

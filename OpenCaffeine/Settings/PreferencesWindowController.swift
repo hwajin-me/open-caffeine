@@ -17,11 +17,11 @@ enum SettingsWindowSize {
 final class PreferencesWindowController {
     private var window: NSWindow?
     private let onDockVisibilityChange: (Bool) -> Void
-    private let onRemoveApp: () -> Void
+    private let maintenance: MaintenanceActions
 
-    init(onDockVisibilityChange: @escaping (Bool) -> Void, onRemoveApp: @escaping () -> Void) {
+    init(onDockVisibilityChange: @escaping (Bool) -> Void, maintenance: MaintenanceActions) {
         self.onDockVisibilityChange = onDockVisibilityChange
-        self.onRemoveApp = onRemoveApp
+        self.maintenance = maintenance
     }
 
     func show() {
@@ -32,7 +32,7 @@ final class PreferencesWindowController {
 
     private func makeWindow() -> NSWindow {
         Self.makeWindow(content: PreferencesScene(
-            onDockVisibilityChange: onDockVisibilityChange, onRemoveApp: onRemoveApp
+            onDockVisibilityChange: onDockVisibilityChange, maintenance: maintenance
         ))
     }
 

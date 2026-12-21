@@ -37,6 +37,33 @@ final class SystemRemoval: RemovalActions {
         return 1
     }
 
+    /// "Remove Open Caffeine…", from the running app: on success the app is gone and exits.
+    @MainActor
+    static func removeFromApp(_ actions: SystemRemoval) {
+        switch AppRemoval(actions: actions, wait: spin).run(.everything) {
+        case .appStillRunning:
+            RemovalPrompt.show("Open Caffeine wasn't removed", "Another copy of it is still running. Quit it first.")
+        case .sleepStillDisabled:
+            RemovalPrompt.show(
+                "Open Caffeine wasn't removed",
+                "Your Mac's sleep couldn't be turned back on yet. Restart your Mac and try again."
+            )
+        case .done(let problems):
+            do {
+                // Dragged to the Trash already: nothing is left where it started.
+                if FileManager.default.fileExists(atPath: Bundle.main.bundleURL.path) {
+                    try FileManager.default.trashItem(at: Bundle.main.bundleURL, resultingItemURL: nil)
+                }
+                if !problems.isEmpty {
+                    RemovalPrompt.show("Open Caffeine was removed, except for:", problems.joined(separator: "\n"))
+                }
+            } catch {
+                RemovalPrompt.show("Almost done", "Drag Open Caffeine from your Applications folder to the Trash.")
+            }
+            exit(0)  // not `terminate`, which would write settings again
+        }
+    }
+
     static func spin(for delay: TimeInterval) {
         let end = Date(timeIntervalSinceNow: delay)
         RunLoop.current.run(until: end)
@@ -165,5 +192,60 @@ enum RemovalPrompt {
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
         FrontPresenter.runModal(alert)
+    }
+}
+
+/// The running app's bundle, followed by identity rather than path, so a move to the
+/// Trash shows, and it can be put back where it started.
+final class TrashedApp {
+    let launchedFrom = Bundle.main.bundleURL
+    private let bookmark = try? Bundle.main.bundleURL.bookmarkData()
+
+    func currentPath() -> String? { current()?.path ?? (bookmark == nil ? launchedFrom.path : nil) }
+
+    private func current() -> URL? {
+        guard let bookmark else { return nil }
+        var isStale = false
+        return try? URL(resolvingBookmarkData: bookmark, options: .withoutUI, bookmarkDataIsStale: &isStale)
+    }
+
+    @MainActor
+    func putBack() -> Bool {
+        do {
+            guard let trashed = current() else { throw CocoaError(.fileNoSuchFile) }
+            try FileManager.default.moveItem(at: trashed, to: launchedFrom)
+            return true
+        } catch {
+            RemovalPrompt.show(
+                "Open Caffeine couldn't be put back",
+                "Drag it from the Trash to \(launchedFrom.deletingLastPathComponent().path)."
+            )
+            return false
+        }
+    }
+}
+
+/// The app was dragged to the Trash while it runs (`BundleTrashWatch`).
+@MainActor
+enum TrashPrompt {
+    enum Choice { case removeCompletely, putBack, later }
+
+    static func ask(canPutBack: Bool) -> Choice {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = canPutBack ? "Open Caffeine is in the Trash" : "Open Caffeine was deleted"
+        alert.informativeText = """
+        Deleting the app this way leaves its lid helper, which runs as root, its login item and its settings \
+        on this Mac. Remove Completely takes all of that away too, and puts Mac sleep and Screen Sharing back \
+        as they were.
+        """
+        alert.addButton(withTitle: "Remove Completely").hasDestructiveAction = true
+        if canPutBack { alert.addButton(withTitle: "Put Back") }
+        alert.addButton(withTitle: "Not Now").keyEquivalent = "\u{1b}"
+        switch FrontPresenter.runModal(alert) {
+        case .alertFirstButtonReturn: return .removeCompletely
+        case .alertSecondButtonReturn where canPutBack: return .putBack
+        default: return .later
+        }
     }
 }

@@ -6,8 +6,10 @@ struct GeneralSettingsView: View {
     @ObservedObject var settings: AppSettings
     let loginItem: LoginItemManager
     let onDockVisibilityChange: (Bool) -> Void
+    var maintenance = MaintenanceActions()
     @ObservedObject var sync: SettingsSync = .shared
     @State private var loginItemNotice: LoginItemNotice?
+    @State private var helperState: LidHelperState?
 
     var body: some View {
         SettingsForm {
@@ -43,12 +45,46 @@ struct GeneralSettingsView: View {
                 }
             }
 
-            // "Remove Open Caffeine…" belongs here, as a last section without a title.
+            Section("Maintenance") {
+                if let reinstall = maintenance.reinstallHelper {
+                    LabeledContent {
+                        Button("Reinstall Helper") {
+                            reinstall()
+                            refreshHelperState()
+                            // Registering takes a moment, off the main queue.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refreshHelperState() }
+                        }
+                    } label: {
+                        SettingsLabel(
+                            "Lid helper",
+                            subtitle: (helperState?.text ?? "") + " Reinstall it if lid mode stopped working, "
+                                + "or after moving the app."
+                        )
+                    }
+                }
+                LabeledContent {
+                    Button("Remove Open Caffeine…", role: .destructive, action: maintenance.removeApp)
+                } label: {
+                    SettingsLabel(
+                        "Remove from this Mac",
+                        subtitle: "Also removes settings, the lid helper and the login item. "
+                            + "Dragging the app to the Trash leaves those behind."
+                    )
+                }
+            }
         }
-        .onAppear { loginItemNotice = actions.loginItemNotice() }
+        .onAppear {
+            loginItemNotice = actions.loginItemNotice()
+            refreshHelperState()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             loginItemNotice = actions.loginItemNotice()
+            refreshHelperState()
         }
+    }
+
+    private func refreshHelperState() {
+        helperState = maintenance.helperState()
     }
 
     private func notice(_ notice: LoginItemNotice) -> some View {

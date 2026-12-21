@@ -7,7 +7,6 @@ import SwiftUI
 struct UpdatesSettingsView<Updater: SoftwareUpdating>: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var updater: Updater
-    var onRemoveApp: () -> Void = {}
 
     var body: some View {
         SettingsForm {
@@ -24,17 +23,6 @@ struct UpdatesSettingsView<Updater: SoftwareUpdating>: View {
                     ForEach(UpdateChannel.allCases) { Text($0.displayName).tag($0) }
                 } label: {
                     SettingsLabel("Update channel", subtitle: "Beta versions may be less stable.")
-                }
-            }
-
-            Section("Uninstall") {
-                LabeledContent {
-                    Button("Remove Open Caffeine…", role: .destructive, action: onRemoveApp)
-                } label: {
-                    SettingsLabel(
-                        "Remove from this Mac",
-                        subtitle: "Also removes settings, the lid helper and the login item."
-                    )
                 }
             }
         }

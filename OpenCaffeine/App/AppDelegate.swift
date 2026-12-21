@@ -109,7 +109,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var dimming = DisplayDimming(session: session, settings: settings)
     private lazy var preferencesWindow = PreferencesWindowController(
         onDockVisibilityChange: { [weak self] visible in self?.applyDockVisibility(visible) },
-        onRemoveApp: { [weak self] in self?.removeApp() }
+        maintenance: MaintenanceActions(
+            removeApp: { [weak self] in self?.removeApp() },
+            reinstallHelper: hasLid ? { [weak self] in self?.reinstallHelper() } : nil,
+            helperState: { [weak self] in self.flatMap { $0.hasLid ? $0.lidHelper.state : nil } }
+        )
+    )
+    private let trashedApp = TrashedApp()
+    private lazy var trashWatch = BundleTrashWatch(
+        locate: { [trashedApp] in trashedApp.currentPath() },
+        schedule: { delay, work in scheduleOnMainRunLoop(after: delay) { MainActor.assumeIsolated { work() } } },
+        onTrashed: { [weak self] place in self?.appWasTrashed(place) }
     )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -132,9 +142,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installSettingsSync()
         startLaunchSession()
         showInstructionMessageIfNeeded()
+        trashWatch.start()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        if menuBar != nil { trashWatch.check() }
         recheckApproval()
         settingsSync?.refresh()
     }
@@ -449,36 +461,38 @@ extension AppDelegate {
         }
     }
 
-    /// "Remove Open Caffeine…" in Settings.
-    private func removeApp() {
-        guard RemovalPrompt.confirm() else { return }
+    /// The app was dragged to the Trash while running. Deleting it that way would leave the
+    /// root lid helper, the login item and the settings behind, so ask what was meant.
+    private func appWasTrashed(_ place: BundlePlace) {
+        guard !isRelaunching else { return }  // an update moves the old copy away
+        let choice = TrashPrompt.ask(canPutBack: place == .inTrash)
+        if choice == .removeCompletely { removeApp(askFirst: false) } else if choice == .putBack { putBack() }
+    }
+
+    private func putBack() {
+        guard trashedApp.putBack() else { return }
+        trashWatch.check()
+        // The helper lets go of everything once it sees the app gone; tell it all again.
+        if hasLid, settings.stayAwakeWithLidClosed { reinstallHelper() }
+        loginItem.sync(enabled: settings.startAtLogin)
+    }
+
+    /// Settings › General: registers it anew from this copy; its settings are sent again.
+    private func reinstallHelper() {
+        lidHelper.recover(reregister: true)
+        refreshLidMode()
+    }
+
+    /// "Remove Open Caffeine…" in Settings, or after the app was dragged to the Trash.
+    private func removeApp(askFirst: Bool = true) {
+        if askFirst { guard RemovalPrompt.confirm() else { return } }
         let actions = SystemRemoval()
-        actions.beforeDeletingSettings = { [weak self] in
-            self?.settingsSync?.detachForRemoval()
-        }
+        actions.beforeDeletingSettings = { [weak self] in self?.settingsSync?.detachForRemoval() }
         actions.endRunningSession = { [unowned self] in
             self.session.stop()
             self.refreshLidMode()
             self.dimming.appWillTerminate()
         }
-        switch AppRemoval(actions: actions, wait: SystemRemoval.spin).run(.everything) {
-        case .appStillRunning:
-            RemovalPrompt.show("Open Caffeine wasn't removed", "Another copy of it is still running. Quit it first.")
-        case .sleepStillDisabled:
-            RemovalPrompt.show(
-                "Open Caffeine wasn't removed",
-                "Your Mac's sleep couldn't be turned back on yet. Restart your Mac and try again."
-            )
-        case .done(let problems):
-            do {
-                try FileManager.default.trashItem(at: Bundle.main.bundleURL, resultingItemURL: nil)
-                if !problems.isEmpty {
-                    RemovalPrompt.show("Open Caffeine was removed, except for:", problems.joined(separator: "\n"))
-                }
-            } catch {
-                RemovalPrompt.show("Almost done", "Drag Open Caffeine from your Applications folder to the Trash.")
-            }
-            exit(0)  // not `terminate`, which would write settings again
-        }
+        SystemRemoval.removeFromApp(actions)
     }
 }

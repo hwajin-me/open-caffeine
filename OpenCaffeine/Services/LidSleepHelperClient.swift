@@ -24,6 +24,15 @@ final class LidSleepHelperClient: SleepDisabling {
 
     var isApproved: Bool { service.status == .enabled }
 
+    /// For Settings › General › Lid helper.
+    var state: LidHelperState {
+        switch service.status {
+        case .enabled: .installed
+        case .requiresApproval: .needsApproval
+        default: .notInstalled
+        }
+    }
+
     /// Registers the helper on first use and says whether the user still has to
     /// allow it in System Settings.
     func register() -> Registration {
