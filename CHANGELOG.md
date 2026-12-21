@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-21
+
+### Added
+
+- Settings › General › Maintenance: the lid helper's state with Reinstall Helper, and
+  Remove Open Caffeine (moved there from Updates).
+- Dragging the running app to the Trash asks whether to remove it completely (helper,
+  login item, settings; sleep and Screen Sharing put back) or to put it back.
+
+### Fixed
+
+- Screen Sharing's relock is put back exactly as it was, including an explicit setting,
+  also when the app is deleted, and removal keeps the helper until it is.
+
 ## [1.8.2] - 2026-12-21
 
 ### Fixed
@@ -468,7 +482,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.2...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.3...HEAD
+[1.8.3]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/hwajin-me/open-caffeine/compare/v1.7.1...v1.8.0
