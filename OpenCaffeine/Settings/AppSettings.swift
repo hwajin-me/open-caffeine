@@ -27,7 +27,10 @@ final class AppSettings: ObservableObject {
         case syncWithICloud
         case keepUnlockedWithLidClosed
         case stayAwakeLoggedOut
+        case syncProfile
     }
+
+    static let syncProfileKey = Key.syncProfile.rawValue
 
     // Default values live in `init`, where the backing store is chosen.
     @AppStorage var iconStyleRaw: String
@@ -66,6 +69,8 @@ final class AppSettings: ObservableObject {
     @AppStorage var ignoreAutomationInput: Bool
     /// Share some settings with the user's other Macs (see `SyncedSetting.all`).
     @AppStorage var syncWithICloud: Bool
+    /// The sync profile this Mac uses (`SyncProfiles`); "" is Shared.
+    @AppStorage var syncProfile: String
 
     private var defaultsObserver: AnyCancellable?
 
@@ -94,6 +99,7 @@ final class AppSettings: ObservableObject {
         _dimDelayMinutes = AppStorage(wrappedValue: DimDelay.defaultDelay.rawValue, Key.dimDelayMinutes, store: store)
         _ignoreAutomationInput = AppStorage(wrappedValue: false, Key.ignoreAutomationInput, store: store)
         _syncWithICloud = AppStorage(wrappedValue: false, Key.syncWithICloud, store: store)
+        _syncProfile = AppStorage(wrappedValue: SyncProfiles.shared, Key.syncProfile, store: store)
 
         // @AppStorage drives SwiftUI view updates but does not forward through
         // ObservableObject.objectWillChange. Bridge UserDefaults changes so

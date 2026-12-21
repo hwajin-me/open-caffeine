@@ -86,14 +86,17 @@ final class CoordinatedSettingsFileTests: XCTestCase {
     func testTwoMacsThroughOneFolder() async throws {
         let stores = ["a", "b"].map { TestDefaults(name: "\(TestDefaults.suiteName).\($0)") }
         defer { stores.forEach { $0.remove() } }
-        let macs = stores.map { store in
+        let macs = zip(["a", "b"], stores).map { device, store in
             let settings = AppSettings(defaults: store.defaults)
             settings.syncWithICloud = true
             let sync = SettingsSync(
                 settings: settings,
-                synced: SyncedSetting.all(settings: settings, defaults: store.defaults, hotKey: FakeHotKeyStore()),
+                synced: SyncedSetting.all(
+                    settings: settings, defaults: store.defaults, hotKey: FakeHotKeyStore(), device: device
+                ),
                 file: CoordinatedSettingsFile(file: settingsFile),
                 store: SyncStateStore(defaults: store.defaults),
+                device: device,
                 schedule: { delay, work in
                     nonisolated(unsafe) let work = work
                     // Time passes faster here.

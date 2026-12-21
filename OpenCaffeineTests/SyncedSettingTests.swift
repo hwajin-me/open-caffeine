@@ -11,7 +11,36 @@ final class SyncedSettingTests: XCTestCase {
     }
 
     private func table() -> [SyncedSetting] {
-        SyncedSetting.all(settings: AppSettings(defaults: store.defaults), defaults: store.defaults, hotKey: hotKey)
+        allRows().filter { !$0.key.hasPrefix("devices/") }
+    }
+
+    private func allRows() -> [SyncedSetting] {
+        SyncedSetting.all(
+            settings: AppSettings(defaults: store.defaults), defaults: store.defaults, hotKey: hotKey, device: "d"
+        )
+    }
+
+    func testThisMacsProfileComesFirstAndIsOfferedOncePicked() throws {
+        let row = try XCTUnwrap(allRows().first)
+        XCTAssertEqual(row.key, "devices/d/profile")
+        XCTAssertFalse(row.isCustomized())
+        XCTAssertEqual(row.current, .string(""))
+        XCTAssertEqual(row.validated(.string("Bad/ID")), nil)
+        XCTAssertEqual(row.validated(.int(1)), nil)
+        XCTAssertTrue(row.write(.string("abc123")))
+        XCTAssertEqual(AppSettings(defaults: store.defaults).syncProfile, "abc123")
+        XCTAssertTrue(row.isCustomized())
+    }
+
+    func testWhichSettingsProfilesKeepApart() {
+        XCTAssertEqual(table().filter { $0.profile != nil }.map(\.key).sorted(), [
+            "defaultDurationSeconds", "dimDelayMinutes", "keepDisplayAwake", "sleepBelowBatteryPercent"
+        ])
+        let settings = AppSettings(defaults: store.defaults)
+        settings.syncProfile = "p1"
+        let row = table().first { $0.key == "keepDisplayAwake" }
+        XCTAssertEqual(row?.fileKey, "profiles/p1/keepDisplayAwake")
+        XCTAssertEqual(table().first { $0.key == "hotKey" }?.fileKey, "hotKey")
     }
 
     func testWhatSyncs() {

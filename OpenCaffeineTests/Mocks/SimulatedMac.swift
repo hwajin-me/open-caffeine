@@ -112,6 +112,8 @@ final class SimulatedMac {
     }
     var clock: TimeInterval
     private let name: String
+    /// The hardware's: the same for a Mac set up again with new preferences.
+    private let device: String
     private let conflicts = Conflicts()
 
     final class Conflicts {
@@ -119,8 +121,9 @@ final class SimulatedMac {
         var resolved = 0
     }
 
-    init(_ name: String, in folder: URL, clock: TimeInterval = 1_800_000_000) throws {
+    init(_ name: String, device: String? = nil, in folder: URL, clock: TimeInterval = 1_800_000_000) throws {
         self.name = name
+        self.device = device ?? name
         self.clock = clock
         store = TestDefaults(name: "\(TestDefaults.suiteName).\(name)")
         settings = AppSettings(defaults: store.defaults)
@@ -142,12 +145,14 @@ final class SimulatedMac {
     func relaunch() {
         launched = SettingsSync(
             settings: settings,
-            synced: SyncedSetting.all(settings: settings, defaults: store.defaults, hotKey: hotKey),
+            synced: SyncedSetting.all(settings: settings, defaults: store.defaults, hotKey: hotKey, device: device),
             hotKeyChanges: hotKey.changes,
             file: file,
             store: SyncStateStore(defaults: store.defaults),
             now: { [unowned self] in Date(timeIntervalSince1970: self.clock) },
             newOrigin: { [name] in name },
+            device: device,
+            deviceName: { [name] in "Mac \(name)" },
             schedule: { [schedule] in schedule.add($0, $1) }
         )
         sync.settingsDidChange()
@@ -216,8 +221,8 @@ class SimulatedMacTestCase: XCTestCase {
         try FileManager.default.removeItem(at: folder)
     }
 
-    func makeMac(_ name: String, clock: TimeInterval = 1_800_000_000) throws -> SimulatedMac {
-        let mac = try SimulatedMac(name, in: folder, clock: clock)
+    func makeMac(_ name: String, device: String? = nil, clock: TimeInterval = 1_800_000_000) throws -> SimulatedMac {
+        let mac = try SimulatedMac(name, device: device, in: folder, clock: clock)
         macs.append(mac)
         return mac
     }

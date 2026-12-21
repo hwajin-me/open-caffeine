@@ -39,30 +39,45 @@ struct SyncState: Codable, Equatable {
     mutating func recordLocalChanges(_ settings: [SyncedSetting], now: Date) {
         for setting in settings {
             guard let current = setting.current, current != baselines[setting.key] else { continue }
-            document.entries[setting.key] = SyncEntry.change(
-                to: current, from: document.entries[setting.key], origin: origin, now: now
-            )
+            let key = setting.fileKey
+            document.entries[key] = SyncEntry.change(to: current, from: document.entries[key], origin: origin, now: now)
             baselines[setting.key] = current
         }
     }
 
+    /// Changes an entry that isn't one of this Mac's settings, such as a profile's name.
+    /// Returns whether that changed anything.
+    @discardableResult
+    mutating func set(_ key: String, to value: JSONValue, now: Date) -> Bool {
+        guard document.entries[key]?.value != value else { return false }
+        document.entries[key] = SyncEntry.change(to: value, from: document.entries[key], origin: origin, now: now)
+        return true
+    }
+
+    /// Adds a value this Mac has, unless the file has one: an initial value, which any
+    /// change beats.
+    mutating func offer(_ key: String, _ value: JSONValue, now: Date) {
+        guard document.entries[key] == nil else { return }
+        document.entries[key] = SyncEntry(value: value, modified: SyncTimestamp(now), origin: origin, isInitial: true)
+    }
+
     /// Takes in the file's contents and brings this Mac's settings in line with them.
     /// Settings the file doesn't have yet are added from this Mac, unless they are
-    /// still at their default.
+    /// still at their default. Settings come in order, so a profiled one is read from the
+    /// profile that the file just gave this Mac.
     @discardableResult
     mutating func adopt(_ remote: SyncDocument, settings: [SyncedSetting], now: Date) -> Adopted {
         var adopted = Adopted()
         recordLocalChanges(settings, now: now)
         document = remote.merged(with: document)
         for setting in settings {
-            if let value = document.entries[setting.key]?.value {
+            let key = setting.fileKey
+            if let value = document.entries[key]?.value {
                 if let new = setting.validated(value), new != setting.read() {
                     if setting.write(new) { adopted.applied[setting.key] = new } else { adopted.refused = true }
                 }
             } else if let current = setting.current, setting.isCustomized() {
-                document.entries[setting.key] = SyncEntry(
-                    value: current, modified: SyncTimestamp(now), origin: origin, isInitial: true
-                )
+                offer(key, current, now: now)
             }
             // Read back, so a value that didn't stick isn't taken for a change here.
             baselines[setting.key] = setting.read()

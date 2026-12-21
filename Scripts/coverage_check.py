@@ -39,6 +39,7 @@ EXCLUDE = {
     # SwiftUI view bodies: declarative; logic lives in *Actions / *Formatter / *Model.
     "OpenCaffeine/Settings/PreferencesScene.swift",
     "OpenCaffeine/Settings/GeneralSettingsView.swift",
+    "OpenCaffeine/Settings/SyncProfileRow.swift",
     "OpenCaffeine/Settings/AppearanceSettingsView.swift",
     "OpenCaffeine/Settings/DurationSettingsView.swift",
     "OpenCaffeine/Settings/UpdatesSettingsView.swift",

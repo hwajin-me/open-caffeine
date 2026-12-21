@@ -40,6 +40,9 @@ struct GeneralSettingsView: View {
                 if let text = sync.status.text() {
                     SettingsNotice(text: text, isProblem: sync.status.isProblem)
                 }
+                if settings.syncWithICloud {
+                    SyncProfileRow(settings: settings, sync: sync)
+                }
             }
 
             // "Remove Open Caffeine…" belongs here, as a last section without a title.
