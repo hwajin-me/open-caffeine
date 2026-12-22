@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.6] - 2026-12-22
+
+### Fixed
+
+- Changes to screen saver prevention and display preferences take effect while a menu is open. If macOS rejects the change, the session keeps its previous sleep protection and retries with increasing delays.
+- The menu and profile editor explain when screen saver prevention overrides the profile. Closed-lid rules still take precedence.
+- While dimmed, a failed input monitor now falls back to system counters on the next poll so a key press can restore brightness.
+
 ## [1.8.5] - 2026-12-22
 
 ### Added
@@ -495,7 +503,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.5...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.6...HEAD
+[1.8.6]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.5...v1.8.6
 [1.8.5]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.4...v1.8.5
 [1.8.4]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.3...v1.8.4
 [1.8.3]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.2...v1.8.3

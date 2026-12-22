@@ -49,6 +49,41 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(reloaded.requiresAwakeDisplay)
     }
 
+    func testSessionTracksOnlyEffectiveDisplayChanges() throws {
+        let settings = AppSettings(defaults: store.defaults)
+        settings.keepDisplayAwake = false
+        let api = FakePowerAssertionAPI()
+        let assertion = SleepAssertion(kind: { SleepAssertionKind(keepDisplayAwake: settings.requiresAwakeDisplay) },
+                                       api: api)
+        let session = CaffeineSession(assertion: assertion)
+        session.observeDisplayPreference(settings)
+        try session.start(.forever)
+
+        func drainChanges() {
+            let done = expectation(description: "defaults bridge and preference observer")
+            DispatchQueue.main.async { DispatchQueue.main.async { done.fulfill() } }
+            wait(for: [done], timeout: 2)
+        }
+
+        settings.preventScreenSaver = true
+        drainChanges()
+        let display = SleepAssertionKind.displayAndSystem.ioKitAssertionTypes
+        let system = SleepAssertionKind.systemOnly.ioKitAssertionTypes
+        XCTAssertEqual(api.createdTypes, system + display)
+        settings.profileSettings.keepDisplayAwake = true
+        drainChanges()
+        settings.preventScreenSaver = false
+        drainChanges()
+        XCTAssertEqual(api.createdTypes, system + display)
+        settings.profileSettings.keepDisplayAwake = false
+        drainChanges()
+        XCTAssertEqual(api.createdTypes, system + display + system)
+        session.stop()
+        settings.preventScreenSaver = true
+        drainChanges()
+        XCTAssertFalse(assertion.isActive)
+    }
+
     func testEachStoredPropertyPersists() {
         let settings = AppSettings(defaults: store.defaults)
         settings.startAtLogin = true

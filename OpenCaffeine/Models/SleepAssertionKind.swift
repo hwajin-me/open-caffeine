@@ -9,8 +9,12 @@ enum SleepAssertionKind: Equatable {
     case displayAndSystem
     case systemOnly
 
-    init(keepDisplayAwake: Bool) {
-        self = keepDisplayAwake ? .displayAndSystem : .systemOnly
+    init(keepDisplayAwake: Bool, lid: ShutLidMode = .notAlone) {
+        switch lid {
+        case .notAlone: self = keepDisplayAwake ? .displayAndSystem : .systemOnly
+        case .displayOff: self = .systemOnly
+        case .keptUnlocked: self = .displayAndSystem
+        }
     }
 
     /// IOKit assertion types to hold; `SleepAssertion` creates one assertion per type.

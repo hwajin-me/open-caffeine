@@ -43,8 +43,6 @@ final class DeviceInputMonitor {
     private static let log = Logger(subsystem: "com.opencaffeine", category: "dimming")
     /// How often to look for the permission again while it is missing.
     private static let permissionRecheck: TimeInterval = 5
-    /// How often a running tap is checked: it may stop without saying so.
-    private static let healthCheck: TimeInterval = 5
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -95,15 +93,16 @@ final class DeviceInputMonitor {
         if tap == nil { start(counters: counters(), now: false) }
         guard let tap else { return nil }
         let now = ProcessInfo.processInfo.systemUptime
-        if now - lastHealthCheck >= Self.healthCheck {
-            lastHealthCheck = now
-            // Without events, real input would never light the displays: back to the counters.
-            guard CFMachPortIsValid(tap), CGEvent.tapIsEnabled(tap: tap), hasPermission else {
-                Self.log.error("Can't watch input any more; automation counts as use again")
-                stop()
-                return nil
-            }
+        // Check the tap on every sample. A key missed during a five-second gap would
+        // look older than the previous sample when we switch back to system counters.
+        let checkPermission = now - lastHealthCheck >= Self.permissionRecheck
+        guard CFMachPortIsValid(tap), CGEvent.tapIsEnabled(tap: tap),
+              !checkPermission || hasPermission else {
+            Self.log.error("Can't watch input any more; automation counts as use again")
+            tapFailed(at: now)
+            return nil
         }
+        if checkPermission { lastHealthCheck = now }
         return IdleTime.onlyDevices(now - lastDeviceInput, events: deviceEvents)
     }
 
@@ -130,11 +129,21 @@ final class DeviceInputMonitor {
         Self.log.notice("Stopped telling device input from automation")
     }
 
+    /// Enter the same cooldown for silent failures and explicit disable notifications.
+    func tapFailed(at now: TimeInterval) {
+        stop()
+        lastPermissionCheck = now
+    }
+
+    func canStart(at now: TimeInterval) -> Bool {
+        tap == nil && now - lastPermissionCheck >= Self.permissionRecheck
+    }
+
     /// - Parameter now: Whether input until now was the user's own, as it is when the
     ///   switch was just used; otherwise the counters are the best guess.
     private func start(counters: @autoclosure () -> IdleTime, now isFresh: Bool) {
         let now = ProcessInfo.processInfo.systemUptime
-        guard tap == nil, now - lastPermissionCheck >= Self.permissionRecheck else { return }
+        guard canStart(at: now) else { return }
         lastPermissionCheck = now
         guard hasPermission else { return }
         let mask = IdleTime.inputTypes.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
@@ -159,10 +168,9 @@ final class DeviceInputMonitor {
         let monitor = Unmanaged<DeviceInputMonitor>.fromOpaque(info).takeUnretainedValue()
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            guard let tap = monitor.tap else { break }
-            CGEvent.tapEnable(tap: tap, enable: true)
-            // The permission was taken away, say: back to the counters, which see everything.
-            if !CGEvent.tapIsEnabled(tap: tap) { monitor.stop() }
+            // A successful re-enable would hide any input missed during the outage.
+            // Use the counters until the next permission check, then recreate the tap.
+            monitor.tapFailed(at: ProcessInfo.processInfo.systemUptime)
         default:
             if event.getIntegerValueField(.eventSourceUnixProcessID) == 0 {
                 monitor.lastDeviceInput = ProcessInfo.processInfo.systemUptime

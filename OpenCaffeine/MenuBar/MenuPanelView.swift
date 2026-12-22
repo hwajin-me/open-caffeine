@@ -201,15 +201,22 @@ struct MenuPanelView: View {
 
     // MARK: Switches
 
+    private var displayOverride: String? {
+        settings.preventScreenSaver && !settings.keepDisplayAwake ? "Overridden by screen saver setting" : nil
+    }
+
     /// Rows of equal height. To add one: a `PanelSwitchRow` here, and its control in
     /// `MenuPanelControl.rows` and `activate`.
     private var switches: some View {
         VStack(spacing: 0) {
             PanelSwitchRow(
                 title: "Keep display awake",
+                hint: displayOverride,
                 isOn: Binding(get: { settings.keepDisplayAwake }, set: { settings.keepDisplayAwake = $0 }),
                 focus: focusTarget(.keepDisplayAwake, shape: Capsule())
-            )
+            ) {
+                if let displayOverride { Text(displayOverride).foregroundStyle(.secondary) }
+            }
             PanelSwitchRow(
                 title: "Dim displays when idle",
                 isOn: Binding(get: { settings.dimDisplaysWhenIdle }, set: { settings.dimDisplaysWhenIdle = $0 }),

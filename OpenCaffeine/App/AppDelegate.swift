@@ -7,11 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // These refer to each other, so the compiler needs to be told one type.
     private lazy var assertion: SleepAssertion = SleepAssertion(  // swiftlint:disable:this redundant_type_annotation
         kind: { [unowned self] in
-            // Nobody sees a display under a shut lid, so don't keep it on there.
-            // Under a shut lid the display stays awake only to keep the Mac unlocked.
-            SleepAssertionKind(keepDisplayAwake: shutLidDisplay.isAlone
-                ? shutLidDisplay.mode == .keptUnlocked
-                : settings.requiresAwakeDisplay)
+            SleepAssertionKind(keepDisplayAwake: settings.requiresAwakeDisplay, lid: shutLidDisplay.mode)
         }
     )
     private(set) lazy var session = CaffeineSession(assertion: assertion)
@@ -133,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FocusFilterState.refresh()
         loginItem.sync(enabled: settings.startAtLogin)
         applyDockVisibility(settings.showIconInDock)
+        session.observeDisplayPreference(settings)
         installMenuBar()
         installHotKey()
         installSessionClock()

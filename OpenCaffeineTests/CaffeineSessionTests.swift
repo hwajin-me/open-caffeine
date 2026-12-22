@@ -96,6 +96,42 @@ final class CaffeineSessionTests: XCTestCase {
         XCTAssertEqual(local.releaseCount, 1)
     }
 
+    func testRetryBacksOffAndRecoversWithoutRestartingTheCountdown() throws {
+        let time = ManualTime()
+        session = CaffeineSession(assertion: assertion, schedule: time.schedule)
+        try session.start(.minutes(30))
+        let state = session.state
+        assertion.acquireError = SleepAssertionError.ioReturnFailure(1)
+        session.reapplyAssertionIfActive()
+        for delay in [1, 2, 4, 8, 16, 32, 60] {
+            XCTAssertEqual(time.nextDelay, Double(delay))
+            time.advance(by: Double(delay))
+            XCTAssertTrue(assertion.isActive)
+        }
+        assertion.acquireError = nil
+        time.advance(by: 60)
+        XCTAssertEqual(assertion.acquireCount, 2)
+        XCTAssertNil(time.nextDelay)
+        XCTAssertEqual(session.state, state)
+        XCTAssertEqual(session.starts, 1)
+    }
+
+    func testStaleRetriesCannotChangeAnotherSessionOrReplaceANewerAssertion() throws {
+        let time = ManualTime()
+        session = CaffeineSession(assertion: assertion, schedule: time.schedule)
+        try session.start(.forever)
+        for action in [{ self.session.stop() }, { self.session.reapplyAssertionIfActive() }] {
+            assertion.acquireError = SleepAssertionError.ioReturnFailure(1)
+            session.reapplyAssertionIfActive()
+            assertion.acquireError = nil
+            action()
+            if !session.state.isActive { try session.start(.forever) }
+            let count = assertion.acquireCount
+            time.advance(by: 120)
+            XCTAssertEqual(assertion.acquireCount, count)
+        }
+    }
+
     func testReapplyWhileIdleIsNoOp() {
         session.reapplyAssertionIfActive()
         XCTAssertEqual(assertion.acquireCount, 0)

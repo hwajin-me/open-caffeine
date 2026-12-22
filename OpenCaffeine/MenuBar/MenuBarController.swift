@@ -14,7 +14,6 @@ final class MenuBarController: NSObject {
     private let panelClock = PanelClock()
     private var cancellables: Set<AnyCancellable> = []
     private var refreshTimer: Timer?
-    private var lastKeepDisplayAwake = false
     private var lastShowCountdown = false
     private var lastHideCountdownSeconds = false
     private var shownIcon: MenuBarIcon?
@@ -132,7 +131,6 @@ final class MenuBarController: NSObject {
     }
 
     private func observeSettings() {
-        lastKeepDisplayAwake = settings.requiresAwakeDisplay
         lastShowCountdown = settings.showCountdown
         lastHideCountdownSeconds = settings.hideCountdownSeconds
         settings.objectWillChange
@@ -142,16 +140,9 @@ final class MenuBarController: NSObject {
                 self.refreshTitle(for: self.session.state)
                 self.updateMenuBarImage(for: self.session.state)
                 self.applyAppearance()
-                self.reapplyAssertionIfDisplayPreferenceChanged()
                 self.rescheduleTickIfCountdownPreferenceChanged()
             }
             .store(in: &cancellables)
-    }
-
-    private func reapplyAssertionIfDisplayPreferenceChanged() {
-        guard settings.requiresAwakeDisplay != lastKeepDisplayAwake else { return }
-        lastKeepDisplayAwake = settings.requiresAwakeDisplay
-        session.reapplyAssertionIfActive()
     }
 
     /// Turning the countdown on mid-session must start the refresh timer (it used

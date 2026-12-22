@@ -3,6 +3,18 @@ import XCTest
 
 /// "Dim Now", and telling device input from automation.
 extension DisplayDimmerTests {
+    func testTapFailureUsesSystemCountersUntilRetryAndNormalStopResetsCooldown() {
+        let monitor = DeviceInputMonitor()
+        XCTAssertTrue(monitor.canStart(at: 100))
+        monitor.tapFailed(at: 100)
+        XCTAssertFalse(monitor.canStart(at: 100.1))
+        XCTAssertFalse(monitor.canStart(at: 104.99))
+        XCTAssertTrue(monitor.canStart(at: 105))
+        monitor.tapFailed(at: 106)
+        monitor.stop()
+        XCTAssertTrue(monitor.canStart(at: 106))
+    }
+
     func testTheInputWatchEndsWhenNothingIsToBeDimmedButNotForABlocker() {
         var stops = 0
         dimmer.onStoppedWatching = { stops += 1 }

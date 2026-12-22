@@ -3,6 +3,13 @@ import IOKit.pwr_mgt
 import XCTest
 
 final class SleepAssertionKindTests: XCTestCase {
+    func testClosedLidModeTakesPrecedenceOverDisplayAndScreenSaverPreferences() {
+        for wanted in [false, true] {
+            XCTAssertEqual(SleepAssertionKind(keepDisplayAwake: wanted, lid: .displayOff), .systemOnly)
+            XCTAssertEqual(SleepAssertionKind(keepDisplayAwake: wanted, lid: .keptUnlocked), .displayAndSystem)
+        }
+    }
+
     func testKeepDisplayAwakeMapsToDisplayAndSystem() {
         XCTAssertEqual(SleepAssertionKind(keepDisplayAwake: true), .displayAndSystem)
     }

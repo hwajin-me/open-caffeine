@@ -23,6 +23,9 @@ final class CaffeineSession: ObservableObject {
     private var startedElapsed: TimeInterval = 0
     private let log = Logger(subsystem: "com.opencaffeine", category: "session")
     private var expiryTimer: Timer?
+    private var displayPreference: AnyCancellable?
+    private let retry: Rescheduler
+    private var retryDelay: TimeInterval = 1
 
     enum StopReason {
         case userRequested
@@ -33,9 +36,11 @@ final class CaffeineSession: ObservableObject {
     init(
         assertion: SleepAssertionProviding,
         clock: @escaping () -> Date = Date.init,
-        elapsedClock: @escaping () -> TimeInterval = CaffeineSession.realTime
+        elapsedClock: @escaping () -> TimeInterval = CaffeineSession.realTime,
+        schedule: @escaping Rescheduler.Scheduler = scheduleOnMainRunLoop
     ) {
         self.assertion = assertion
+        retry = Rescheduler(schedule)
         self.clock = clock
         self.elapsedClock = elapsedClock
     }
@@ -53,6 +58,7 @@ final class CaffeineSession: ObservableObject {
     ///   goes on after an update.
     func start(_ duration: CaffeineDuration, elapsed: TimeInterval = 0) throws {
         try assertion.acquire()
+        clearRetry()
         starts += 1
         startedElapsed = elapsedClock() - elapsed
         state = .active(duration: duration, startedAt: clock().addingTimeInterval(-elapsed))
@@ -64,6 +70,7 @@ final class CaffeineSession: ObservableObject {
         guard state.isActive else { return }
         expiryTimer?.invalidate()
         expiryTimer = nil
+        clearRetry()
         assertion.release()
         state = .idle
         log.notice("Session stopped: \(String(describing: reason), privacy: .public)")
@@ -112,6 +119,22 @@ final class CaffeineSession: ObservableObject {
 
     private var elapsed: TimeInterval { elapsedClock() - startedElapsed }
 
+    /// Follow the effective preference even while AppKit is tracking a menu.
+    func observeDisplayPreference(_ settings: AppSettings) {
+        displayPreference = settings.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .map { settings.requiresAwakeDisplay }
+            .prepend(settings.requiresAwakeDisplay)
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in self?.reapplyAssertionIfActive() }
+    }
+
+    private func clearRetry() {
+        retry.cancel()
+        retryDelay = 1
+    }
+
     /// Re-acquires the assertion in place so a changed keep-display-awake preference
     /// takes effect on a running session. State and any expiry timer are preserved.
     /// If that fails the old assertion is still held, so the session carries on with it:
@@ -120,8 +143,12 @@ final class CaffeineSession: ObservableObject {
         guard state.isActive else { return }
         do {
             try assertion.acquire()
+            clearRetry()
             log.notice("Re-applied sleep assertion")
         } catch {
+            // Re-read the live kind on retry. The lid or active profile may have changed.
+            retry.after(retryDelay) { [weak self] in self?.reapplyAssertionIfActive() }
+            retryDelay = min(60, retryDelay * 2)
             log.error("Re-acquire failed, keeping the old one: \(String(describing: error), privacy: .public)")
         }
     }

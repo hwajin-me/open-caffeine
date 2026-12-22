@@ -112,6 +112,7 @@ struct ProfileEditorView: View {
 /// The settings a profile changes.
 struct ProfileSettingsSection: View {
     @Binding var settings: ProfileSettings
+    @ObservedObject private var preferences = AppSettings.shared
 
     var body: some View {
         Section("Settings") {
@@ -124,7 +125,9 @@ struct ProfileSettingsSection: View {
             }
             SettingsToggle(
                 "Keep display awake",
-                subtitle: "When off, the display can sleep while your Mac stays awake.",
+                subtitle: preferences.preventScreenSaver
+                    ? "Screen saver prevention overrides this switch on this Mac. Closed-lid rules still apply."
+                    : "When off, the display can sleep while your Mac stays awake.",
                 isOn: $settings.keepDisplayAwake
             )
             SettingsToggle(

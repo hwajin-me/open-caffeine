@@ -43,7 +43,7 @@ struct DurationSettingsView: View {
                 SettingsToggle(
                     "Prevent automatic screen saver",
                     subtitle: "During sessions, keep the display awake even when the profile allows sleep. "
-                        + "Use Dim Now for a dark screen. You can still lock your Mac manually.",
+                        + "Use Dim Now for a dark screen. Manual lock and closed-lid rules still apply.",
                     isOn: $settings.preventScreenSaver
                 )
                 if guardIsOff {  // only once dimming was used: Dim Now needs it too
