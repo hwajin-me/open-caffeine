@@ -31,6 +31,7 @@ Intel Macs that support Tahoe.
 - Notifications don't light the screens: while a session runs and the displays are off, a wake that comes without your input puts them back to sleep
 - Dim displays when idle (optional): darken every display when nobody uses the Mac, without putting them to sleep
 - Dim Now: darken every display right away without locking the screen; the first touch of the mouse or keyboard brings them back
+- Prevent automatic screen saver (optional) in **Settings › Sessions & Battery** keeps the display logically awake during sessions across profiles on this Mac. Use **Dim Now** for automation. **Display Off** and manual locking can still interrupt it. Ending the session restores the profile behavior.
 - Ignore automation tools (optional): only your own mouse, trackpad and keyboard count as use, so the displays stay dark while apps or scripts control the Mac (needs Input Monitoring)
 - Stay awake with the lid closed (MacBooks, optional): keep working with the lid shut, with automatic safety cutoffs
 - Live menu-bar countdown and a customizable global shortcut

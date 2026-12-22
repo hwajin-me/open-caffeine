@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Under a shut lid the display stays awake only to keep the Mac unlocked.
             SleepAssertionKind(keepDisplayAwake: shutLidDisplay.isAlone
                 ? shutLidDisplay.mode == .keptUnlocked
-                : settings.keepDisplayAwake)
+                : settings.requiresAwakeDisplay)
         }
     )
     private(set) lazy var session = CaffeineSession(assertion: assertion)
@@ -214,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // displays asleep already: the assertion only stops them going to sleep.
             if AppLaunchLogic.wakesDisplays(
                 started: started,
-                keepsDisplayAwake: settings.keepDisplayAwake,
+                keepsDisplayAwake: settings.requiresAwakeDisplay,
                 displaysAsleep: displaysAsleep,
                 // Read here: lid mode hasn't looked at the lid yet this early.
                 nobodySees: Clamshell.current()?.closed == true && !LidMonitor.externalDisplayInUse(),

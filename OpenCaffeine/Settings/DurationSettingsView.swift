@@ -40,6 +40,12 @@ struct DurationSettingsView: View {
             }
 
             Section("Display") {
+                SettingsToggle(
+                    "Prevent automatic screen saver",
+                    subtitle: "During sessions, keep the display awake even when the profile allows sleep. "
+                        + "Use Dim Now for a dark screen. You can still lock your Mac manually.",
+                    isOn: $settings.preventScreenSaver
+                )
                 if guardIsOff {  // only once dimming was used: Dim Now needs it too
                     SettingsNotice(text: "Allow Open Caffeine in Login Items to dim the backlight too.") {
                         Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }

@@ -23,6 +23,7 @@ final class AppSettings: ObservableObject {
         case sleepBelowBatteryPercent
         case dimDisplaysWhenIdle
         case dimDelayMinutes
+        case preventScreenSaver
         case ignoreAutomationInput
         case syncWithICloud
         case keepUnlockedWithLidClosed
@@ -71,6 +72,10 @@ final class AppSettings: ObservableObject {
     @AppStorage var dimDelayMinutes: Int
     /// `0` until set: `dimDelayMinutes` then counts.
     @AppStorage var dimDelaySeconds: Int
+    /// Local to this Mac. loginwindow checks the display assertion before starting the idle saver.
+    @AppStorage var preventScreenSaver: Bool
+    var requiresAwakeDisplay: Bool { keepDisplayAwake || preventScreenSaver }
+
     /// Only the user's own mouse, trackpad and keyboard count as use when dimming, not
     /// input that automation tools post. Needs the Input Monitoring permission.
     @AppStorage var ignoreAutomationInput: Bool
@@ -109,6 +114,7 @@ final class AppSettings: ObservableObject {
         _sleepBelowBatteryPercent = AppStorage(wrappedValue: 0, Key.sleepBelowBatteryPercent, store: store)
         _dimDisplaysWhenIdle = AppStorage(wrappedValue: false, Key.dimDisplaysWhenIdle, store: store)
         _dimDelayMinutes = AppStorage(wrappedValue: DimDelay.defaultDelay.rawValue, Key.dimDelayMinutes, store: store)
+        _preventScreenSaver = AppStorage(wrappedValue: false, Key.preventScreenSaver, store: store)
         _ignoreAutomationInput = AppStorage(wrappedValue: false, Key.ignoreAutomationInput, store: store)
         _syncWithICloud = AppStorage(wrappedValue: false, Key.syncWithICloud, store: store)
         _syncProfile = AppStorage(wrappedValue: SyncProfiles.shared, Key.syncProfile, store: store)

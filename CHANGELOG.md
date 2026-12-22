@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.5] - 2026-12-22
+
+### Added
+
+- Prevent automatic screen saver during sessions, even when the active profile allows display sleep. This option stays local to each Mac.
+
 ## [1.8.4] - 2026-12-21
 
 ### Fixed
@@ -489,7 +495,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.4...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.5...HEAD
+[1.8.5]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.4...v1.8.5
 [1.8.4]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.3...v1.8.4
 [1.8.3]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.1...v1.8.2

@@ -132,7 +132,7 @@ final class MenuBarController: NSObject {
     }
 
     private func observeSettings() {
-        lastKeepDisplayAwake = settings.keepDisplayAwake
+        lastKeepDisplayAwake = settings.requiresAwakeDisplay
         lastShowCountdown = settings.showCountdown
         lastHideCountdownSeconds = settings.hideCountdownSeconds
         settings.objectWillChange
@@ -149,8 +149,8 @@ final class MenuBarController: NSObject {
     }
 
     private func reapplyAssertionIfDisplayPreferenceChanged() {
-        guard settings.keepDisplayAwake != lastKeepDisplayAwake else { return }
-        lastKeepDisplayAwake = settings.keepDisplayAwake
+        guard settings.requiresAwakeDisplay != lastKeepDisplayAwake else { return }
+        lastKeepDisplayAwake = settings.requiresAwakeDisplay
         session.reapplyAssertionIfActive()
     }
 

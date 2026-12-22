@@ -32,6 +32,23 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.dimDelay, .five)
     }
 
+    func testScreenSaverPreventionOverridesDisplaySleepWithoutChangingProfile() {
+        let settings = AppSettings(defaults: store.defaults)
+        XCTAssertFalse(settings.preventScreenSaver)
+        settings.keepDisplayAwake = false
+        XCTAssertFalse(settings.requiresAwakeDisplay)
+        let profile = settings.profileSettings
+        settings.preventScreenSaver = true
+        XCTAssertEqual(settings.profileSettings, profile)
+        let reloaded = AppSettings(defaults: store.defaults)
+        XCTAssertTrue(reloaded.requiresAwakeDisplay)
+        XCTAssertFalse(reloaded.keepDisplayAwake)
+        reloaded.preventScreenSaver = false
+        XCTAssertFalse(reloaded.requiresAwakeDisplay)
+        reloaded.keepDisplayAwake = true
+        XCTAssertTrue(reloaded.requiresAwakeDisplay)
+    }
+
     func testEachStoredPropertyPersists() {
         let settings = AppSettings(defaults: store.defaults)
         settings.startAtLogin = true
