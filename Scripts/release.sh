@@ -120,10 +120,15 @@ fi
 GEN="$REPO/.build/release/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast"
 [ -x "$GEN" ] || fail "Sparkle's generate_appcast is missing at $GEN."
 # An update signed with any other key would be refused by every installed copy.
-PUBLIC_KEY=$("$(dirname "$GEN")/generate_keys" --account "$SPARKLE_ACCOUNT" -p) ||
-    fail "No Sparkle key for account $SPARKLE_ACCOUNT in the keychain."
-[ "$PUBLIC_KEY" = "$(plutil -extract SUPublicEDKey raw -o - "$APP/Contents/Info.plist")" ] ||
-    fail "The Sparkle key of account $SPARKLE_ACCOUNT doesn't match the app's SUPublicEDKey."
+if [[ -n "${SPARKLE_PRIVATE_KEY_FILE:-}" ]]; then
+    SPARKLE_KEY_ARGS=(--ed-key-file "$SPARKLE_PRIVATE_KEY_FILE")
+else
+    SPARKLE_KEY_ARGS=(--account "$SPARKLE_ACCOUNT")
+    PUBLIC_KEY=$("$(dirname "$GEN")/generate_keys" --account "$SPARKLE_ACCOUNT" -p) ||
+        fail "No Sparkle key for account $SPARKLE_ACCOUNT in the keychain."
+    [ "$PUBLIC_KEY" = "$(plutil -extract SUPublicEDKey raw -o - "$APP/Contents/Info.plist")" ] ||
+        fail "The Sparkle key of account $SPARKLE_ACCOUNT doesn't match the app's SUPublicEDKey."
+fi
 
 echo "▸ Notarizing (usually a few minutes)…"
 WORK=$(mktemp -d)
@@ -153,7 +158,7 @@ echo "▸ Generating signed appcast…"
 # them under this release's URL and add delta updates that are never uploaded.
 mkdir "$WORK/appcast"
 cp "$ZIP" "$WORK/appcast/"
-"$GEN" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$DOWNLOAD_PREFIX" -o "$WORK/appcast/appcast.xml" "$WORK/appcast"
+"$GEN" "${SPARKLE_KEY_ARGS[@]}" --download-url-prefix "$DOWNLOAD_PREFIX" -o "$WORK/appcast/appcast.xml" "$WORK/appcast"
 cp "$WORK/appcast/appcast.xml" "$REPO/appcast.xml"
 
 
