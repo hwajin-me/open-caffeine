@@ -153,7 +153,7 @@ echo "▸ Generating signed appcast…"
 # them under this release's URL and add delta updates that are never uploaded.
 mkdir "$WORK/appcast"
 cp "$ZIP" "$WORK/appcast/"
-"$GEN" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$DOWNLOAD_PREFIX" "$WORK/appcast"
+"$GEN" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$DOWNLOAD_PREFIX" -o "$WORK/appcast/appcast.xml" "$WORK/appcast"
 cp "$WORK/appcast/appcast.xml" "$REPO/appcast.xml"
 
 
