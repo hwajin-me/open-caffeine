@@ -29,7 +29,7 @@ SIGN_ONLY="${SIGN_ONLY:-0}"
 
 VERSION=$(grep 'MARKETING_VERSION' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
 DIST="$REPO/dist"
-DOWNLOAD_PREFIX="https://github.com/hwajin-me/open-caffeine/releases/download/v$VERSION/"
+DOWNLOAD_PREFIX="https://github.com/hwajin-me/homebrew-tap/releases/download/open-caffeine-v$VERSION/"
 
 fail() { echo "✗ $*" >&2; exit 1; }
 
@@ -156,13 +156,11 @@ cp "$ZIP" "$WORK/appcast/"
 "$GEN" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$DOWNLOAD_PREFIX" "$WORK/appcast"
 cp "$WORK/appcast/appcast.xml" "$REPO/appcast.xml"
 
-echo "▸ Updating the Homebrew cask…"
-Scripts/update-cask.sh "$VERSION" "$ZIP"
 
 echo ""
 echo "✓ Built, notarized, and signed (${AUTHORITY#Authority=}): $ZIP"
 echo "  Next:"
-echo "  1) Commit project.yml, CHANGELOG.md, appcast.xml, and Casks/open-caffeine.rb as \"Release v$VERSION\"."
-echo "  2) Tag that commit v$VERSION, push the tag, and upload the zip:"
-echo "     gh release create v$VERSION \"$ZIP\" --verify-tag"
-echo "  3) Push main — the committed appcast.xml is what SUFeedURL serves."
+echo "  1) Commit project.yml, CHANGELOG.md, and appcast.xml as \"Release v$VERSION\"."
+echo "  2) Publish the ZIP and signed appcast to the central distribution repository:"
+echo "     gh release create open-caffeine-v$VERSION \"$ZIP\" appcast.xml --repo hwajin-me/homebrew-tap --latest=false --notes-file <notes.md>"
+echo "  3) Push main to keep the previous Sparkle feed available to installed versions."

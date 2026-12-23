@@ -8,7 +8,7 @@ session from the menu bar or keep your Mac awake until you stop it.
 **Requires macOS 26 (Tahoe) or later.** The universal app runs on Apple silicon and
 Intel Macs that support Tahoe.
 
-[Download the latest release](https://github.com/hwajin-me/open-caffeine/releases/latest) · [Release notes](CHANGELOG.md)
+[Download the latest release](https://github.com/hwajin-me/homebrew-tap/releases?q=open-caffeine-v) · [Release notes](CHANGELOG.md)
 
 <p align="center">
   <a href="https://www.producthunt.com/products/open-caffeine?utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-open-caffeine" target="_blank">
@@ -47,15 +47,15 @@ Intel Macs that support Tahoe.
 With Homebrew (this repository is its own tap):
 
 ```bash
-brew tap hwajin-me/open-caffeine https://github.com/hwajin-me/open-caffeine
-brew trust --cask hwajin-me/open-caffeine/open-caffeine
-brew install --cask hwajin-me/open-caffeine/open-caffeine
+brew tap hwajin-me/tap
+brew trust --cask hwajin-me/tap/open-caffeine
+brew install --cask hwajin-me/tap/open-caffeine
 ```
 
 To update an existing Homebrew installation, run:
 
 ```bash
-brew upgrade --cask --greedy hwajin-me/open-caffeine/open-caffeine
+brew upgrade --cask --greedy hwajin-me/tap/open-caffeine
 ```
 
 If Homebrew reports that the app is current but the menu or settings look
@@ -73,12 +73,12 @@ A matching version number can cause Homebrew to skip an upgrade. To restore
 the Homebrew app without deleting its preferences, run:
 
 ```bash
-brew reinstall --cask hwajin-me/open-caffeine/open-caffeine
+brew reinstall --cask hwajin-me/tap/open-caffeine
 ```
 
 Reopen **Open Caffeine** from Applications and repeat the checks above.
 
-For a manual install, download the ZIP from [GitHub Releases](https://github.com/hwajin-me/open-caffeine/releases/latest),
+For a manual install, download the ZIP from [GitHub Releases](https://github.com/hwajin-me/homebrew-tap/releases?q=open-caffeine-v),
 extract it, and move **Open Caffeine.app** to `/Applications`. The app is signed
 with Developer ID and notarized by Apple. To update it, choose **Settings › Updates › Check Now**.
 
@@ -143,7 +143,7 @@ To cut a release:
    Apple notarize it, zips, EdDSA-signs, and regenerates `appcast.xml` and the Homebrew cask. It needs a
    "Developer ID Application" certificate of the team and notarytool credentials
    saved as `open-caffeine`; the top of the script shows how to set up both.
-3. Commit the version bump, `CHANGELOG.md`, `appcast.xml`, and `Casks/open-caffeine.rb` as `Release v<version>`,
+3. Commit the version bump, `CHANGELOG.md`, and `appcast.xml` as `Release v<version>`,
    tag that commit `v<version>`, push the tag, and create the GitHub release from it
    with `dist/Open-Caffeine-<version>.zip` attached.
 4. Push `main`: the committed `appcast.xml` is what `SUFeedURL` serves.
@@ -411,3 +411,5 @@ See [`docs/superpowers/specs/2026-05-28-open-caffeine-design.md`](docs/superpowe
 ## License
 
 [MIT](LICENSE) © Open Caffeine contributors.
+
+Published downloads, Homebrew versions and release notes are managed in the [central distribution repository](https://github.com/hwajin-me/homebrew-tap).

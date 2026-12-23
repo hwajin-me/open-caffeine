@@ -41,13 +41,13 @@ with the team's Developer ID and notarized by Apple.
    inside out with Developer ID (hardened runtime, secure timestamp), checks the
    lid-mode trust requirement, notarizes and staples the app, zips it to
    `dist/Open-Caffeine-<version>.zip`, EdDSA-signs the zip, and rewrites
-   `appcast.xml` and the Homebrew cask `Casks/open-caffeine.rb`. Notarization usually takes a few minutes. To try the signing
+   `appcast.xml`. Notarization usually takes a few minutes. To try the signing
    without notarizing, sign with another certificate of the team:
    `SIGN_ONLY=1 SIGN_IDENTITY=<SHA-1> Scripts/release.sh`.
 
 3. **Commit and push the tag** (so the tag points at the version bump):
    ```bash
-   git add appcast.xml Casks/open-caffeine.rb project.yml CHANGELOG.md
+   git add appcast.xml project.yml CHANGELOG.md
    git commit -m "Release v<version>"
    git tag v<version>
    git push origin v<version>
@@ -55,12 +55,13 @@ with the team's Developer ID and notarized by Apple.
 
 4. **Create the GitHub release from that tag and upload the zip:**
    ```bash
-   gh release create v<version> "dist/Open-Caffeine-<version>.zip" --verify-tag \
+   gh release create open-caffeine-v<version> "dist/Open-Caffeine-<version>.zip" appcast.xml \
+       --repo hwajin-me/homebrew-tap --latest=false \
        --title "v<version>" --notes "<notes>"
    ```
    For notes, summarize `git log <previous tag>..HEAD` (ask the user to confirm).
    The appcast's download URL is
-   `…/releases/download/v<version>/Open-Caffeine-<version>.zip`, so the tag and
+   `…/releases/download/open-caffeine-v<version>/Open-Caffeine-<version>.zip`, so the tag and
    asset name must match exactly.
 
 5. **Publish the feed** (only now, so the download already exists):

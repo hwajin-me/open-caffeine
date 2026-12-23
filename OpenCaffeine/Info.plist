@@ -33,7 +33,7 @@
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/hwajin-me/open-caffeine/main/appcast.xml</string>
+	<string>https://raw.githubusercontent.com/hwajin-me/homebrew-tap/main/updates/open-caffeine.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>B3aTqWevi+B560upahMtYfGoQftWYbFw2Kz9M84MSG4=</string>
 </dict>
