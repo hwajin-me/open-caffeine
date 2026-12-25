@@ -276,3 +276,29 @@ func scheduleOnMainRunLoop(after delay: TimeInterval, _ work: @escaping () -> Vo
     timer.tolerance = min(delay / 5, 1)
     RunLoop.main.add(timer, forMode: .common)
 }
+
+/// Whether Universal Control links this Mac to another Mac or iPad. There is no API for
+/// it: its agent holds TCP connections to the other device while linked. Reading the
+/// sockets of the user's own process needs no permission.
+enum UniversalControlLink {
+    static var isLinked: Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.universalcontrol")
+            .contains { hasConnection($0.processIdentifier) }
+    }
+
+    private static func hasConnection(_ pid: pid_t) -> Bool {
+        let stride = MemoryLayout<proc_fdinfo>.stride
+        let wanted = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard wanted > 0 else { return false }
+        var files = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(wanted) / stride)
+        let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &files, Int32(files.count * stride))
+        return files.prefix(Int(max(bytes, 0)) / stride).contains { file in
+            guard file.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) else { return false }
+            var socket = socket_fdinfo()
+            let size = Int32(MemoryLayout<socket_fdinfo>.size)
+            return proc_pidfdinfo(pid, file.proc_fd, PROC_PIDFDSOCKETINFO, &socket, size) == size
+                && socket.psi.soi_kind == Int32(SOCKINFO_TCP)
+                && socket.psi.soi_proto.pri_tcp.tcpsi_state == Int32(TSI_S_ESTABLISHED)
+        }
+    }
+}

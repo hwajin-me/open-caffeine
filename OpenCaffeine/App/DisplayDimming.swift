@@ -45,7 +45,8 @@ final class DisplayDimming {
             cover: BlackScreenCover(),
             brightness: brightness,
             assertion: SleepAssertion(reason: "Open Caffeine keeping dimmed displays on"),
-            schedule: scheduleOnMainRunLoop
+            schedule: scheduleOnMainRunLoop,
+            isLinked: { UniversalControlLink.isLinked }
         )
         brightness.onUnreachable = { [registrar] in registrar.repair() }
         // No tap on every mouse move while nothing is dimmed or counted down; it starts

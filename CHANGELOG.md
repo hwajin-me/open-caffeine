@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.8] - 2026-12-26
+
+### Changed
+
+- While Universal Control links the Mac to another device, idle dimming doesn't darken the displays. Display Off and Dim Now still work.
+
 ## [1.8.6] - 2026-12-22
 
 ### Fixed
@@ -507,7 +513,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.6...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.8...HEAD
+[1.8.8]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.7...v1.8.8
 [1.8.6]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.5...v1.8.6
 [1.8.5]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.4...v1.8.5
 [1.8.4]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.3...v1.8.4

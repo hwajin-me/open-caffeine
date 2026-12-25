@@ -344,3 +344,112 @@ extension DisplayDimmerTests {
         XCTAssertTrue(IdleTime.onlyDevices(1).countsDevicesOnly)
     }
 }
+
+/// Universal Control in use: the delay must not darken, a click still does.
+final class DisplayDimmerUniversalControlTests: XCTestCase {
+    private let time = ManualTime()
+    private var isLinked = true
+    private var looks = 0
+    private var delay: TimeInterval = 300
+    private var lastInput: TimeInterval = 0
+    private let displays = FakeDisplays(["a": 0.8])
+    private let journal = FakeJournal()
+
+    private func makeDimmer() -> DisplayDimmer {
+        lastInput = time.now
+        let dimmer = DisplayDimmer(
+            conditions: { [unowned self] in DimConditions(enabled: true, sessionActive: true, delay: delay) },
+            idleTime: { [unowned self] in
+                IdleTime(hardware: time.now - lastInput, session: time.now - lastInput)
+            },
+            clock: { [time] in time.now },
+            cover: FakeCover(),
+            brightness: BrightnessDimmer(
+                control: displays, journal: journal,
+                guardian: FakeGuardian(displays, journal: journal, time: time),
+                clock: { [time] in time.now }, schedule: time.schedule
+            ),
+            assertion: MockSleepAssertion(),
+            schedule: time.schedule,
+            isLinked: { [unowned self] in
+                looks += 1
+                return isLinked
+            }
+        )
+        dimmer.refresh()
+        return dimmer
+    }
+
+    func testStaysLitWhileLinkedAndDimsAboutADelayAfterwards() {
+        let dimmer = makeDimmer()
+        time.advance(by: 895)
+        XCTAssertFalse(dimmer.isDimmed)
+        isLinked = false
+        time.advance(by: 300 - DisplayDimmer.linkRecheck - 1)
+        XCTAssertFalse(dimmer.isDimmed, "not right after the link ended")
+        time.advance(by: DisplayDimmer.linkRecheck + 2)
+        XCTAssertTrue(dimmer.isDimmed)
+    }
+
+    func testALinkThatDropsForAMomentDoesNotDarken() {
+        let dimmer = makeDimmer()
+        time.advance(by: 400)
+        isLinked = false
+        time.advance(by: 60)
+        isLinked = true
+        time.advance(by: 900)
+        XCTAssertFalse(dimmer.isDimmed)
+    }
+
+    func testAShortDelayAlsoLeavesTimeForALinkThatDropsForAMoment() {
+        delay = 30
+        let dimmer = makeDimmer()
+        time.advance(by: 59)
+        isLinked = false
+        time.advance(by: 2)  // down across the look at 60 s, a whole delay after the first
+        XCTAssertFalse(dimmer.isDimmed)
+        isLinked = true
+        time.advance(by: 120)
+        XCTAssertFalse(dimmer.isDimmed)
+    }
+
+    /// The other Mac may wake by itself at night.
+    func testALinkAloneDoesNotLightADarkDisplay() {
+        isLinked = false
+        let dimmer = makeDimmer()
+        time.advance(by: 301)
+        isLinked = true
+        time.advance(by: 60)
+        XCTAssertTrue(dimmer.isDimmed)
+        lastInput = time.now
+        time.advance(by: 1)
+        XCTAssertFalse(dimmer.isDimmed)
+    }
+
+    func testAnUnlinkedMacIsNotWokenToLookForALink() {
+        isLinked = false
+        looks = 0
+        let dimmer = makeDimmer()
+        time.advance(by: 299)
+        XCTAssertFalse(dimmer.isDimmed)
+        XCTAssertEqual(looks, 0)
+    }
+
+    func testDimNowStillDarkensWhileLinked() {
+        let dimmer = makeDimmer()
+        dimmer.dimNow()
+        time.advance(by: 1)
+        XCTAssertTrue(dimmer.isDimmed)
+    }
+
+    func testAShutLidKeptUnlockedGoesDarkAgainWhileLinked() {
+        let dimmer = makeDimmer()
+        dimmer.shutLidChanged(to: .keptUnlocked)
+        time.advance(by: 1)
+        lastInput = time.now
+        time.advance(by: 1)
+        XCTAssertFalse(dimmer.isDimmed)
+        time.advance(by: DisplayDimmer.shutLidDelay)
+        XCTAssertTrue(dimmer.isDimmed)
+    }
+}
