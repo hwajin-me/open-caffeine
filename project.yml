@@ -11,8 +11,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.8.8"
-    CURRENT_PROJECT_VERSION: "36"
+    MARKETING_VERSION: "1.8.9"
+    CURRENT_PROJECT_VERSION: "37"
     PRODUCT_NAME: "Open Caffeine"
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
@@ -62,6 +62,7 @@ targets:
         NSHumanReadableCopyright: ""
         NSLocationUsageDescription: "Profiles with a location or Wi-Fi condition need to know where your Mac is and which network it is on."
         NSLocationWhenInUseUsageDescription: "Profiles with a location or Wi-Fi condition need to know where your Mac is and which network it is on."
+        NSLocalNetworkUsageDescription: "Open Caffeine asks your other Mac whether it is in use, so that both dim their displays together while Universal Control links them."
         NSFileProviderDomainUsageDescription: "Open Caffeine keeps the settings you share between your Macs in iCloud Drive."
         SUFeedURL: "https://raw.githubusercontent.com/hwajin-me/homebrew-tap/main/updates/open-caffeine.xml"
         SUPublicEDKey: "B3aTqWevi+B560upahMtYfGoQftWYbFw2Kz9M84MSG4="

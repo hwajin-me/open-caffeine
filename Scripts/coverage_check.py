@@ -65,6 +65,9 @@ EXCLUDE = {
     # BrightnessDimmer, BrightnessAgent*, BrightnessRestor*, BrightnessJournal (tested).
     "OpenCaffeine/App/DisplayDimming.swift",
     "OpenCaffeine/Services/DisplayDimmingAdapters.swift",
+    # Universal Control's sockets and the datagrams between linked Macs. Logic:
+    # LinkedUseMonitor.
+    "OpenCaffeine/Services/UniversalControlLink.swift",
     "Shared/Brightness/DisplayServicesBrightness.swift",
     # Lid mode shells: SMAppService + NSXPCConnection to the root helper, and IOKit
     # clamshell notifications + CoreGraphics display list. Logic: LidSleepController.

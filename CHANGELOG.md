@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.9] - 2026-12-26
+
+### Added
+
+- **Dim together with Universal Control** in Settings › Sessions & Battery, on by default. Linked Macs dim once all of them are idle, and using one lights the others. Each Mac needs this version. If a linked device can't be asked, such as an iPad, Universal Control's traffic decides.
+
+### Fixed
+
+- Linked Macs no longer keep each other's displays lit for as long as Universal Control is connected.
+
 ## [1.8.8] - 2026-12-26
 
 ### Changed
@@ -513,7 +523,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.8...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.9...HEAD
+[1.8.9]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.8...v1.8.9
 [1.8.8]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.7...v1.8.8
 [1.8.6]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.5...v1.8.6
 [1.8.5]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.4...v1.8.5

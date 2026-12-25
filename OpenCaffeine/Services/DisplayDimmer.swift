@@ -60,10 +60,10 @@ struct DimConditions: Equatable {
 /// (`BrightnessDimmer`), and a black cover everywhere.
 ///
 /// Video and presentations get no exception: other keep-awake tools can't be told
-/// apart from them, and the delay is the user's choice. Universal Control does: while
-/// it links this Mac to another device, the delay doesn't darken anything, since the
-/// user may be looking at this screen while typing on the other one. A link alone never
-/// lights a dark display: the other Mac may have woken by itself at night.
+/// apart from them, and the delay is the user's choice.
+///
+/// Devices linked by Universal Control count as well: the displays dim once all are
+/// idle, and use of any lights them again (`LinkedUseMonitor`).
 ///
 /// "Dim Now" (`dimNow()`) darkens at once, even with the switch off, and lasts until
 /// the next input.
@@ -83,8 +83,8 @@ final class DisplayDimmer {
     /// Displays that just connected need a moment before their brightness can be trusted.
     static let settleTime: TimeInterval = 1
     static let assertionRetry: TimeInterval = 60
-    /// How often to look whether Universal Control still links this Mac to another device.
-    static let linkRecheck: TimeInterval = 30
+    /// When to look again while a linked device is being asked.
+    static let linkRecheck: TimeInterval = 1
     /// Idle time after which a display kept on under a shut lid goes dark again.
     static let shutLidDelay: TimeInterval = 5
     /// While lighting up, how often to see whether the backlight is back.
@@ -94,13 +94,16 @@ final class DisplayDimmer {
 
     /// Neither dimming nor "Dim Now" needs the input watched any more.
     var onStoppedWatching: () -> Void = {}
+    /// Went dark by the delay, not on request.
+    var onDimmedWhenIdle: () -> Void = {}
     private let conditions: () -> DimConditions
     private let idleTime: () -> IdleTime
     private let clock: () -> TimeInterval
     private let cover: ScreenCovering
     private let brightness: BrightnessDimmer
     private let assertion: SleepAssertionProviding
-    private let isLinked: () -> Bool
+    /// Given the delay.
+    private let linkedUse: (TimeInterval) -> LinkedUse
     /// The next look at the idle time, light or dark.
     private let check: Rescheduler
     private let settle: Rescheduler
@@ -116,8 +119,6 @@ final class DisplayDimmer {
     /// When darkening became possible; `nil` while it isn't. Time before doesn't count
     /// as idle, so opening the lid or starting a session gives the full delay.
     private var watchingSince: TimeInterval?
-    /// Idle long enough, but lit because of Universal Control.
-    private var isHeldByLink = false
     /// The idle times when darkening or at the last look for input.
     private var lastLook = Look(idle: IdleTime(hardware: 0, session: 0), time: 0, spread: 0)
 
@@ -138,7 +139,7 @@ final class DisplayDimmer {
         brightness: BrightnessDimmer,
         assertion: SleepAssertionProviding,
         schedule: @escaping Rescheduler.Scheduler,
-        isLinked: @escaping () -> Bool = { false }
+        linkedUse: @escaping (TimeInterval) -> LinkedUse = { _ in .notLinked }
     ) {
         self.conditions = conditions
         self.idleTime = idleTime
@@ -146,7 +147,7 @@ final class DisplayDimmer {
         self.cover = cover
         self.brightness = brightness
         self.assertion = assertion
-        self.isLinked = isLinked
+        self.linkedUse = linkedUse
         self.check = Rescheduler(schedule)
         self.settle = Rescheduler(schedule)
         self.reveal = Rescheduler(schedule)
@@ -220,6 +221,15 @@ final class DisplayDimmer {
         refresh()
     }
 
+    /// A linked Mac was used. Dim Now and a shut lid stay dark: only this
+    /// Mac's own input ends those.
+    func linkedDeviceUsed() {
+        guard isDimmed, !dimmedOnRequest, shutLidMode != .keptUnlocked else { return }
+        log.notice("A linked device was used, so lighting the displays")
+        lightUp()
+        refresh()
+    }
+
     /// A display was connected, disconnected or rearranged.
     ///
     /// While dark, a new one goes dark too. Monitors also come back by themselves (deep
@@ -252,21 +262,24 @@ final class DisplayDimmer {
         // Under a shut lid kept unlocked, dark again soon after a key lit it.
         let delay = shutLidMode == .keptUnlocked ? Self.shutLidDelay : conditions().delay
         let remaining = delay - min(idle.hardware, clock() - watchingSince)
-        guard remaining <= 0 || isHeldByLink else {
+        guard remaining <= 0 else {
             return check.after(max(remaining, 0.5)) { [weak self] in self?.dimIfIdle() }
         }
-        if shutLidMode != .keptUnlocked, isLinked() {
-            // Counts as use. From here on looked at again well before the delay is over, so
-            // a link that ends or drops for a moment doesn't darken at once.
-            isHeldByLink = true
-            self.watchingSince = clock()
-            return check.after(min(delay / 2, Self.linkRecheck)) { [weak self] in self?.dimIfIdle() }
-        }
-        if isHeldByLink {
-            isHeldByLink = false
-            return dimIfIdle()
+        if let wait = waitForLinked(delay: delay) {
+            return check.after(wait) { [weak self] in self?.dimIfIdle() }
         }
         goDark(sample)
+        if isDimmed { onDimmedWhenIdle() }
+    }
+
+    /// How long until the linked devices could be idle too. Nobody sees a shut lid.
+    private func waitForLinked(delay: TimeInterval) -> TimeInterval? {
+        guard shutLidMode != .keptUnlocked else { return nil }
+        switch linkedUse(delay) {
+        case .notLinked: return nil
+        case .pending: return Self.linkRecheck
+        case .idle(let idle): return idle < delay ? max(delay - idle, 0.5) : nil
+        }
     }
 
     private func look() -> Look {

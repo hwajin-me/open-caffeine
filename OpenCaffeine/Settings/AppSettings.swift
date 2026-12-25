@@ -25,6 +25,7 @@ final class AppSettings: ObservableObject {
         case dimDelayMinutes
         case preventScreenSaver
         case ignoreAutomationInput
+        case dimWithLinkedDevices
         case syncWithICloud
         case keepUnlockedWithLidClosed
         case stayAwakeLoggedOut
@@ -79,6 +80,8 @@ final class AppSettings: ObservableObject {
     /// Only the user's own mouse, trackpad and keyboard count as use when dimming, not
     /// input that automation tools post. Needs the Input Monitoring permission.
     @AppStorage var ignoreAutomationInput: Bool
+    /// Displays dim only once the devices linked by Universal Control are idle too.
+    @AppStorage var dimWithLinkedDevices: Bool
     /// Share some settings with the user's other Macs (see `SyncedSetting.all`).
     @AppStorage var syncWithICloud: Bool
     /// The sync profile this Mac used before 1.8 (`SyncProfiles`); "" is Shared. No longer
@@ -116,6 +119,7 @@ final class AppSettings: ObservableObject {
         _dimDelayMinutes = AppStorage(wrappedValue: DimDelay.defaultDelay.rawValue, Key.dimDelayMinutes, store: store)
         _preventScreenSaver = AppStorage(wrappedValue: false, Key.preventScreenSaver, store: store)
         _ignoreAutomationInput = AppStorage(wrappedValue: false, Key.ignoreAutomationInput, store: store)
+        _dimWithLinkedDevices = AppStorage(wrappedValue: true, Key.dimWithLinkedDevices, store: store)
         _syncWithICloud = AppStorage(wrappedValue: false, Key.syncWithICloud, store: store)
         _syncProfile = AppStorage(wrappedValue: SyncProfiles.shared, Key.syncProfile, store: store)
         _dimDelaySeconds = AppStorage(wrappedValue: 0, Key.dimDelaySeconds, store: store)

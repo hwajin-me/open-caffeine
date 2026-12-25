@@ -52,6 +52,13 @@ struct DurationSettingsView: View {
                     }
                 }
                 SettingsToggle(
+                    "Dim together with Universal Control",
+                    subtitle: "While Universal Control links your Macs, displays dim only when all of them are "
+                        + "idle, and light up when you use one. Turn this on on each Mac, and allow Open "
+                        + "Caffeine in Local Network if asked.",
+                    isOn: $settings.dimWithLinkedDevices
+                )
+                SettingsToggle(
                     "Ignore automation tools",
                     subtitle: "Only your own mouse, trackpad and keyboard count as use, so displays "
                         + "dim and stay dark while apps or scripts control your Mac.",

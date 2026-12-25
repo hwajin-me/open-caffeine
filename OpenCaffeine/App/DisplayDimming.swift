@@ -9,6 +9,8 @@ final class DisplayDimming {
     private let brightness: BrightnessDimmer
     private let registrar: BrightnessAgentRegistrar
     private let deviceInput = DeviceInputMonitor()
+    private let link = UniversalControlLink()
+    private let linkedUse: LinkedUseMonitor
     private var observers: Set<AnyCancellable> = []
 
     init(session: CaffeineSession, settings: AppSettings) {
@@ -26,6 +28,7 @@ final class DisplayDimming {
             clock: { ProcessInfo.processInfo.systemUptime },  // stands still in sleep, like the agent's
             schedule: scheduleOnMainRunLoop
         )
+        linkedUse = Self.linkedUse(over: link, settings: settings, deviceInput: deviceInput)
         dimmer = DisplayDimmer(
             conditions: {
                 DimConditions(
@@ -46,13 +49,14 @@ final class DisplayDimming {
             brightness: brightness,
             assertion: SleepAssertion(reason: "Open Caffeine keeping dimmed displays on"),
             schedule: scheduleOnMainRunLoop,
-            isLinked: { UniversalControlLink.isLinked }
+            linkedUse: { [linkedUse] in linkedUse.look(delay: $0) }
         )
         brightness.onUnreachable = { [registrar] in registrar.repair() }
         // No tap on every mouse move while nothing is dimmed or counted down; it starts
         // again when the dimming next looks at the input.
         dimmer.onStoppedWatching = { [deviceInput] in deviceInput.stop() }
         observe(session: session, settings: settings)
+        observeLink(settings: settings)
     }
 
     /// Also when the switch is off: an earlier run may have died with the displays dark.
@@ -134,6 +138,44 @@ final class DisplayDimming {
         on(NSWorkspace.didWakeNotification, from: workspace) { $0.unblock(.macAsleep) }
         on(NSWorkspace.sessionDidResignActiveNotification, from: workspace) { $0.block(.otherUser) }
         on(NSWorkspace.sessionDidBecomeActiveNotification, from: workspace) { $0.unblock(.otherUser) }
+    }
+
+    private func observeLink(settings: AppSettings) {
+        link.onReceive = { [linkedUse] in linkedUse.received($0, from: $1) }
+        linkedUse.onUse = { [weak dimmer] in dimmer?.linkedDeviceUsed() }
+        dimmer.onDimmedWhenIdle = { [linkedUse] in linkedUse.watchPeers() }
+        settings.objectWillChange.receive(on: DispatchQueue.main)
+            .map { settings.dimWithLinkedDevices }
+            .prepend(settings.dimWithLinkedDevices)
+            .removeDuplicates()
+            .sink { [link, linkedUse, dimmer] isOn in
+                if isOn {
+                    link.open()
+                } else {
+                    link.close()
+                    linkedUse.reset()
+                }
+                dimmer.refresh()
+            }
+            .store(in: &observers)
+    }
+
+    private static func linkedUse(
+        over link: UniversalControlLink, settings: AppSettings, deviceInput: DeviceInputMonitor
+    ) -> LinkedUseMonitor {
+        LinkedUseMonitor(
+            isEnabled: { settings.dimWithLinkedDevices },
+            ownIdle: {
+                // A linked Mac asking mustn't start the tap here: nothing would stop it.
+                guard settings.ignoreAutomationInput, deviceInput.isWatching,
+                      let deviceIdle = deviceInput.deviceIdleTime(counters: IdleTime.current())
+                else { return IdleTime.current().hardware }
+                return deviceIdle.hardware
+            },
+            clock: { ProcessInfo.processInfo.systemUptime },
+            link: link,
+            schedule: scheduleOnMainRunLoop
+        )
     }
 
     /// Handled right where it is posted: there is no "later" when the Mac is about to sleep.
