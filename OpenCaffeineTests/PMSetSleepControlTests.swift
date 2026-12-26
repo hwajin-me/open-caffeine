@@ -135,6 +135,11 @@ final class PMSetSleepControlTests: XCTestCase {
         XCTAssertEqual(PMSetSleepControl.savedSleepDisabled(fromPMSetOutput: "Currently in use:\n sleep 0\n"), false)
     }
 
+    func testDamagedSavedFlagDoesNotConfirmRestoration() {
+        XCTAssertNil(PMSetSleepControl.savedSleepDisabled(fromPMSetOutput: " SleepDisabled\n"))
+        XCTAssertNil(PMSetSleepControl.savedSleepDisabled(fromPMSetOutput: " SleepDisabled ?\n"))
+    }
+
     func testNoOutputIsUnknown() {
         XCTAssertNil(PMSetSleepControl.savedSleepDisabled(fromPMSetOutput: nil))
         XCTAssertNil(PMSetSleepControl.savedSleepDisabled(fromPMSetOutput: ""))

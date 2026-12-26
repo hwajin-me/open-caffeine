@@ -46,13 +46,22 @@ extension SyncedSetting {
     /// Every profile, with its conditions and settings, as one value: a profile is
     /// edited as a whole, and rarely on two Macs at once.
     static func profileLibrary(settings: AppSettings, defaults: UserDefaults) -> SyncedSetting {
-        SyncedSetting(
+        // Reuse only the last valid library. The fallback follows live settings.
+        var cached: (text: String, value: JSONValue)?
+        return SyncedSetting(
             key: LegacyProfiles.libraryKey,
             isCustomized: { defaults.object(forKey: AppSettings.profileLibraryKey) != nil },
             // Before any profile is made, Default is the settings as they are.
             read: {
-                (ProfileLibrary(text: settings.profileLibrary)
-                    ?? ProfileLibrary(defaultSettings: settings.profileSettings)).jsonOrNull
+                let text = settings.profileLibrary
+                if let cached, cached.text == text { return cached.value }
+                guard let library = ProfileLibrary(text: text) else {
+                    cached = nil
+                    return ProfileLibrary(defaultSettings: settings.profileSettings).jsonOrNull
+                }
+                let value = library.jsonOrNull
+                cached = (text, value)
+                return value
             },
             write: { value in
                 if let library = ProfileLibrary(json: value) { settings.profileLibrary = library.text }

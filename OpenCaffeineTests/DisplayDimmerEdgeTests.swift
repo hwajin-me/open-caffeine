@@ -3,6 +3,19 @@ import XCTest
 
 /// Requests that overlap, blockers in the middle of things, and a cover still waiting.
 extension DisplayDimmerTests {
+    func testRemovalLightsDisplaysAndCanResumeWithoutBypassingAnotherBlocker() {
+        startAndDim()
+        dimmer.block(.removal)
+        assertLit()
+        dimmer.block(.otherUser)
+        dimmer.unblock(.removal)
+        time.advance(by: 600)
+        assertLit()
+        dimmer.unblock(.otherUser)
+        time.advance(by: 300)
+        assertDark()
+    }
+
     func testDimNowTwiceHoldsOneAssertionAndOneInputEndsIt() {
         conditions.enabled = false
         dimmer.dimNow()
@@ -37,6 +50,21 @@ extension DisplayDimmerTests {
         dimmer.unblock(.macAsleep)
         time.advance(by: 600)
         assertLit()
+    }
+
+    func testSleepAndSwitchingUsersDismissEvenAPendingReveal() {
+        startAndDim()
+        displays.screens["a"]?.isStuck = true
+        lastInput = time.now + 0.05
+        time.advance(by: 0.2)
+        XCTAssertTrue(cover.isShown)
+        dimmer.block(.otherUser)
+        XCTAssertFalse(cover.isShown)
+        dimmer.unblock(.otherUser)
+        dimmer.dimNow()
+        XCTAssertTrue(cover.isShown)
+        dimmer.block(.macAsleep)
+        XCTAssertFalse(cover.isShown)
     }
 
     func testTheSessionEndingLightsDimNow() {

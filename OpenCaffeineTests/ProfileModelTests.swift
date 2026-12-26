@@ -119,6 +119,16 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertEqual(ProfileSettings.clampedDelay(0), 5)
     }
 
+    func testOnlyWiFiRuleReadsCurrentNetwork() {
+        var reads = 0
+        func network() -> String {
+            reads += 1
+            return "Office"
+        }
+        for kind in ProfileRuleKind.allCases { _ = kind.newRule(device: "mac", network: network()) }
+        XCTAssertEqual(reads, 1)
+    }
+
     func testSelectionAndKinds() {
         XCTAssertEqual(ProfileSelection(raw: ""), .automatic)
         XCTAssertEqual(ProfileSelection(raw: "p1"), .fixed("p1"))

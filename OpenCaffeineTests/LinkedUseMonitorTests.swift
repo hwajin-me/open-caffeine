@@ -102,6 +102,7 @@ final class LinkedUseMonitorTests: XCTestCase {
         there.use()
         time.advance(by: DisplayDimmer.shutLidDelay)
         XCTAssertTrue(here.dimmer.isDimmed)
+        XCTAssertEqual(here.sent, 0)
     }
 
     func testSwitchedOffTheOtherMacDoesNotCount() {
@@ -122,6 +123,61 @@ final class LinkedUseMonitorTests: XCTestCase {
         start(here)
         time.advance(by: 301)
         XCTAssertTrue(here.dimmer.isDimmed)
+    }
+
+}
+
+extension LinkedUseMonitorTests {
+    func testNewDeviceCannotInheritAnIdleAnswer() {
+        link()
+        time.advance(by: 301)
+        XCTAssertEqual(here.monitor.look(delay: 300), .pending)
+        time.advance(by: 0.2)
+        here.silentDevice = "iPad"
+        XCTAssertEqual(here.monitor.look(delay: 300), .pending)
+        time.advance(by: 2.5)
+        XCTAssertEqual(here.trafficReads, 1)
+    }
+
+    func testChangedPeersInvalidatePendingTraffic() {
+        here.silentDevice = "iPad"
+        here.holdsTraffic = true
+        XCTAssertEqual(here.monitor.look(delay: 300), .pending)
+        time.advance(by: 3)
+        here.silentDevice = "another iPad"
+        XCTAssertEqual(here.monitor.look(delay: 300), .pending)
+        here.heldTraffic?(42)
+        XCTAssertEqual(here.monitor.look(delay: 300), .pending)
+        time.advance(by: 3)
+        XCTAssertEqual(here.trafficReads, 2)
+    }
+
+    func testWatchStopsAfterRequestingMacDisconnects() {
+        link()
+        here.monitor.watchPeers()
+        time.advance(by: 3)
+        XCTAssertGreaterThan(there.inputReads, 0)
+        there.disconnect()
+        there.silentDevice = "iPad"
+        time.advance(by: 65)
+        let reads = there.inputReads
+        time.advance(by: 60)
+        XCTAssertEqual(there.inputReads, reads)
+        XCTAssertNil(time.nextDelay)
+    }
+
+    func testWatchingWithoutPeersSchedulesNothing() {
+        here.monitor.watchPeers()
+        XCTAssertNil(time.nextDelay)
+        XCTAssertEqual(here.inputReads, 0)
+    }
+
+    func testOneInputSnapshotPerBroadcast() {
+        link()
+        here.silentDevice = "iPad"
+        here.monitor.watchPeers()
+        XCTAssertEqual(here.sent, 2)
+        XCTAssertEqual(here.inputReads, 1)
     }
 
     func testTheEndOfALinkCountsAsUse() {
@@ -222,6 +278,7 @@ final class LinkedUseMonitorTests: XCTestCase {
             XCTAssertEqual(LinkMessage(message.data), message)
         }
         XCTAssertEqual(LinkMessage(LinkMessage(kind: .ask, idle: -3).data)?.idle, 0)
+        XCTAssertEqual(LinkMessage(LinkMessage(kind: .ask, idle: .nan).data)?.idle, 0)
         XCTAssertEqual(LinkMessage(LinkMessage(kind: .ask, idle: .infinity).data)?.idle, 4_294_967.295)
     }
 
@@ -243,7 +300,16 @@ final class LinkedUseMonitorTests: XCTestCase {
     }
 }
 
-private final class LinkedMac: DeviceLinking {
+private final class LinkedMac {
+    // The simulated computer owns the monitor. Its link must not retain the computer.
+    private final class Link: DeviceLinking {
+        unowned let mac: LinkedMac
+        init(_ mac: LinkedMac) { self.mac = mac }
+        func peers() -> Set<String> { mac.peers() }
+        func send(_ data: Data, to peer: String) { mac.send(data, to: peer) }
+        func traffic(_ completion: @escaping (UInt64?) -> Void) { mac.traffic(completion) }
+    }
+
     let name: String
     let time: ManualTime
     var isEnabled = true
@@ -254,6 +320,8 @@ private final class LinkedMac: DeviceLinking {
     /// How many of the next messages get lost.
     var losing = 0
     private(set) var sent = 0
+    private(set) var inputReads = 0
+    private(set) var trafficReads = 0
     private var lastInput: TimeInterval
     private weak var other: LinkedMac?
     private let displays = FakeDisplays(["a": 0.8])
@@ -261,9 +329,12 @@ private final class LinkedMac: DeviceLinking {
 
     lazy var monitor = LinkedUseMonitor(
         isEnabled: { [unowned self] in isEnabled },
-        ownIdle: { [unowned self] in time.now - lastInput },
+        ownIdle: { [unowned self] in
+            inputReads += 1
+            return time.now - lastInput
+        },
         clock: { [time] in time.now },
-        link: self,
+        link: Link(self),
         schedule: time.schedule
     )
     lazy var dimmer: DisplayDimmer = {
@@ -308,6 +379,7 @@ private final class LinkedMac: DeviceLinking {
     }
 
     func traffic(_ completion: @escaping (UInt64?) -> Void) {
+        trafficReads += 1
         if holdsTraffic { heldTraffic = completion } else { completion(traffic) }
     }
 }

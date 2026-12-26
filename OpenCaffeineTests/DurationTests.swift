@@ -15,6 +15,10 @@ final class DurationTests: XCTestCase {
         XCTAssertEqual(CaffeineDuration.hours(2).timeInterval, 7200)
     }
 
+    func testStoredDurationCannotExceedCustomLimit() {
+        XCTAssertEqual(CaffeineDuration(seconds: Int.max).timeInterval, CaffeineSession.maxLength)
+    }
+
     func testCustomSecondsPassThrough() {
         XCTAssertEqual(CaffeineDuration.custom(seconds: 90).timeInterval, 90)
     }

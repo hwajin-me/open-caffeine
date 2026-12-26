@@ -9,12 +9,19 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
-RESULT="$(mktemp -d)/coverage.xcresult"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+RESULT="$WORK/coverage.xcresult"
 
 echo "▸ Generating project + running tests with coverage…"
 xcodegen generate >/dev/null
-xcodebuild -project OpenCaffeine.xcodeproj -scheme OpenCaffeine \
+if ! xcodebuild -project OpenCaffeine.xcodeproj -scheme OpenCaffeine \
     -destination 'platform=macOS' -enableCodeCoverage YES \
-    -resultBundlePath "$RESULT" test >/dev/null
+    -resultBundlePath "$RESULT" test >"$WORK/test.log" 2>&1; then
+    grep -E 'error:|failed |\*\* TEST FAILED' "$WORK/test.log" | tail -40 >&2 || true
+    tail -15 "$WORK/test.log" >&2
+    exit 1
+fi
+grep 'Executed .* tests.*failures' "$WORK/test.log" | tail -1 || true
 
 xcrun xccov view --report --json "$RESULT" | REPO="$REPO" python3 Scripts/coverage_check.py

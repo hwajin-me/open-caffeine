@@ -8,7 +8,9 @@ struct ProfileEditorView: View {
     let sources: SystemConditionSources
     let onDone: () -> Void
 
-    private let isDefault: Bool
+    private let original: Profile
+    private var isDefault: Bool { original.id == ProfileIDs.defaultID }
+    @State private var conflict = false
     @State private var profile: Profile
 
     init(
@@ -21,12 +23,11 @@ struct ProfileEditorView: View {
         self.onDone = onDone
         switch target {
         case .defaults(let settings):
-            isDefault = true
-            _profile = State(initialValue: Profile(id: ProfileIDs.defaultID, name: "Default", settings: settings))
+            original = Profile(id: ProfileIDs.defaultID, name: "Default", settings: settings)
         case .profile(let profile):
-            isDefault = false
-            _profile = State(initialValue: profile)
+            original = profile
         }
+        _profile = State(initialValue: original)
     }
 
     var body: some View {
@@ -35,6 +36,9 @@ struct ProfileEditorView: View {
                 if !isDefault {
                     Section {
                         TextField("Name", text: $profile.name)
+                        if let nameProblem {
+                            SettingsNotice(text: nameProblem) { EmptyView() }
+                        }
                         SettingsToggle(
                             "Use when its conditions hold",
                             subtitle: "When off, it's used only when picked for a Mac.",
@@ -51,11 +55,37 @@ struct ProfileEditorView: View {
                 Button("Cancel", role: .cancel, action: onDone).keyboardShortcut(.cancelAction)
                 Button("Save", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!isDefault && !engine.canUseName(profile.name, for: profile.id))
+                    .disabled(nameProblem != nil)
             }
             .padding(12)
         }
-        .frame(width: 560, height: 600)
+        .frame(width: 560, height: max(300, min(600, (NSScreen.main?.visibleFrame.height ?? 660) - 60)))
+        .alert("This profile changed while you were editing", isPresented: $conflict) {
+            Button("Save as Copy") {
+                engine.saveCopy(of: profile)
+                onDone()
+            }
+            Button("Keep Editing", role: .cancel) {}
+        } message: {
+            Text("The original was updated or deleted. Save a copy to keep your edits without replacing it.")
+        }
+        .onChange(of: ConditionNeeds(conditions: profile.conditions), initial: true) { _, needs in
+            engine.previewConditions(needs)
+        }
+        .onDisappear { engine.previewConditions([]) }
+    }
+
+    private var nameProblem: String? {
+        guard !isDefault else { return nil }
+        let trimmed = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return "Enter a profile name." }
+        if trimmed.count > SyncProfiles.maxNameLength {
+            return "Use at most \(SyncProfiles.maxNameLength) characters."
+        }
+        if !engine.canUseName(profile.name, for: profile.id), !engine.hasChanged(since: original) {
+            return "Choose a unique name other than Default."
+        }
+        return nil
     }
 
     @ViewBuilder private var conditions: some View {
@@ -74,7 +104,7 @@ struct ProfileEditorView: View {
                     thisMac: engine.device,
                     otherMacs: sync.devices.filter { $0.id != engine.device },
                     sources: sources,
-                    onDelete: { profile.conditions.removeAll { $0.id == condition.id } }
+                    onDelete: { [id = condition.id] in profile.conditions.removeAll { $0.id == id } }
                 )
             }
             Menu("Add Condition") {
@@ -100,6 +130,11 @@ struct ProfileEditorView: View {
     }
 
     private func save() {
+        guard !engine.hasChanged(since: original) else {
+            conflict = true
+            return
+        }
+        guard nameProblem == nil else { return }
         if isDefault {
             engine.updateDefault(profile.settings)
         } else {

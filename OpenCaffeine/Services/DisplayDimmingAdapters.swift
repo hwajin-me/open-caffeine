@@ -13,16 +13,19 @@ extension IdleTime {
     static let inputTypes = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 22, 23, 24, 25, 26, 27, 29]
         .compactMap(CGEventType.init(rawValue:))
 
+    private static func idle(_ state: CGEventSourceStateID) -> TimeInterval {
+        var least = TimeInterval.infinity
+        for type in inputTypes {
+            least = min(least, CGEventSource.secondsSinceLastEventType(state, eventType: type))
+        }
+        return least.isFinite ? least : 0
+    }
+
+    /// A linked Mac only needs one duration, without counts or remote-session input.
+    static func hardwareIdle() -> TimeInterval { idle(.hidSystemState) }
+
     /// Reads counters macOS keeps anyway: sees no keystrokes, so needs no permission.
     static func current() -> IdleTime {
-        func idle(_ state: CGEventSourceStateID) -> TimeInterval {
-            // A loop, not map/min: this runs ten times a second while dark.
-            var least = TimeInterval.infinity
-            for type in inputTypes {
-                least = min(least, CGEventSource.secondsSinceLastEventType(state, eventType: type))
-            }
-            return least.isFinite ? least : 0
-        }
         func events(_ state: CGEventSourceStateID) -> UInt64 {
             inputTypes.reduce(0) { $0 + UInt64(CGEventSource.counterForEventType(state, eventType: $1)) }
         }

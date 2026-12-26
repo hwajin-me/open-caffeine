@@ -146,8 +146,14 @@ final class SettingsSync: ObservableObject {
         run += 1
         status = .waiting
         file.start(
-            onChange: { [weak self] in self?.fileDidChange() },
-            onAccountChange: { [weak self] in self?.refresh() }
+            onChange: { [weak self, run] in
+                guard let self, self.run == run else { return }
+                fileDidChange()
+            },
+            onAccountChange: { [weak self, run] in
+                guard let self, self.run == run else { return }
+                refresh()
+            }
         )
         refresh()
     }
@@ -160,7 +166,9 @@ final class SettingsSync: ObservableObject {
     }
 
     private func turnOff() {
+        run += 1  // discard observer callbacks already queued on the main thread
         state = nil
+        applied.removeAll()
         store.save(nil)
         isExchanging = false
         wantsAnother = false
@@ -183,7 +191,9 @@ final class SettingsSync: ObservableObject {
     }
 
     private func shareLocalChanges() {
-        if recordLocalChanges() { refresh() }
+        guard recordLocalChanges() else { return }
+        failures = 0
+        exchange()
     }
 
     /// Returns whether there were any.
@@ -192,6 +202,7 @@ final class SettingsSync: ObservableObject {
         guard var state else { return false }
         state.recordLocalChanges(synced, now: now())
         guard state != self.state else { return false }
+        forgetReplacedValues(in: state)
         self.state = state
         store.save(state)
         return true
@@ -233,10 +244,17 @@ final class SettingsSync: ObservableObject {
     private func adopt(_ document: SyncDocument) -> Bool {
         guard var state else { return false }
         let adopted = state.adopt(document, settings: synced, now: now())
-        remember(adopted)
+        forgetReplacedValues(in: state)
+        for (key, value) in adopted.applied { applied[key] = value }
         // Profiles of an older version, made before this Mac had any.
-        if let legacy = LegacyProfiles.library(from: state.document, local: settings.profileSettings) {
-            profiles.adoptLegacy(legacy)
+        if state.document.entries[LegacyProfiles.libraryKey] == nil {
+            if let legacy = LegacyProfiles.library(from: state.document, local: settings.profileSettings) {
+                profiles.adoptLegacy(legacy)
+            } else if settings.profileLibrary.isEmpty, settings.profileSettings != ProfileSettings(),
+                      let row = synced.first(where: { $0.key == LegacyProfiles.libraryKey }), let value = row.current {
+                // Before profiles existed a customized Default had no library key.
+                state.offer(row.key, value, now: now())
+            }
         }
         if profiles.inUse() {
             // So that Settings on the other Macs can list this one, for a "Mac" condition.
@@ -263,8 +281,11 @@ final class SettingsSync: ObservableObject {
         return adopted.refused
     }
 
-    private func remember(_ adopted: SyncState.Adopted) {
-        applied.merge(adopted.applied) { $1 }
+    /// Editing back to a value previously received from another Mac is still a local edit.
+    private func forgetReplacedValues(in updated: SyncState) {
+        applied = applied.filter { key, _ in
+            state?.document.entries[key] == updated.document.entries[key]
+        }
     }
 
     private func retryLater(after delay: TimeInterval) {

@@ -4,6 +4,7 @@ import SwiftUI
 struct DurationSettingsView: View {
     @ObservedObject var settings: AppSettings
     @Binding var tab: SettingsTab
+    let isVisible: Bool
     /// The user turned the brightness guard off in System Settings.
     @State private var guardIsOff = false
     /// "Ignore automation" can't see keys yet.
@@ -22,17 +23,15 @@ struct DurationSettingsView: View {
                 } label: {
                     SettingsLabel(
                         "Duration, display and lid",
-                        subtitle: "The default duration, keeping the display awake, dimming, staying awake with the "
-                            + "lid closed and not locking with it closed are set for each profile."
+                        subtitle: "Edit session duration, display dimming and lid behavior in each profile."
                     )
                 }
                 if LidMonitor.hasLid {
                     SettingsToggle(
                         "Stay awake while logged out",
-                        subtitle: "With \u{201C}Stay awake with lid closed\u{201D} on in the menu, "
-                            + "also without a session "
-                            + "while nobody is logged in: at the login window, after a restart and during "
-                            + "macOS setup. Not below \(SleepBlockSafety.minimumBatteryPercent)% battery or when hot.",
+                        subtitle: "Requires “Stay awake with lid closed”. Keeps your Mac awake at the login window "
+                            + "and during setup, except below \(SleepBlockSafety.minimumBatteryPercent)% battery "
+                            + "or when hot.",
                         isOn: $settings.stayAwakeLoggedOut
                     )
                     .disabled(!settings.stayAwakeWithLidClosed)
@@ -53,9 +52,8 @@ struct DurationSettingsView: View {
                 }
                 SettingsToggle(
                     "Dim together with Universal Control",
-                    subtitle: "While Universal Control links your Macs, displays dim only when all of them are "
-                        + "idle, and light up when you use one. Turn this on on each Mac, and allow Open "
-                        + "Caffeine in Local Network if asked.",
+                    subtitle: "Enable on every Mac. Linked displays dim when all Macs are idle and wake when "
+                        + "you use one. Allow Local Network access if asked.",
                     isOn: $settings.dimWithLinkedDevices
                 )
                 SettingsToggle(
@@ -78,21 +76,24 @@ struct DurationSettingsView: View {
                 BatteryThresholdRow(settings: settings, hasBattery: hasBattery)
             }
         }
-        .task(id: settings.ignoreAutomationInput) {
-            try? await Task.sleep(for: .milliseconds(300))  // the switch asks for the permission
+        .task(id: isVisible ? settings.ignoreAutomationInput : nil) {
+            guard isVisible else { return }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             checkInputMonitoring()
         }
-        .task(id: settings.dimDisplaysWhenIdle) {
-            try? await Task.sleep(for: .milliseconds(300))  // the switch registers the guard
+        .task(id: isVisible ? settings.dimDisplaysWhenIdle : nil) {
+            guard isVisible else { return }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             checkGuard()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard isVisible else { return }
             checkGuard()  // perhaps back from System Settings
             checkInputMonitoring()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             // Only Settings: asking launchd on every menu panel or alert would be wasted.
-            guard (note.object as? NSWindow)?.title == "Settings" else { return }
+            guard isVisible, (note.object as? NSWindow)?.title == "Settings" else { return }
             checkGuard()  // Dim Now from the menu may have registered the guard meanwhile
         }
     }

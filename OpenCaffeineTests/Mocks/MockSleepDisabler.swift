@@ -28,8 +28,11 @@ final class MockSleepDisabler: SleepDisabling {
     /// Every `recover(reregister:)` call, in order.
     private(set) var recoveries: [Bool] = []
 
+    var onRecovery: (() -> Void)?
+
     func recover(reregister: Bool) {
         recoveries.append(reregister)
+        onRecovery?()
     }
 
     /// Delivers the oldest held reply.

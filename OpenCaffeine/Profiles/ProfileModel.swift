@@ -239,9 +239,9 @@ enum ProfileRuleKind: String, CaseIterable, Identifiable {
     }
 
     /// A new condition of this kind, filled in with what this Mac knows now.
-    func newRule(device: String, network: String?) -> ProfileRule {
+    func newRule(device: String, network: @autoclosure () -> String?) -> ProfileRule {
         switch self {
-        case .wifi: return .wifi(networks: network.map { [$0] } ?? [])
+        case .wifi: return .wifi(networks: network().map { [$0] } ?? [])
         case .location: return .location(LocationArea(name: "", latitude: 0, longitude: 0, radiusMeters: 200))
         case .device: return .device(ids: [device])
         case .display: return .externalDisplay
@@ -381,9 +381,9 @@ struct ProfileLibrary: Codable, Equatable {
     }
 
     init?(text: String) {
-        guard !text.isEmpty, let data = text.data(using: .utf8),
-              let json = try? JSONDecoder().decode(JSONValue.self, from: data) else { return nil }
-        self.init(json: json)
+        guard !text.isEmpty, let library = try? JSONDecoder().decode(ProfileLibrary.self, from: Data(text.utf8))
+        else { return nil }
+        self = library
     }
 
     /// `null` only if it can't be written, as with a coordinate that isn't a number.

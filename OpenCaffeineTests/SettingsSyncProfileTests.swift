@@ -79,6 +79,16 @@ final class SettingsSyncProfileTests: SimulatedMacTestCase {
         XCTAssertFalse(again.settings.keepDisplayAwake)
     }
 
+    func testCustomizedDefaultPredatingProfilesIsOfferedToAnEmptyDrive() throws {
+        let mac = try makeMac("old")
+        mac.settings.keepDisplayAwake = false
+        XCTAssertTrue(mac.settings.profileLibrary.isEmpty)
+        mac.turnOn()
+        let value = try XCTUnwrap(mac.document().entries[LegacyProfiles.libraryKey]?.value)
+        XCTAssertEqual(ProfileLibrary(json: value)?.defaultSettings.keepDisplayAwake, false)
+        XCTAssertEqual(mac.file.writes, 1)
+    }
+
     /// Versions before 1.8 put each Mac on a profile by hand.
     func testProfilesOfAnOlderVersionAreBroughtOver() throws {
         let old = try makeMac("a")

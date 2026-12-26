@@ -6,10 +6,9 @@ struct GeneralSettingsView: View {
     @ObservedObject var settings: AppSettings
     let loginItem: LoginItemManager
     let onDockVisibilityChange: (Bool) -> Void
-    var maintenance = MaintenanceActions()
+    let isVisible: Bool
     @ObservedObject var sync: SettingsSync = .shared
     @State private var loginItemNotice: LoginItemNotice?
-    @State private var helperState: LidHelperState?
 
     var body: some View {
         SettingsForm {
@@ -44,48 +43,14 @@ struct GeneralSettingsView: View {
                     SettingsNotice(text: text, isProblem: sync.status.isProblem)
                 }
             }
-
-            Section("Maintenance") {
-                if let reinstall = maintenance.reinstallHelper {
-                    LabeledContent {
-                        Button("Reinstall Helper") {
-                            reinstall()
-                            refreshHelperState()
-                        }
-                    } label: {
-                        SettingsLabel(
-                            "Lid helper",
-                            subtitle: (helperState?.text ?? "") + " Reinstall it if lid mode stopped working, "
-                                + "or after moving the app."
-                        )
-                    }
-                }
-                LabeledContent {
-                    Button("Remove Open Caffeine…", role: .destructive, action: maintenance.removeApp)
-                } label: {
-                    SettingsLabel(
-                        "Remove from this Mac",
-                        subtitle: "Also removes settings, the lid helper and the login item. "
-                            + "Dragging the app to the Trash leaves those behind."
-                    )
-                }
-            }
-        }
-        .onAppear {
-            loginItemNotice = actions.loginItemNotice()
-            refreshHelperState()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard isVisible else { return }
             loginItemNotice = actions.loginItemNotice()
-            refreshHelperState()
         }
-        // Registering runs off the main queue and may retry for half a minute, and approval
-        // happens in System Settings: look again now and then while this is shown.
-        .onReceive(Timer.publish(every: 3, on: .main, in: .common).autoconnect()) { _ in refreshHelperState() }
-    }
-
-    private func refreshHelperState() {
-        helperState = maintenance.helperState()
+        .onChange(of: isVisible, initial: true) { _, visible in
+            if visible { loginItemNotice = actions.loginItemNotice() }
+        }
     }
 
     private func notice(_ notice: LoginItemNotice) -> some View {
@@ -110,5 +75,66 @@ struct GeneralSettingsView: View {
 
     private var showInDockBinding: Binding<Bool> {
         Binding(get: { settings.showIconInDock }, set: { actions.setShowInDock($0) })
+    }
+}
+
+/// Keep repair and removal reachable even at the minimum window height.
+struct MaintenanceSettingsView: View {
+    let maintenance: MaintenanceActions
+    let isVisible: Bool
+    @State private var helperState: LidHelperState?
+
+    var body: some View {
+        SettingsForm {
+            if let reinstall = maintenance.reinstallHelper {
+                Section {
+                    LabeledContent {
+                        if helperState == .needsApproval {
+                            Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                        } else {
+                            Button(helperState == .installing ? "Installing…" : "Reinstall Helper") {
+                                reinstall()
+                                refreshHelperState()
+                            }
+                            .disabled(helperState == .installing)
+                        }
+                    } label: {
+                        SettingsLabel("Status", subtitle: helperState?.text ?? "Checking…")
+                    }
+                } header: {
+                    Text("Lid helper")
+                } footer: {
+                    Text("Reinstall the helper if lid mode stops working or you move the app.")
+                }
+            }
+            Section {
+                LabeledContent {
+                    Button("Remove Open Caffeine…", role: .destructive, action: maintenance.removeApp)
+                        .disabled(helperState == .installing)
+                } label: {
+                    SettingsLabel("Remove from this Mac", subtitle: "Ends your session and moves the app to the Trash.")
+                }
+            } header: {
+                Text("Uninstall")
+            } footer: {
+                Text("Removes local settings, the login item, the lid helper and the brightness guard. "
+                    + "Settings in iCloud stay available to your other Macs.")
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if isVisible { refreshHelperState() }
+        }
+        .task(id: isVisible) {
+            guard isVisible, maintenance.reinstallHelper != nil else { return }
+            while !Task.isCancelled {
+                refreshHelperState()
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+        }
+    }
+
+    private func refreshHelperState() {
+        let latest = maintenance.helperState()
+        if helperState != latest { helperState = latest }
     }
 }

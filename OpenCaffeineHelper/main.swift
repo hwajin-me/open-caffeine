@@ -64,8 +64,8 @@ private final class AppConnection: NSObject, LidSleepHelperProtocol {
         DispatchQueue.main.async { self.core.expectRelaunch(of: self.id) }
     }
 
-    func setStaysAwakeLoggedOut(_ on: Bool, withReply reply: @escaping (Bool) -> Void) {
-        DispatchQueue.main.async { reply(self.keeper.set(on, for: self.user)) }
+    func setStaysAwakeLoggedOut(_ enabled: Bool, withReply reply: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async { reply(!self.core.appIsGone && self.keeper.set(enabled, for: self.user)) }
     }
 
     func forgetLoggedOutUsers(withReply reply: @escaping (Bool) -> Void) {
@@ -75,8 +75,8 @@ private final class AppConnection: NSObject, LidSleepHelperProtocol {
         }
     }
 
-    func setNoRelockAfterScreenSharing(_ on: Bool, withReply reply: @escaping (Bool) -> Void) {
-        DispatchQueue.main.async { reply(self.relock.set(on, for: self.user)) }
+    func setNoRelockAfterScreenSharing(_ enabled: Bool, withReply reply: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async { reply(!self.core.appIsGone && self.relock.set(enabled, for: self.user)) }
     }
 }
 
@@ -194,9 +194,10 @@ bundleTimer.setEventHandler {
           bundleWatch?.isGone(exists: FileManager.default.fileExists(atPath: bundle)) == true else { return }
     log.notice("Open Caffeine was deleted; putting sleep back and leaving")
     bundleTimer.cancel()
-    _ = keeper.forgetEveryone()
-    _ = relock.forgetEveryone()
-    core.appWasDeleted()
+    core.appWasDeleted {
+        let forgotten = keeper.forgetEveryone()
+        return relock.forgetEveryone() && forgotten
+    }
 }
 bundleTimer.resume()
 // Started at boot (RunAtLoad) to run the recovery above and to stay awake while nobody is

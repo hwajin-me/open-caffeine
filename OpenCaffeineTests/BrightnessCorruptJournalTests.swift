@@ -19,6 +19,15 @@ final class BrightnessCorruptJournalTests: XCTestCase {
         journal.isCorruptOnDisk = true
     }
 
+    func testAnEmptyJournalDoesNotLeaveRecoveryPending() {
+        journal.isCorruptOnDisk = false
+        journal.stored = BrightnessJournal(owner: "previous", displays: [])
+        core.start()
+        time.advance(by: 60)
+        XCTAssertFalse(journal.exists)
+        XCTAssertEqual(displays.level("b"), 0.4)
+    }
+
     /// Started at login with a corrupt journal: the dark display gets its level from the backup.
     func testTheAgentLightsADarkDisplayWithItsBackedUpLevel() {
         journal.backup = BrightnessJournal(owner: "old", displays: [entry("a", 0.7)])

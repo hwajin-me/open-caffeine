@@ -7,7 +7,7 @@ protocol ConditionReading: AnyObject {
     /// Fires when something may have changed without the clock: the Focus, a new location.
     var changes: AnyPublisher<Void, Never> { get }
     /// Starts or stops what only some conditions need, such as following the location.
-    func prepare(_ needs: ConditionNeeds)
+    func prepare(_ needs: ConditionNeeds, preview: ConditionNeeds)
     func read(_ needs: ConditionNeeds, device: String) -> ConditionContext
 }
 
@@ -25,6 +25,7 @@ final class ProfileEngine: ObservableObject {
     /// The profile in use, or `ProfileIDs.defaultID`.
     @Published private(set) var active = ProfileIDs.defaultID
     @Published private(set) var context: ConditionContext
+    @Published private(set) var selection: ProfileSelection
 
     let device: String
     private let settings: AppSettings
@@ -33,6 +34,7 @@ final class ProfileEngine: ObservableObject {
     private var observers = Set<AnyCancellable>()
     private var ticker: AnyCancellable?
     private var needs: ConditionNeeds = []
+    private var preview: ConditionNeeds = []
     /// The library as last read from or written to the settings.
     private var savedText: String
 
@@ -46,13 +48,12 @@ final class ProfileEngine: ObservableObject {
         self.sources = sources
         self.device = device
         self.tick = tick
+        selection = ProfileSelection(raw: settings.profileSelection)
         savedText = settings.profileLibrary
-        library = ProfileLibrary(text: settings.profileLibrary)
+        library = ProfileLibrary(text: savedText)
             ?? ProfileLibrary(defaultSettings: settings.profileSettings)
         context = ConditionContext(device: device, date: Date())
     }
-
-    var selection: ProfileSelection { ProfileSelection(raw: settings.profileSelection) }
 
     /// Call once at launch.
     func start() {
@@ -67,10 +68,9 @@ final class ProfileEngine: ObservableObject {
 
     /// Reads the conditions again, and uses the profile they pick.
     func evaluate() {
-        let context = sources.read(needs, device: device)
-        // Each tick has a new time; republishing for that alone would redraw Settings
-        // every tick. The minute is what schedules look at.
-        if !context.isSame(as: self.context) { self.context = context }
+        let readings = needs.union(preview)
+        let context = sources.read(readings, device: device)
+        if !context.isSame(as: self.context, includingTime: readings.contains(.schedule)) { self.context = context }
         let picked = ProfileMatcher.active(in: library, selection: selection, context: self.context)
         if picked != active { active = picked }
         applyActiveSettings()
@@ -81,7 +81,7 @@ final class ProfileEngine: ObservableObject {
     func select(_ selection: ProfileSelection) {
         guard selection != self.selection else { return }
         settings.profileSelection = selection.raw
-        evaluate()
+        reload()
     }
 
     /// Whether `name` can name `profile` (`nil` for a new one): not blank, not "Default",
@@ -90,6 +90,18 @@ final class ProfileEngine: ObservableObject {
         guard let name = SyncProfiles.cleanName(name), name.caseInsensitiveCompare("Default") != .orderedSame
         else { return false }
         return !library.profiles.contains { $0.id != profile && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// Keep the suffix inside the name limit, even when the original already fills it.
+    func copyName(of profile: Profile) -> String {
+        var number = 1
+        var name: String
+        repeat {
+            let suffix = number == 1 ? " copy" : " copy \(number)"
+            name = String(profile.name.prefix(SyncProfiles.maxNameLength - suffix.count)) + suffix
+            number += 1
+        } while !canUseName(name)
+        return name
     }
 
     /// A new profile, last in order, with the settings in use now. Returns its ID.
@@ -118,6 +130,22 @@ final class ProfileEngine: ObservableObject {
         change { $0.profiles[index] = profile }
     }
 
+    /// The editor holds a snapshot. A sync or menu change while the sheet is open
+    /// must not be overwritten or silently discard the user's draft.
+    func hasChanged(since original: Profile) -> Bool {
+        if original.id == ProfileIDs.defaultID { return library.defaultSettings != original.settings }
+        return library.profiles.first { $0.id == original.id } != original
+    }
+
+    func saveCopy(of draft: Profile) {
+        var copy = draft
+        copy.id = ProfileIDs.newID()
+        copy.name = copyName(of: draft).trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.conditions = draft.conditions.map { ProfileCondition(negated: $0.negated, rule: $0.rule) }
+        copy.settings.dimDelaySeconds = ProfileSettings.clampedDelay(draft.settings.dimDelaySeconds)
+        change { $0.profiles.append(copy) }
+    }
+
     func updateDefault(_ settings: ProfileSettings) {
         var settings = settings
         settings.dimDelaySeconds = ProfileSettings.clampedDelay(settings.dimDelaySeconds)
@@ -128,7 +156,6 @@ final class ProfileEngine: ObservableObject {
     func delete(_ id: String) {
         guard library.profiles.contains(where: { $0.id == id }) else { return }
         change { $0.profiles.removeAll { $0.id == id } }
-        if selection == .fixed(id) { select(.automatic) }
     }
 
     /// Moves a profile earlier (`-1`) or later (`1`) in the order they are tried.
@@ -163,15 +190,33 @@ final class ProfileEngine: ObservableObject {
 
     /// Starts what the profiles need, and picks the profile again.
     func reload() {
-        let needs = ConditionNeeds(library.profiles)
+        var requested = ProfileSelection(raw: settings.profileSelection)
+        if case .fixed(let id) = requested, library.settings(of: id) == nil {
+            requested = .automatic
+            settings.profileSelection = requested.raw
+        }
+        if selection != requested { selection = requested }
+        let needs = selection == .automatic ? ConditionNeeds(library.profiles) : []
         if needs != self.needs {
             self.needs = needs
-            sources.prepare(needs)
+            sources.prepare(needs, preview: preview)
         }
-        let conditional = library.profiles.contains { $0.isEnabled && !$0.conditions.isEmpty }
-        if conditional, ticker == nil {
+        updateReadings()
+    }
+
+    /// Preview unsaved conditions without applying the draft, even for a pinned profile.
+    func previewConditions(_ readings: ConditionNeeds) {
+        guard readings != preview else { return }
+        preview = readings
+        sources.prepare(needs, preview: preview)
+        updateReadings()
+    }
+
+    private func updateReadings() {
+        let poll = needs.union(preview).requiresPolling
+        if poll, ticker == nil {
             ticker = tick(Self.interval) { [weak self] in self?.evaluate() }
-        } else if !conditional {
+        } else if !poll {
             ticker = nil
         }
         evaluate()
@@ -188,8 +233,8 @@ final class ProfileEngine: ObservableObject {
             }
             return
         }
-        if ProfileMatcher.active(in: library, selection: selection, context: context) != active {
-            evaluate()  // the selection changed
+        if ProfileSelection(raw: settings.profileSelection) != selection {
+            reload()
             return
         }
         // A setting of the profile in use was changed outside the Profiles tab.

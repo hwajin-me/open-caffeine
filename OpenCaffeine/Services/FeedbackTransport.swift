@@ -87,9 +87,9 @@ enum FeedbackRequest {
     private static func multipartBody(
         clientId: String, screenshot: PendingScreenshot, boundary: String
     ) -> Data {
-        var body = Data()
+        var body = Data(capacity: screenshot.data.count + 512)
         func append(_ string: String) {
-            body.append(Data(string.utf8))
+            body.append(contentsOf: string.utf8)
         }
         append("--\(boundary)\r\n")
         append("Content-Disposition: form-data; name=\"clientId\"\r\n\r\n")

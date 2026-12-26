@@ -12,12 +12,19 @@ final class FeedbackViewModel: ObservableObject {
     }
 
     @Published var draft: FeedbackDraft {
-        didSet { clearTerminalPhase() }
+        didSet {
+            clearTerminalPhase()
+            if !uploaded.isEmpty, draft.screenshots != oldValue.screenshots {
+                uploaded = uploaded.filter { id, _ in draft.screenshots.contains { $0.id == id } }
+            }
+        }
     }
     @Published private(set) var phase: Phase = .idle
     @Published var attachmentNotice: String?
     @Published private(set) var isLoadingScreenshots = false
 
+    // Only references for this draft, never a second copy of the screenshot bytes.
+    private var uploaded: [UUID: ScreenshotRef] = [:]
     private let service: FeedbackSubmitting
     private let loadScreenshot: @Sendable (URL) -> PendingScreenshot?
 
@@ -87,16 +94,25 @@ final class FeedbackViewModel: ObservableObject {
         do {
             var refs: [ScreenshotRef] = []
             for shot in sent.screenshots {
-                refs.append(try await service.uploadScreenshot(shot))
+                if let existing = uploaded[shot.id] {
+                    refs.append(existing)
+                } else {
+                    let reference = try await service.uploadScreenshot(shot)
+                    if draft.screenshots.contains(shot) { uploaded[shot.id] = reference }
+                    refs.append(reference)
+                }
             }
             let comment = sent.trimmedComment.isEmpty ? nil : sent.trimmedComment
             let email = sent.trimmedEmail.isEmpty ? nil : sent.trimmedEmail
             _ = try await service.submit(rating: sent.rating, comment: comment,
                                          email: email, screenshots: refs)
+            uploaded.removeAll()
             if draft == sent { draft = FeedbackDraft() }  // keep text that was never sent
             attachmentNotice = nil
             phase = .success
         } catch {
+            // A validation error may be a rejected reference. Allow the next send to replace it.
+            if case FeedbackError.validation = error { uploaded.removeAll() }
             phase = .failed(message(for: error))
         }
     }

@@ -32,6 +32,38 @@ final class SyncedSettingTests: XCTestCase {
         XCTAssertEqual(row.current, ProfileLibrary(defaultSettings: settings.profileSettings).json)
     }
 
+    func testUnchangedSyncSkipsRepeatValidation() {
+        var validations = 0
+        let row = SyncedSetting(
+            key: "example", isCustomized: { true }, read: { .int(3) }, write: { _ in false },
+            validated: { value in
+                validations += 1
+                return value
+            }
+        )
+        var state = SyncState(origin: "here", settings: [row])
+        state.adopt(SyncDocument(), settings: [row], now: Date())
+        let document = state.document
+        for _ in 0..<100 { state.adopt(document, settings: [row], now: Date()) }
+        XCTAssertEqual(validations, 1)
+        XCTAssertEqual(state.document, document)
+    }
+
+    func testLibraryCacheTracksChangesAndInvalidTextUsesLiveSettings() throws {
+        let settings = AppSettings(defaults: store.defaults)
+        let row = SyncedSetting.profileLibrary(settings: settings, defaults: store.defaults)
+        var library = ProfileLibrary(defaultSettings: settings.profileSettings)
+        settings.profileLibrary = library.text
+        XCTAssertEqual(row.read(), library.json)
+        XCTAssertEqual(row.read(), library.json)
+        library.defaultSettings.dimDelaySeconds = 350
+        settings.profileLibrary = library.text
+        XCTAssertEqual(row.read(), library.json)
+        settings.profileLibrary = "broken"
+        settings.keepDisplayAwake.toggle()
+        XCTAssertEqual(row.read(), ProfileLibrary(defaultSettings: settings.profileSettings).json)
+    }
+
     func testWhatSyncs() {
         XCTAssertEqual(table().map(\.key).sorted(), [
             "appearanceMode", "hideCountdownSeconds", "hotKey", "iconStyle", "profileLibrary", "showCountdown",

@@ -16,6 +16,8 @@ final class MenuBarController: NSObject {
     private var refreshTimer: Timer?
     private var lastShowCountdown = false
     private var lastHideCountdownSeconds = false
+    private var spokenState: SessionState?
+    private var spokenMinute: Double?
     private var shownIcon: MenuBarIcon?
     private var shownAppearance: AppearanceMode?
 
@@ -49,6 +51,8 @@ final class MenuBarController: NSObject {
         observeSettings()
         applyAppearance()
     }
+
+    deinit { refreshTimer?.invalidate() }
 
     private func configurePanel() {
         let focus = MenuPanelFocus(rows: { [session, lidSleep, hasLid] in
@@ -131,6 +135,14 @@ final class MenuBarController: NSObject {
     }
 
     private func observeSettings() {
+        NSWorkspace.shared.publisher(for: \.isVoiceOverEnabled, options: [.new])
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                refreshTitle(for: session.state)
+                scheduleTickIfNeeded(for: session.state)
+            }
+            .store(in: &cancellables)
         lastShowCountdown = settings.showCountdown
         lastHideCountdownSeconds = settings.hideCountdownSeconds
         settings.objectWillChange
@@ -170,7 +182,8 @@ final class MenuBarController: NSObject {
             isActive: state.isActive,
             showCountdown: settings.showCountdown,
             hideSeconds: settings.hideCountdownSeconds,
-            remaining: state.remaining()
+            remaining: state.remaining(),
+            voiceOver: NSWorkspace.shared.isVoiceOverEnabled
         ) else { return }
         // A repeating timer keeps its phase (no drift), so with seconds hidden every
         // fire stays just past the moment the countdown text changes.
@@ -191,14 +204,20 @@ final class MenuBarController: NSObject {
 
     private func refreshTitle(for state: SessionState) {
         guard let button = statusItem.button else { return }
+        let remaining = state.remaining()
         let title = MenuBarIconModel.title(
             isActive: state.isActive,
             showCountdown: settings.showCountdown,
             hideSeconds: settings.hideCountdownSeconds,
-            remaining: state.remaining()
+            remaining: remaining
         )
         if button.title != title { button.title = title }
-        let spoken = MenuBarIconModel.accessibilityValue(isActive: state.isActive, remaining: state.remaining())
+        // Spoken durations round up to minutes, even if the menu shows seconds.
+        let minute = remaining.map { ceil($0 / 60) }
+        guard spokenState != state || spokenMinute != minute else { return }
+        spokenState = state
+        spokenMinute = minute
+        let spoken = MenuBarIconModel.accessibilityValue(isActive: state.isActive, remaining: remaining)
         if button.accessibilityValue() as? String != spoken { button.setAccessibilityValue(spoken) }
     }
 }

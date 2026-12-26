@@ -14,7 +14,6 @@ protocol SleepDisabling: AnyObject {
     func recover(reregister: Bool)
 }
 
-
 /// Seam over "put the Mac to sleep now". The live implementation lives in `SystemAdapters`.
 protocol SystemSleeping {
     func sleepNow() throws
@@ -213,8 +212,10 @@ final class LidSleepController: ObservableObject {
             \(Self.replyTimeout, privacy: .public) s (\(self.timeouts)x)\(reregister ? "; registering it again" : "")
             """)
         if reregister { reregistered = true }
+        let timedOut = requestID
         helper.recover(reregister: reregister)
-        finish(value, accepted: false)
+        // Recovery can report invalidation immediately and already finish this request.
+        if requestID == timedOut { finish(value, accepted: false) }
     }
 
     private func finish(_ value: Bool, accepted: Bool) {

@@ -152,6 +152,40 @@ extension SleepHelperCoreTests {
         XCTAssertEqual(idleCalls, 1)
     }
 
+    func testDeletionRetriesSettingsCleanupWithoutBlockingSleepOrAcceptingNewHolds() {
+        core.connectionOpened()
+        XCTAssertTrue(core.request(true, by: 1))
+        var attempts = 0
+        core.appWasDeleted {
+            attempts += 1
+            return attempts == 3
+        }
+        core.appWasDeleted { XCTFail("duplicate cleanup"); return true }
+        XCTAssertFalse(control.disabled)
+        XCTAssertFalse(core.request(true, by: 2))
+        runScheduled()
+        core.connectionClosed(1)
+        XCTAssertEqual(idleCalls, 0)
+        XCTAssertEqual(attempts, 2)
+        XCTAssertEqual(scheduled.map(\.delay), [10])
+        runScheduled()
+        XCTAssertEqual(attempts, 3)
+        XCTAssertEqual(idleCalls, 1)
+        XCTAssertTrue(scheduled.isEmpty)
+    }
+
+    func testShutdownCancelsPendingDeletionRetry() {
+        var attempts = 0
+        core.appWasDeleted {
+            attempts += 1
+            return false
+        }
+        core.terminate(attempts: 1, retryInterval: 1) { XCTAssertTrue($0) }
+        runScheduled()
+        XCTAssertEqual(attempts, 1)
+        XCTAssertTrue(scheduled.isEmpty)
+    }
+
     func testTheHelperStaysUntilSleepIsBackAfterTheAppWasDeleted() {
         core.connectionOpened()
         _ = core.request(true, by: 1)

@@ -14,7 +14,8 @@ enum SettingsWindowSize {
 /// macOS 14+ "Please use SettingsLink" runtime warning, so we own the window
 /// directly and drop the `showSettingsWindow:` selector entirely.
 @MainActor
-final class PreferencesWindowController {
+final class PreferencesWindowController: NSObject, NSWindowDelegate {
+    private let visibility = SettingsVisibility()
     private var window: NSWindow?
     private let onDockVisibilityChange: (Bool) -> Void
     private let maintenance: MaintenanceActions
@@ -27,12 +28,22 @@ final class PreferencesWindowController {
     func show() {
         let window = window ?? makeWindow()
         self.window = window
+        window.delegate = self
         FrontPresenter.show(window)
+        visibility.isVisible = window.occlusionState.contains(.visible)
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        visibility.isVisible = window?.occlusionState.contains(.visible) == true
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        visibility.isVisible = false
     }
 
     private func makeWindow() -> NSWindow {
         Self.makeWindow(content: PreferencesScene(
-            onDockVisibilityChange: onDockVisibilityChange, maintenance: maintenance
+            onDockVisibilityChange: onDockVisibilityChange, maintenance: maintenance, visibility: visibility
         ))
     }
 
@@ -55,4 +66,9 @@ final class PreferencesWindowController {
         window.center()
         return window
     }
+}
+
+@MainActor
+final class SettingsVisibility: ObservableObject {
+    @Published var isVisible = false
 }

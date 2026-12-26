@@ -70,7 +70,7 @@ struct DimConditions: Equatable {
 final class DisplayDimmer {
     /// Times when darkening makes no sense, and a dark display must be lit first.
     enum Blocker {
-        case displaysAsleep, macAsleep, otherUser
+        case displaysAsleep, macAsleep, otherUser, removal
         /// The lid is shut with no other screen in use (see `ShutLidDisplay`).
         case shutLid
     }
@@ -173,6 +173,12 @@ final class DisplayDimmer {
     func block(_ blocker: Blocker) {
         blockers.insert(blocker)
         refresh()
+        // A sleep or session switch can suspend the reveal timer before it hides the cover.
+        if isCovered {
+            reveal.cancel()
+            isCovered = false
+            cover.hide()
+        }
     }
 
     func unblock(_ blocker: Blocker) {
@@ -269,7 +275,7 @@ final class DisplayDimmer {
             return check.after(wait) { [weak self] in self?.dimIfIdle() }
         }
         goDark(sample)
-        if isDimmed { onDimmedWhenIdle() }
+        if isDimmed, shutLidMode != .keptUnlocked { onDimmedWhenIdle() }
     }
 
     /// How long until the linked devices could be idle too. Nobody sees a shut lid.

@@ -44,6 +44,27 @@ final class CoordinatedSettingsFileTests: XCTestCase {
         XCTAssertEqual(try SyncDocument(data: Data(contentsOf: settingsFile.url)), try second.get())
     }
 
+    func testReplacingOrReleasingAWatcherReleasesItsObservers() async throws {
+        weak var old: Events?
+        weak var latest: Events?
+        do {
+            let file = CoordinatedSettingsFile(file: settingsFile)
+            do {
+                let observer = Events()
+                old = observer
+                file.start(onChange: { observer.happened = true }, onAccountChange: { observer.happened = true })
+                _ = await exchange(file, document("x"))
+            }
+            XCTAssertNotNil(old)
+            let next = Events()
+            latest = next
+            file.start(onChange: { next.happened = true }, onAccountChange: { next.happened = true })
+            _ = await exchange(file, document("x"))
+            await waitUntil { old == nil }
+        }
+        await waitUntil { latest == nil }
+    }
+
     func testReportsProblems() async throws {
         try FileManager.default.removeItem(at: settingsFile.drive)
         let result = await exchange(CoordinatedSettingsFile(file: settingsFile), document("x"))
@@ -114,7 +135,17 @@ final class CoordinatedSettingsFileTests: XCTestCase {
         await waitUntil { macs[0].settings.appearanceMode == .light }
         XCTAssertEqual(macs[0].settings.sleepBelowBatteryPercent, 20)
 
-        // Both settle: the file stops changing.
+        try await assertFileStopsChanging()
+
+        // Deleted in Finder: made again, with nothing lost.
+        try remove(settingsFile.folder)
+        await waitUntil { FileManager.default.fileExists(atPath: self.settingsFile.url.path) }
+        XCTAssertEqual(macs.map(\.settings.appearanceMode), [.light, .light])
+        macs.forEach { $0.settings.syncWithICloud = false }
+        await waitUntil { macs.allSatisfy { $0.sync.status == .off } }
+    }
+
+    private func assertFileStopsChanging() async throws {
         try await Task.sleep(for: .seconds(0.7))
         let modified = try settingsFile.url.resourceValues(forKeys: [.contentModificationDateKey])
         try await Task.sleep(for: .seconds(1))
@@ -124,13 +155,6 @@ final class CoordinatedSettingsFileTests: XCTestCase {
             try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
             modified.contentModificationDate
         )
-
-        // Deleted in Finder: made again, with nothing lost.
-        try remove(settingsFile.folder)
-        await waitUntil { FileManager.default.fileExists(atPath: self.settingsFile.url.path) }
-        XCTAssertEqual(macs.map(\.settings.appearanceMode), [.light, .light])
-        macs.forEach { $0.settings.syncWithICloud = false }
-        await waitUntil { macs.allSatisfy { $0.sync.status == .off } }
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool, line: UInt = #line) async {

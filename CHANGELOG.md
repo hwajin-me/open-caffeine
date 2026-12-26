@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.10] - 2026-12-26
+
+- Added Settings › Maintenance for helper repair and uninstall.
+- Improved sleep, brightness and Screen Sharing recovery after crashes and interrupted removal.
+- Reduced Universal Control polling and redundant iCloud settings writes.
+- Preserved profile drafts when a profile changes on another Mac and kept feedback controls visible in smaller windows.
+
 ## [1.8.9] - 2026-12-26
 
 ### Added

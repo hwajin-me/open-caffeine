@@ -13,6 +13,15 @@ final class SessionStarterTests: XCTestCase {
         XCTAssertEqual(alert.titles, [])
     }
 
+    func testHotKeyCannotStartDuringRemovalButWorksAfterFailure() {
+        session.removalInProgress = true
+        XCTAssertFalse(starter.start(.forever))
+        XCTAssertEqual(assertion.acquireCount, 0)
+        XCTAssertTrue(alert.titles.isEmpty)
+        session.removalInProgress = false
+        XCTAssertTrue(starter.start(.forever))
+    }
+
     func testTellsTheUserWhenNothingStarted() {
         assertion.acquireError = NSError(domain: "test", code: 1)
         XCTAssertFalse(starter.start(.minutes(5)))

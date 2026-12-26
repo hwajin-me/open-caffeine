@@ -27,7 +27,7 @@ struct LinkMessage: Equatable {
     var idle: TimeInterval
 
     var data: Data {
-        let milliseconds = UInt32(min(max(idle, 0) * 1000, Double(UInt32.max)))
+        let milliseconds = idle.isNaN ? 0 : UInt32(min(max(idle, 0) * 1000, Double(UInt32.max)))
         let bytes = (0..<4).map { UInt8(truncatingIfNeeded: milliseconds >> (24 - 8 * UInt32($0))) }
         return Data(Self.magic + [kind.rawValue] + bytes)
     }
@@ -38,8 +38,9 @@ struct LinkMessage: Equatable {
     }
 
     init?(_ data: Data) {
+        guard data.count == Self.size else { return nil }
         let bytes = [UInt8](data)
-        guard bytes.count == Self.size, bytes.starts(with: Self.magic), let kind = Kind(rawValue: bytes[5])
+        guard bytes.starts(with: Self.magic), let kind = Kind(rawValue: bytes[5])
         else { return nil }
         self.kind = kind
         idle = Double(bytes[6...].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }) / 1000
@@ -71,6 +72,8 @@ final class LinkedUseMonitor {
     static let freshness: TimeInterval = 3
     /// How often to look at this Mac's own input for a dark Mac that wants to know.
     static let watchInterval: TimeInterval = 1
+    /// Stop watching a disconnected Mac without scanning its sockets every second.
+    static let watchLinkInterval: TimeInterval = 30
     /// The longest from one Mac's answer until the asking Mac goes dark: another device
     /// may not answer, and reading the traffic takes a while.
     static let askMemory: TimeInterval = 15
@@ -86,6 +89,7 @@ final class LinkedUseMonitor {
     private let watch: Rescheduler
     private let repeats: Rescheduler
 
+    private var askedPeers: Set<String> = []
     private var waiting: Set<String> = []
     private var isAsking = false
     /// Tells a late traffic reading that its question is over.
@@ -98,7 +102,9 @@ final class LinkedUseMonitor {
     private var linkedAt: TimeInterval?
     private var unlinkedAt: TimeInterval = -.infinity
     private var watchedSince: TimeInterval?
-    private var askedAt: TimeInterval = -.infinity
+    private var watchers: Set<String> = []
+    private var checkWatchersAt: TimeInterval = 0
+    private var askedAt: [String: TimeInterval] = [:]
 
     init(
         isEnabled: @escaping () -> Bool,
@@ -127,6 +133,13 @@ final class LinkedUseMonitor {
         guard !peers.isEmpty else { return lookWithoutLink(delay: delay) }
         linkedAt = clock()
         unlinkedAt = -.infinity
+        // Answers and traffic samples cover only the devices that were asked.
+        if peers != askedPeers {
+            askedPeers = peers
+            answeredAt = nil
+            lastTraffic = nil
+            isAsking = false
+        }
         if isAsking { return .pending }
         if let answeredAt, clock() - answeredAt < Self.freshness { return .idle(clock() - lastUse) }
         isAsking = true
@@ -143,14 +156,19 @@ final class LinkedUseMonitor {
     }
 
     func received(_ data: Data, from peer: String) {
-        guard let message = LinkMessage(data), isEnabled(), link.peers().contains(peer) else { return }
-        lastUse = max(lastUse, clock() - message.idle)
+        guard isEnabled(), let message = LinkMessage(data) else { return }
+        let peers = link.peers()
+        guard peers.contains(peer) else { return }
+        let now = clock()
+        lastUse = max(lastUse, now - message.idle)
         switch message.kind {
         case .ask:
-            askedAt = clock()
-            send(.answer, to: peer)
+            // A second Mac asking later must not hide input since the first Mac's answer.
+            askedAt = askedAt.filter { peers.contains($0.key) && now - $0.value < Self.askMemory }
+            askedAt[peer] = now
+            send(.answer, to: [peer])
         case .answer: break
-        case .watch: beginWatch()
+        case .watch: beginWatch(for: peer)
         case .used:
             answeredAt = nil  // an earlier answer is out of date
             onUse()
@@ -165,14 +183,16 @@ final class LinkedUseMonitor {
         repeats.cancel()
         question += 1
         isAsking = false
+        askedPeers = []
         waiting = []
         answeredAt = nil
         lastUse = -.infinity
         lastTraffic = nil
         linkedAt = nil
-        askedAt = -.infinity
+        askedAt = [:]
         unlinkedAt = -.infinity
         watchedSince = nil
+        watchers = []
     }
 
     /// A link may drop for a moment, so its end counts as use: the full delay from there.
@@ -183,6 +203,8 @@ final class LinkedUseMonitor {
             retry.cancel()
             question += 1
             isAsking = false
+            askedPeers = []
+            waiting = []
             answeredAt = nil
             if clock() - seen <= delay + Self.askMemory { unlinkedAt = clock() }
         }
@@ -191,7 +213,7 @@ final class LinkedUseMonitor {
 
     private func ask(triesLeft: Int) {
         guard triesLeft > 0 else { return readTraffic() }
-        waiting.forEach { send(.ask, to: $0) }
+        send(.ask, to: waiting)
         retry.after(Self.answerTime) { [weak self] in self?.ask(triesLeft: triesLeft - 1) }
     }
 
@@ -214,17 +236,30 @@ final class LinkedUseMonitor {
         answeredAt = clock()
     }
 
-    private func beginWatch() {
-        guard watchedSince == nil else { return }  // a repeat, or still no input since
-        // Since the answer that let the other Mac dim, so that nothing in between is missed.
-        watchedSince = clock() - askedAt < Self.askMemory ? askedAt : clock()
+    private func beginWatch(for peer: String) {
+        watchers.insert(peer)
+        let now = clock()
+        let asked = askedAt[peer] ?? -.infinity
+        let since = now - asked < Self.askMemory ? asked : now
+        if let watchedSince, watchedSince <= since { return }
+        watchedSince = since
+        checkWatchersAt = now + Self.watchLinkInterval
         checkOwnInput()
     }
 
     private func checkOwnInput() {
         guard let watchedSince else { return }
+        if clock() >= checkWatchersAt {
+            watchers.formIntersection(link.peers())
+            guard !watchers.isEmpty else {
+                self.watchedSince = nil
+                return
+            }
+            checkWatchersAt = clock() + Self.watchLinkInterval
+        }
         if clock() - ownIdle() > watchedSince {
             self.watchedSince = nil
+            watchers = []
             return tellPeers(.used, times: Self.tries)
         }
         watch.after(Self.watchInterval) { [weak self] in self?.checkOwnInput() }
@@ -232,12 +267,15 @@ final class LinkedUseMonitor {
 
     /// Messages can get lost, and hearing one twice does no harm.
     private func tellPeers(_ kind: LinkMessage.Kind, times: Int) {
-        guard times > 0 else { return }
-        link.peers().forEach { send(kind, to: $0) }
+        let peers = link.peers()
+        guard !peers.isEmpty else { return }
+        send(kind, to: peers)
+        guard times > 1 else { return }
         repeats.after(Self.answerTime) { [weak self] in self?.tellPeers(kind, times: times - 1) }
     }
 
-    private func send(_ kind: LinkMessage.Kind, to peer: String) {
-        link.send(LinkMessage(kind: kind, idle: ownIdle()).data, to: peer)
+    private func send(_ kind: LinkMessage.Kind, to peers: Set<String>) {
+        let data = LinkMessage(kind: kind, idle: ownIdle()).data
+        for peer in peers { link.send(data, to: peer) }
     }
 }

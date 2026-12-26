@@ -15,6 +15,9 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
     private let subject = PassthroughSubject<Void, Never>()
     private let manager = CLLocationManager()
     private var followsLocation = false
+    private var wantsLocation = false
+    private var watchesDisplays = false
+    private let screenChanges = Rescheduler(scheduleOnMainRunLoop)
     /// "Use Current Location" was asked for: the next fix, or `nil` on failure, goes there.
     private var pendingFix: [(ConditionContext.Coordinate?) -> Void] = []
 
@@ -35,13 +38,22 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
 
     var changes: AnyPublisher<Void, Never> { subject.eraseToAnyPublisher() }
 
-    func prepare(_ needs: ConditionNeeds) {
+    func prepare(_ needs: ConditionNeeds, preview: ConditionNeeds) {
         // The Wi-Fi name also needs Location access since macOS 14; only a location
         // condition needs the location itself.
         if !needs.isDisjoint(with: [.location, .network]), manager.authorizationStatus == .notDetermined {
             manager.requestWhenInUseAuthorization()
         }
-        let follow = needs.contains(.location)
+        let readings = needs.union(preview)
+        watchesDisplays = readings.contains(.displays)
+        if !watchesDisplays { screenChanges.cancel() }
+        wantsLocation = readings.contains(.location)
+        updateLocation()
+    }
+
+    private func updateLocation() {
+        // Opening the editor alone must never ask for access.
+        let follow = wantsLocation && locationAccess == .authorizedAlways
         guard follow != followsLocation else { return }
         followsLocation = follow
         if follow {
@@ -57,8 +69,8 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
         if needs.contains(.network) { context.network = Self.currentNetwork() }
         if needs.contains(.location) { context.coordinate = lastCoordinate }
         if needs.contains(.power) {
-            let battery = SystemBatteryProvider()
-            if battery.currentBattery().hasBattery { context.power = battery.currentPowerStatus() }
+            let snapshot = SystemBatteryProvider().snapshot()
+            if snapshot.hasBattery { context.power = snapshot.power }
         }
         if needs.contains(.processes) { context.processes = RunningProcesses.names() }
         if needs.contains(.displays) { context.externalDisplay = LidMonitor.externalDisplayInUse() }
@@ -84,7 +96,8 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
     /// A monitor may drop out for a moment (a dock resetting), so look again a moment
     /// later rather than switch profiles back and forth.
     @objc private func screensDidChange() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + ShutLidDisplay.settleTime) { [weak self] in
+        guard watchesDisplays else { return }
+        screenChanges.after(ShutLidDisplay.settleTime) { [weak self] in
             self?.subject.send()
         }
     }
@@ -101,6 +114,7 @@ extension SystemConditionSources: CLLocationManagerDelegate {
         let status = manager.authorizationStatus
         Task { @MainActor in
             self.locationAccess = status
+            self.updateLocation()
             self.subject.send()
         }
     }
@@ -111,7 +125,7 @@ extension SystemConditionSources: CLLocationManagerDelegate {
             latitude: last.coordinate.latitude, longitude: last.coordinate.longitude
         )
         Task { @MainActor in
-            self.lastCoordinate = coordinate
+            if self.followsLocation { self.lastCoordinate = coordinate }
             let waiting = self.pendingFix
             self.pendingFix = []
             waiting.forEach { $0(coordinate) }

@@ -47,7 +47,9 @@ struct ProfilesSettingsView: View {
                         isActive: engine.active == profile.id
                     ) {
                         Button("Edit…") { editing = .profile(profile) }
-                        Button("Duplicate") { engine.createProfile(named: copyName(of: profile), copying: profile.id) }
+                        Button("Duplicate") {
+                            engine.createProfile(named: engine.copyName(of: profile), copying: profile.id)
+                        }
                         Divider()
                         Button("Move Up") { engine.move(profile.id, by: -1) }.disabled(index == 0)
                         Button("Move Down") { engine.move(profile.id, by: 1) }
@@ -79,10 +81,12 @@ struct ProfilesSettingsView: View {
                     editing = .profile(profile)
                 }
             }
-            .disabled(!engine.canUseName(newName))
+            .disabled(!engine.canUseName(newName)
+                || newName.trimmingCharacters(in: .whitespacesAndNewlines).count > SyncProfiles.maxNameLength)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Starts with the settings in use now. Add conditions to have it used on its own.")
+            Text("Choose a unique name up to \(SyncProfiles.maxNameLength) characters. "
+                + "The profile starts with your current settings.")
         }
         .confirmationDialog(
             "Delete “\(deleting?.name ?? "")”?",
@@ -121,15 +125,6 @@ struct ProfilesSettingsView: View {
         return sync.devices.first { $0.id == id }?.name ?? "another Mac"
     }
 
-    private func copyName(of profile: Profile) -> String {
-        var number = 2
-        var name = "\(profile.name) copy"
-        while !engine.canUseName(name) {
-            name = "\(profile.name) copy \(number)"
-            number += 1
-        }
-        return name
-    }
 }
 
 /// What the editor sheet edits.
@@ -156,7 +151,11 @@ private struct ProfileListRow<Actions: View>: View {
             Image(systemName: isActive ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(isActive ? Color.accentColor : .secondary)
                 .accessibilityLabel(isActive ? "In use" : "Not in use")
-            SettingsLabel(name, subtitle: summary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).lineLimit(2)
+                Text(summary).font(.macSubheadline).foregroundStyle(.secondary).lineLimit(3)
+            }
+            .help(name + " — " + summary)
             Spacer()
             Menu {
                 actions
@@ -166,6 +165,7 @@ private struct ProfileListRow<Actions: View>: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .help(name == "Default" ? "Edit Default" : "Edit, duplicate, move or delete \(name)")
             .accessibilityLabel("Actions for \(name)")
         }
     }

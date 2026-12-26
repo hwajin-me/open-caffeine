@@ -9,7 +9,7 @@ struct MenuPanelView: View {
     let starter: SessionStarter
     @ObservedObject var settings: AppSettings
     /// Ticks only while the panel is open (see `PanelClock`).
-    @ObservedObject var clock: PanelClock
+    let clock: PanelClock
     /// Which control the keyboard is on.
     @ObservedObject var focus: MenuPanelFocus
     @ObservedObject var lidSleep: LidSleepController
@@ -115,20 +115,9 @@ struct MenuPanelView: View {
                 }
                 .modifier(focusTarget(.stayAwake, shape: Circle()))
                 .frame(width: Tokens.Panel.ring, height: Tokens.Panel.ring)
-                .background(ProgressRing(
-                    progress: session.state.progressShown(now: clock.now), size: Tokens.Panel.ring, lineWidth: 5
-                ))
+                .background(SessionRing(state: session.state, clock: clock))
 
-            Text(MenuPanelText.headline(
-                for: session.state, now: clock.now, hideSeconds: settings.hideCountdownSeconds
-            ))
-            .font(.macCountdown(28))
-            .frame(height: 36)
-            .padding(.top, 4)
-
-            Text(MenuPanelText.detail(for: session.state, now: clock.now))
-                .font(.macBody)
-                .foregroundStyle(Color.panelSecondary)
+            SessionReadout(state: session.state, hideSeconds: settings.hideCountdownSeconds, clock: clock)
         }
     }
 
@@ -267,5 +256,32 @@ struct MenuPanelView: View {
     private func footerButton(_ title: String, _ control: MenuPanelControl) -> some View {
         PanelTextButton(title: title) { activate(control) }
             .modifier(focusTarget(control, shape: PanelTextButton.shape))
+    }
+}
+
+// Only the ring and readout depend on the one-second clock.
+private struct SessionRing: View {
+    let state: SessionState
+    @ObservedObject var clock: PanelClock
+
+    var body: some View {
+        ProgressRing(progress: state.progressShown(now: clock.now), size: Tokens.Panel.ring, lineWidth: 5)
+    }
+}
+
+private struct SessionReadout: View {
+    let state: SessionState
+    let hideSeconds: Bool
+    @ObservedObject var clock: PanelClock
+
+    var body: some View {
+        Text(MenuPanelText.headline(for: state, now: clock.now, hideSeconds: hideSeconds))
+            .font(.macCountdown(28))
+            .frame(height: 36)
+            .padding(.top, 4)
+
+        Text(MenuPanelText.detail(for: state, now: clock.now))
+            .font(.macBody)
+            .foregroundStyle(Color.panelSecondary)
     }
 }

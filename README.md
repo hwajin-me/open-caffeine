@@ -101,11 +101,17 @@ duration under **Keep awake for**. During a timed session, click **+15 min** to 
 
 ## Uninstall
 
-- **In the app:** Settings › Updates › **Remove Open Caffeine…** ends the session, makes
+- **In the app:** Settings › Maintenance › **Remove Open Caffeine…** ends the session, makes
   sure your Mac can sleep again, removes the lid helper, the brightness agent, the login
   item and all settings on this Mac, and moves the app to the Trash. Settings shared
   through iCloud stay in iCloud Drive › Open Caffeine, since your other Macs use them;
   delete that folder yourself once no Mac needs it.
+- **If removal stops:** Wake or reconnect any dimmed displays and try again. If you no
+  longer have a display, **Remove Anyway** in the app discards its saved brightness
+  level. That display may stay dark. If the lid
+  helper needs attention, open **Settings › Maintenance** to allow or reinstall it.
+  Open Caffeine keeps your local settings while brightness, sleep, or system item
+  cleanup is pending. A session ended by removal stays stopped.
 - **Homebrew:** `brew uninstall --cask open-caffeine` removes the app, the lid helper,
   the brightness agent and the login item and keeps your settings; add `--zap` to remove those too. Upgrading and
   reinstalling keep everything, including the helper's approval. (Requires 1.4.0 or later.)
@@ -216,7 +222,7 @@ adding one forces a conscious choice: test it, or extract its logic and list the
 - [ ] While dark: open the lid → the displays light up.
 - [ ] MacBook, lid mode on, session running, lid shut, only a monitor in use: unplug it → the built-in display is off (no light at the edges) and the Mac keeps running; plug it in → it lights up.
 - [ ] Install an update during a session with the lid shut → the Mac stays awake and the session goes on with the right time left.
-- [ ] Settings › Updates › Remove Open Caffeine… → app in the Trash, no entry in Login Items, `pmset -g | grep SleepDisabled` is 0 or missing.
+- [ ] Settings › Maintenance › Remove Open Caffeine… → app in the Trash, no entry in Login Items, `pmset -g | grep SleepDisabled` is 0 or missing.
 - [ ] `brew upgrade`/`brew reinstall` keep the lid helper's approval; `brew uninstall` removes it; `--zap` also removes the settings.
 - [ ] While dark: press a brightness key → the displays light up and aren't left nearly black.
 - [ ] Custom duration prompt accepts minutes input.

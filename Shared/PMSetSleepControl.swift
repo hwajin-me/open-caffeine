@@ -96,7 +96,13 @@ final class PMSetSleepControl: SleepControlling {
         guard let output, !output.isEmpty else { return nil }
         for line in output.split(separator: "\n") {
             let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
-            if fields.first == "SleepDisabled" { return fields.dropFirst().first == "1" }
+            if fields.first == "SleepDisabled" {
+                switch fields.dropFirst().first {
+                case "1": return true
+                case "0": return false
+                default: return nil
+                }
+            }
         }
         return false
     }

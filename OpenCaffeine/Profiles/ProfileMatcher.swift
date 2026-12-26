@@ -21,13 +21,14 @@ struct ConditionContext: Equatable {
     }
 
     /// Equal but for the seconds.
-    func isSame(as other: ConditionContext) -> Bool {
-        var mine = self, theirs = other
-        mine.date = Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
-        theirs.date = Date(
-            timeIntervalSinceReferenceDate: (other.date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60
-        )
-        return mine == theirs
+    func isSame(as other: ConditionContext, includingTime: Bool = true) -> Bool {
+        if includingTime,
+           floor(date.timeIntervalSinceReferenceDate / 60) != floor(other.date.timeIntervalSinceReferenceDate / 60) {
+            return false
+        }
+        var mine = self
+        mine.date = other.date
+        return mine == other
     }
 }
 
@@ -41,23 +42,32 @@ struct ConditionNeeds: OptionSet, Hashable {
     static let processes = ConditionNeeds(rawValue: 1 << 3)
     static let displays = ConditionNeeds(rawValue: 1 << 4)
 
+    static let schedule = ConditionNeeds(rawValue: 1 << 5)
+
+    var requiresPolling: Bool { !isDisjoint(with: [.network, .power, .processes, .schedule]) }
+
     init(rawValue: Int) { self.rawValue = rawValue }
 
     init(_ profiles: [Profile]) {
-        var needs: ConditionNeeds = []
+        self = []
         for profile in profiles where profile.isEnabled {
-            for condition in profile.conditions {
-                switch condition.rule {
-                case .wifi: needs.insert(.network)
-                case .location: needs.insert(.location)
-                case .power: needs.insert(.power)
-                case .process: needs.insert(.processes)
-                case .externalDisplay: needs.insert(.displays)
-                case .device, .schedule, .focus, .unknown: break
-                }
+            formUnion(ConditionNeeds(conditions: profile.conditions))
+        }
+    }
+
+    init(conditions: [ProfileCondition]) {
+        self = []
+        for condition in conditions {
+            switch condition.rule {
+            case .wifi: insert(.network)
+            case .location: insert(.location)
+            case .power: insert(.power)
+            case .process: insert(.processes)
+            case .externalDisplay: insert(.displays)
+            case .schedule: insert(.schedule)
+            case .device, .focus, .unknown: break
             }
         }
-        self = needs
     }
 }
 

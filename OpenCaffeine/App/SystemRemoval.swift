@@ -13,8 +13,14 @@ final class SystemRemoval: RemovalActions {
 
     /// What only the running app can do; the command-line mode has no session.
     var endRunningSession: () -> Void = {}
+    var resumeAfterFailure: () -> Void = {}
+    private var confirmUnavailableDisplays: () -> Bool = { false }
 
-    private let helper = LidSleepHelperClient()
+    private let helper: LidSleepHelperClient = {
+        let client = LidSleepHelperClient()
+        client.isRemoving = true
+        return client
+    }()
     private let bundleID = Bundle.main.bundleIdentifier ?? "com.opencaffeine.OpenCaffeine"
 
     /// Runs `mode` without any UI and returns the exit status. 0 also when there was
@@ -27,12 +33,9 @@ final class SystemRemoval: RemovalActions {
         switch AppRemoval(actions: SystemRemoval(), wait: spin).run(scope) {
         case .done(let problems):
             problems.forEach { print("Open Caffeine: not removed: \($0)") }
-            return 0
-        case .appStillRunning:
-            print("Open Caffeine is still running. Quit it and try again.")
-        case .sleepStillDisabled:
-            print("Your Mac's sleep is still turned off. Restart your Mac and try again, "
-                + "or run: sudo pmset -a disablesleep 0")
+            return problems.isEmpty ? 0 : 1
+        case let failure:
+            print(failure.recoveryMessage)
         }
         return 1
     }
@@ -43,26 +46,27 @@ final class SystemRemoval: RemovalActions {
     ///   another copy may be by now.
     @MainActor
     static func removeFromApp(_ actions: SystemRemoval, ownBundle: @escaping () -> URL?) {
-        switch AppRemoval(actions: actions, wait: spin).run(.everything) {
-        case .appStillRunning:
-            RemovalPrompt.show("Open Caffeine wasn't removed", "Another copy of it is still running. Quit it first.")
-        case .sleepStillDisabled:
-            RemovalPrompt.show(
-                "Open Caffeine wasn't removed",
-                "Your Mac's sleep couldn't be turned back on yet. Restart your Mac and try again."
-            )
+        actions.confirmUnavailableDisplays = { RemovalPrompt.confirmUnavailableDisplays() }
+        let outcome = RemovalPrompt.showProgress {
+            AppRemoval(actions: actions, wait: spin).run(.everything)
+        }
+        switch outcome {
         case .done(let problems):
-            do {
-                if let bundle = ownBundle() {
+            var leftovers = problems
+            if let bundle = ownBundle() {
+                do {
                     try FileManager.default.trashItem(at: bundle, resultingItemURL: nil)
+                } catch {
+                    leftovers.append("Move \(bundle.path) to the Trash. \(error.localizedDescription)")
                 }
-                if !problems.isEmpty {
-                    RemovalPrompt.show("Open Caffeine was removed, except for:", problems.joined(separator: "\n"))
-                }
-            } catch {
-                RemovalPrompt.show("Almost done", "Drag Open Caffeine from your Applications folder to the Trash.")
             }
-            exit(0)  // not `terminate`, which would write settings again
+            if !leftovers.isEmpty {
+                RemovalPrompt.show("Some items remain on this Mac", leftovers.joined(separator: "\n\n"))
+            }
+            exit(0)  // Normal termination would write settings again.
+        case let failure:
+            if failure != .appStillRunning { actions.resumeAfterFailure() }
+            RemovalPrompt.show("Open Caffeine wasn't removed", failure.recoveryMessage)
         }
     }
 
@@ -92,6 +96,13 @@ final class SystemRemoval: RemovalActions {
 
     func endSession() { endRunningSession() }
 
+    func canFinishBrightnessRecovery() -> Bool {
+        AppRemoval.canLeaveDisplays(
+            journal: BrightnessJournalFile(url: AppFiles.brightnessJournal),
+            control: DisplayServicesBrightness(), confirm: confirmUnavailableDisplays
+        )
+    }
+
     func restoreBrightness() {
         // The agent does the same as soon as the app is gone; this also works without one.
         let restorer = BrightnessRestorer(
@@ -102,6 +113,7 @@ final class SystemRemoval: RemovalActions {
         restorer.start()
         let end = Date(timeIntervalSinceNow: 8)
         while restorer.isActive, Date() < end { Self.spin(for: 0.1) }
+        restorer.cancel()
     }
 
     var sleepMayBeDisabled: Bool { FileManager.default.fileExists(atPath: LidSleepHelper.marker.path) }
@@ -112,28 +124,27 @@ final class SystemRemoval: RemovalActions {
     }
 
     func unregisterHelper() throws {
-        forgetLoggedOutSetting()
-        // Only the helper can put Screen Sharing's relock back. Keep it registered (it stays
-        // running while it owns the change, and tries again when it sees the app gone)
-        // rather than leave the Mac never relocking.
-        if FileManager.default.fileExists(atPath: LidSleepHelper.noRelockOwned.path) {
+        // The helper may still own Screen Sharing's relock or a logged-out sleep hold.
+        // Recheck its files even after a reply. A stale helper can fail silently.
+        var confirmed: Bool? = true
+        if helperSettingsExist && helper.isApproved {
+            confirmed = nil
+            helper.forgetLoggedOutUsers { confirmed = $0 }
+            let end = Date(timeIntervalSinceNow: 5)
+            while confirmed == nil, Date() < end { Self.spin(for: 0.1) }
+        }
+        guard confirmed == true, !helperSettingsExist, !sleepMayBeDisabled else {
             throw CocoaError(.fileWriteNoPermission, userInfo: [
-                NSLocalizedDescriptionKey: "Screen Sharing's lock setting couldn't be put back yet, so the helper "
-                    + "stays. Restart your Mac and remove Open Caffeine again.",
+                NSLocalizedDescriptionKey: "Sleep or Screen Sharing settings still need the lid helper. "
+                    + "Allow it in System Settings › General › Login Items, or reinstall it in Settings › Maintenance.",
             ])
         }
         try helper.unregister()
     }
 
-    /// Only the helper may change its files, or put Screen Sharing's relock back, so before it goes.
-    private func forgetLoggedOutSetting() {
-        let isSaved = [LidSleepHelper.loggedOutUsers, LidSleepHelper.noRelockUsers, LidSleepHelper.noRelockOwned]
+    private var helperSettingsExist: Bool {
+        [LidSleepHelper.loggedOutUsers, LidSleepHelper.noRelockUsers, LidSleepHelper.noRelockOwned]
             .contains { FileManager.default.fileExists(atPath: $0.path) }
-        guard helper.isApproved, isSaved else { return }
-        var answered = false
-        helper.forgetLoggedOutUsers { _ in answered = true }
-        let end = Date(timeIntervalSinceNow: 5)
-        while !answered, Date() < end { Self.spin(for: 0.1) }
     }
 
     func unregisterLoginItem() throws {
@@ -178,23 +189,93 @@ final class SystemRemoval: RemovalActions {
     }
 }
 
+private extension AppRemoval.Outcome {
+    var recoveryMessage: String {
+        switch self {
+        case .appStillRunning: "Another copy of Open Caffeine is still running. Quit it and try again."
+        case .sleepStillDisabled: "Mac sleep hasn't been restored yet. Restart your Mac and try again."
+        case .brightnessPending:
+            "Brightness recovery is still pending. Wake or reconnect your displays, then try again. "
+                + "Open Caffeine kept the brightness guard and saved levels."
+        case .incomplete(let problems):
+            problems.joined(separator: "\n") + "\n\nYour settings are still here. Try removing Open Caffeine again."
+        case .done: ""
+        }
+    }
+}
+
 /// The questions and answers around "Remove Open Caffeine…".
 @MainActor
 enum RemovalPrompt {
+    /// Avoid a flash on a quick removal. The bounded waits pump this run loop.
+    static func showProgress(_ work: () -> AppRemoval.Outcome) -> AppRemoval.Outcome {
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 86),
+            styleMask: [.titled], backing: .buffered, defer: true
+        )
+        panel.title = "Removing Open Caffeine"
+        panel.isReleasedWhenClosed = false
+        let spinner = NSProgressIndicator(frame: NSRect(x: 20, y: 27, width: 32, height: 32))
+        spinner.style = .spinning
+        let label = NSTextField(wrappingLabelWithString: "Restoring system settings and removing local items…")
+        label.frame = NSRect(x: 68, y: 20, width: 270, height: 44)
+        panel.contentView?.addSubview(spinner)
+        panel.contentView?.addSubview(label)
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                panel.center()
+                panel.orderFront(nil)
+                spinner.startAnimation(nil)
+            }
+        }
+        defer {
+            timer.invalidate()
+            spinner.stopAnimation(nil)
+            panel.close()
+        }
+        return work()
+    }
+
+    static func confirmUnavailableDisplays() -> Bool {
+        FrontPresenter.runModal(unavailableDisplaysAlert()) == .alertSecondButtonReturn
+    }
+
+    static func unavailableDisplaysAlert() -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Some displays are unavailable"
+        alert.informativeText = """
+        Wake or reconnect them before removing Open Caffeine to restore brightness. \
+        If you no longer have them, you can remove the app now. Their saved brightness levels \
+        will be deleted and those displays may stay dark.
+        """
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: "Remove Anyway").hasDestructiveAction = true
+        return alert
+    }
+
+    static func waitForHelper() {
+        show("The lid helper is installing", "Wait for installation to finish, then try removing Open Caffeine again.")
+    }
+
     static func confirm() -> Bool {
+        FrontPresenter.runModal(confirmation()) == .alertSecondButtonReturn
+    }
+
+    static func confirmation() -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Remove Open Caffeine from this Mac?"
         alert.informativeText = """
-        This ends any running session, removes the lid helper, the login item and all settings on this Mac, \
-        and moves the app to the Trash.
+        This ends your session, restores sleep and display brightness, and moves the app to the Trash. \
+        It removes the lid helper, brightness guard, login item and settings on this Mac.
 
         Your other Macs are not affected. If you share settings through iCloud, that copy stays in \
         iCloud Drive › Open Caffeine.
         """
-        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
-        return FrontPresenter.runModal(alert) == .alertFirstButtonReturn
+        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
+        return alert
     }
 
     static func show(_ title: String, _ message: String) {
@@ -267,21 +348,24 @@ enum TrashPrompt {
     enum Choice { case removeCompletely, putBack, later }
 
     static func ask(canPutBack: Bool) -> Choice {
+        switch FrontPresenter.runModal(confirmation(canPutBack: canPutBack)) {
+        case .alertSecondButtonReturn: return .removeCompletely
+        case .alertThirdButtonReturn where canPutBack: return .putBack
+        default: return .later
+        }
+    }
+
+    static func confirmation(canPutBack: Bool) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = canPutBack ? "Open Caffeine is in the Trash" : "Open Caffeine was deleted"
         alert.informativeText = """
-        Deleting the app this way leaves its lid helper, which runs as root, its login item and its settings \
-        on this Mac. Remove Completely takes all of that away too, and puts Mac sleep and Screen Sharing back \
-        as they were.
+        Remove Completely also removes the lid helper, brightness guard, login item and settings on \
+        this Mac. It restores sleep, brightness and Screen Sharing settings. Your iCloud copy stays in place.
         """
+        alert.addButton(withTitle: "Not Now").keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: "Remove Completely").hasDestructiveAction = true
         if canPutBack { alert.addButton(withTitle: "Put Back") }
-        alert.addButton(withTitle: "Not Now").keyEquivalent = "\u{1b}"
-        switch FrontPresenter.runModal(alert) {
-        case .alertFirstButtonReturn: return .removeCompletely
-        case .alertSecondButtonReturn where canPutBack: return .putBack
-        default: return .later
-        }
+        return alert
     }
 }

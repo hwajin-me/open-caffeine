@@ -112,6 +112,58 @@ final class ProfileEngineTests: XCTestCase {
         engine.delete(profile.id)  // gone already
     }
 
+    func testDeviceOnlyProfileDoesNotNeedPeriodicReads() throws {
+        var profile = try makeAgentsProfile()
+        profile.conditions = [ProfileCondition(rule: .device(ids: [engine.device]))]
+        engine.update(profile)
+        XCTAssertEqual(engine.active, profile.id)
+        XCTAssertFalse(ticker.isRunning)
+        profile.conditions.append(ProfileCondition(rule: .process(names: ["claude"])))
+        engine.update(profile)
+        XCTAssertTrue(ticker.isRunning)
+    }
+
+    func testPinnedProfileSuspendsScansUntilAnEditorNeedsThem() throws {
+        let profile = try makeAgentsProfile()
+        engine.select(.fixed(profile.id))
+        XCTAssertFalse(ticker.isRunning)
+        XCTAssertEqual(conditions.prepared.last, [])
+        conditions.processes = ["claude"]
+        let reads = conditions.reads.count
+        engine.previewConditions([.processes])
+        engine.previewConditions([.processes])
+        XCTAssertEqual(conditions.reads.count, reads + 1)
+        XCTAssertTrue(ticker.isRunning)
+        XCTAssertTrue(engine.context.processes.contains("claude"))
+        XCTAssertEqual(engine.active, profile.id)
+        engine.previewConditions([])
+        XCTAssertFalse(ticker.isRunning)
+        XCTAssertTrue(engine.context.processes.isEmpty)
+        engine.select(.automatic)
+        XCTAssertTrue(ticker.isRunning, "The active ID stayed the same, but matching resumes")
+        XCTAssertEqual(engine.active, profile.id)
+    }
+
+    func testOnlyScheduledRulesNeedTimeChanges() {
+        engine.previewConditions([.schedule])
+        XCTAssertTrue(ticker.isRunning)
+        let oldTime = engine.context.date
+        conditions.date.addTimeInterval(120)
+        ticker.fire()
+        XCTAssertNotEqual(oldTime, engine.context.date)
+        engine.previewConditions([.displays, .location])
+        XCTAssertFalse(ticker.isRunning)
+    }
+
+    func testRemoteDeletionOfPinnedProfileReturnsToAutomatic() throws {
+        let profile = try makeAgentsProfile()
+        engine.select(.fixed(profile.id))
+        settings.profileLibrary = ProfileLibrary(defaultSettings: ProfileSettings()).text
+        engine.settingsDidChange()
+        XCTAssertEqual(engine.active, ProfileIDs.defaultID)
+        XCTAssertEqual(engine.selection, .automatic)
+    }
+
     func testFocusAndOtherChangesAreHeard() throws {
         let id = try XCTUnwrap(engine.createProfile(named: "Focused"))
         var profile = try XCTUnwrap(engine.library.profiles.first { $0.id == id })
@@ -159,6 +211,18 @@ final class ProfileEngineTests: XCTestCase {
         XCTAssertEqual(made.conditions.map(\.rule), original.conditions.map(\.rule))
         XCTAssertNotEqual(made.conditions.map(\.id), original.conditions.map(\.id))
         XCTAssertEqual(made.settings.dimDelaySeconds, 45)
+    }
+
+    func testDuplicateReservesSpaceForEachSuffix() throws {
+        let name = String(repeating: "☕️", count: SyncProfiles.maxNameLength)
+        XCTAssertNotNil(engine.createProfile(named: name))
+        let profile = try XCTUnwrap(engine.library.profiles.first)
+        for suffix in [" copy", " copy 2", " copy 3"] {
+            let copy = engine.copyName(of: profile)
+            XCTAssertTrue(copy.hasSuffix(suffix))
+            XCTAssertEqual(copy.count, SyncProfiles.maxNameLength)
+            XCTAssertNotNil(engine.createProfile(named: copy, copying: profile.id))
+        }
     }
 
     func testDefaultSettings() {
@@ -227,5 +291,44 @@ final class AppSettingsProfileTests: XCTestCase {
         XCTAssertTrue(settings.keepUnlockedWithLidClosed)
         settings.profileSettings = wanted
         XCTAssertEqual(settings.defaultDuration, .minutes(30))
+    }
+}
+
+// MARK: Editor conflicts
+
+extension ProfileEngineTests {
+    func testAnOpenDraftCanBeSavedSeparatelyAfterAChangeOrDeletion() throws {
+        let original = try makeAgentsProfile()
+        XCTAssertFalse(engine.hasChanged(since: original))
+        var remote = original
+        remote.name = "Remote"
+        engine.update(remote)
+        XCTAssertTrue(engine.hasChanged(since: original))
+        var draft = original
+        draft.settings.dimDelaySeconds = 37
+        engine.saveCopy(of: draft)
+        XCTAssertEqual(engine.library.profiles.first, remote)
+        engine.delete(original.id)
+        XCTAssertTrue(engine.hasChanged(since: original))
+        engine.saveCopy(of: draft)
+        XCTAssertEqual(engine.library.profiles.map(\.name), ["Agents copy", "Agents copy 2"])
+        for saved in engine.library.profiles {
+            XCTAssertNotEqual(saved.id, original.id)
+            XCTAssertEqual(saved.settings.dimDelaySeconds, 37)
+            XCTAssertEqual(saved.conditions.map(\.rule), original.conditions.map(\.rule))
+            XCTAssertNotEqual(saved.conditions.map(\.id), original.conditions.map(\.id))
+        }
+    }
+
+    func testOpenDefaultDraftDetectsASettingsChange() {
+        let draft = Profile(id: ProfileIDs.defaultID, name: "Default", settings: engine.library.defaultSettings)
+        XCTAssertFalse(engine.hasChanged(since: draft))
+        var changed = draft.settings
+        changed.keepDisplayAwake.toggle()
+        engine.updateDefault(changed)
+        XCTAssertTrue(engine.hasChanged(since: draft))
+        engine.saveCopy(of: draft)
+        XCTAssertEqual(engine.library.defaultSettings, changed)
+        XCTAssertEqual(engine.library.profiles.first?.settings, draft.settings)
     }
 }

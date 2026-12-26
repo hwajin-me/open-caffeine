@@ -7,6 +7,8 @@ final class Rescheduler {
 
     private let schedule: Scheduler
     private var generation = 0
+    /// The scheduler may keep its timer for a long time. Release cancelled captures now.
+    private var pending: (() -> Void)?
 
     init(_ schedule: @escaping Scheduler) {
         self.schedule = schedule
@@ -14,12 +16,17 @@ final class Rescheduler {
 
     func after(_ delay: TimeInterval, _ work: @escaping () -> Void) {
         cancel()
+        pending = work
         schedule(delay) { [weak self, generation] in
-            if self?.generation == generation { work() }
+            guard let self, self.generation == generation else { return }
+            let work = pending
+            pending = nil
+            work?()
         }
     }
 
     func cancel() {
         generation += 1
+        pending = nil
     }
 }

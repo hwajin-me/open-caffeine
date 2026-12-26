@@ -38,7 +38,9 @@ struct SyncState: Codable, Equatable {
     /// Notes the settings that were changed on this Mac since the last call.
     mutating func recordLocalChanges(_ settings: [SyncedSetting], now: Date) {
         for setting in settings {
-            guard let current = setting.current, current != baselines[setting.key] else { continue }
+            let raw = setting.read()
+            guard raw != baselines[setting.key], let current = setting.validated(raw),
+                  current != baselines[setting.key] else { continue }
             let key = setting.key
             document.entries[key] = SyncEntry.change(to: current, from: document.entries[key], origin: origin, now: now)
             baselines[setting.key] = current
@@ -72,15 +74,16 @@ struct SyncState: Codable, Equatable {
         document = remote.merged(with: document)
         for setting in settings {
             let key = setting.key
+            var local = setting.read()
             if let value = document.entries[key]?.value {
-                if let new = setting.validated(value), new != setting.read() {
-                    if setting.write(new) { adopted.applied[setting.key] = new } else { adopted.refused = true }
+                if value != local, let new = setting.validated(value), new != local {
+                    if setting.write(new) { adopted.applied[key] = new } else { adopted.refused = true }
+                    local = setting.read()  // a value that didn't stick isn't a new local edit
                 }
-            } else if let current = setting.current, setting.isCustomized() {
+            } else if setting.isCustomized(), let current = setting.validated(local) {
                 offer(key, current, now: now)
             }
-            // Read back, so a value that didn't stick isn't taken for a change here.
-            baselines[setting.key] = setting.read()
+            baselines[key] = local
         }
         return adopted
     }

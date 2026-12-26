@@ -159,4 +159,18 @@ final class ScreenShareRelockTests: XCTestCase {
         XCTAssertNil(preference.value)
         XCTAssertFalse(relock.isOn)
     }
+
+    func testFailedMarkerRemovalKeepsCleanupPendingWithoutRepeatingThePreferenceWrite() throws {
+        let relock = make()
+        XCTAssertTrue(relock.set(true, for: 501))
+        try FileManager.default.removeItem(at: users)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        XCTAssertFalse(relock.forgetEveryone())
+        XCTAssertTrue(relock.isOwned)
+        XCTAssertNil(preference.value)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        XCTAssertTrue(relock.forgetEveryone())
+        XCTAssertFalse(relock.isOwned)
+        XCTAssertEqual(preference.writes.count, 2)
+    }
 }

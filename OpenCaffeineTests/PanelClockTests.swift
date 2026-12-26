@@ -48,6 +48,16 @@ final class PanelClockTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(clock.timer).tolerance, 0.1, accuracy: 0.001)
     }
 
+    func testReleasingClockInvalidatesItsRunLoopTimer() throws {
+        var clock: PanelClock? = makeClock()
+        let released = { [weak clock] in clock == nil }
+        clock?.start()
+        let timer = try XCTUnwrap(clock?.timer)
+        clock = nil
+        XCTAssertTrue(released())
+        XCTAssertFalse(timer.isValid)
+    }
+
     func testTickRefreshesNow() {
         let clock = makeClock()
         date.advance(by: 1)
@@ -97,5 +107,41 @@ final class PanelClockTests: XCTestCase {
         clock.stop()
         clock.hasCountdown = true
         XCTAssertFalse(clock.isRunning, "the panel is closed")
+    }
+}
+
+final class ReschedulerTests: XCTestCase {
+    func testReplacementAndCancellationReleaseCapturedObjectsBeforeTheDeadline() {
+        let time = ManualTime()
+        let queue = Rescheduler(time.schedule)
+        weak var replaced: NSObject?
+        weak var cancelled: NSObject?
+        do {
+            let first = NSObject()
+            replaced = first
+            queue.after(1800) { XCTFail(String(describing: first)) }
+        }
+        XCTAssertNotNil(replaced)
+        do {
+            let second = NSObject()
+            cancelled = second
+            queue.after(1800) { XCTFail(String(describing: second)) }
+        }
+        XCTAssertNil(replaced)
+        queue.cancel()
+        XCTAssertNil(cancelled)
+        time.advance(by: 1800)
+    }
+
+    func testRunningWorkCanScheduleItsSuccessor() {
+        let time = ManualTime()
+        let queue = Rescheduler(time.schedule)
+        var count = 0
+        queue.after(1) {
+            count += 1
+            queue.after(1) { count += 1 }
+        }
+        time.advance(by: 3)
+        XCTAssertEqual(count, 2)
     }
 }

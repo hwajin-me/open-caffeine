@@ -15,6 +15,8 @@ final class CaffeineSession: ObservableObject {
     @Published private(set) var state: SessionState = .idle
     /// Counts the starts, so something asked for during one session can tell it from the next.
     private(set) var starts = 0
+    /// The removal wait pumps the run loop, including global hot keys.
+    var removalInProgress = false
 
     private let assertion: SleepAssertionProviding
     private let clock: () -> Date

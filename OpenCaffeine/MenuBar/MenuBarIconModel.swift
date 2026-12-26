@@ -50,7 +50,7 @@ enum MenuBarIconModel {
     /// already shows the new second or minute.
     static let boundaryLeeway: TimeInterval = 0.05
 
-    /// `nil` when the title can't change (inactive, countdown off, or Forever).
+    /// With a hidden countdown, only VoiceOver needs a minute tick for the spoken value.
     /// Refreshes line up with the moments `CountdownFormatter` changes its text:
     /// with seconds shown it rounds to the nearest second, so half-way between two
     /// seconds; with seconds hidden it rounds up, so on each whole minute. Firing
@@ -59,10 +59,11 @@ enum MenuBarIconModel {
         isActive: Bool,
         showCountdown: Bool,
         hideSeconds: Bool,
-        remaining: TimeInterval?
+        remaining: TimeInterval?,
+        voiceOver: Bool = false
     ) -> RefreshSchedule? {
-        guard isActive, showCountdown, let remaining else { return nil }
-        if hideSeconds {
+        guard isActive, showCountdown || voiceOver, let remaining else { return nil }
+        if hideSeconds || !showCountdown {
             // On a whole minute the text was only just reached; it lasts a full minute.
             let untilMinute = remaining.truncatingRemainder(dividingBy: 60)
             let delay = (untilMinute > 0 ? untilMinute : 60) + boundaryLeeway

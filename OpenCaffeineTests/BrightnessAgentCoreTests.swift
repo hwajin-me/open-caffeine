@@ -164,6 +164,7 @@ final class BrightnessAgentCoreTests: XCTestCase {
         core.terminate { result = $0 }
         XCTAssertEqual(displays.level("a"), 0.8)
         XCTAssertEqual(result, false)
+        core.displaysDidChange()  // a late notification must not start a pass that drops the journal
         time.advance(by: 5)
         XCTAssertEqual(journal.stored?.displays, [entry("a", 0.8)])
         XCTAssertFalse(arm([entry("a", 0.8)]), "takes nothing on any more")

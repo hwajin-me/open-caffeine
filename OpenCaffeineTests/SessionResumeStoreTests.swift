@@ -49,6 +49,23 @@ final class SessionResumeStoreTests: XCTestCase {
         }
     }
 
+    func testLaterIdleSaveClearsAPreviousSession() {
+        store().save(ResumableSession(duration: .forever, elapsed: 1))
+        store().save(nil)
+        XCTAssertNil(store().take())
+    }
+
+    func testInvalidResumeDataIsConsumedWithoutStartingASession() throws {
+        store().save(ResumableSession(duration: .forever, elapsed: -1))
+        XCTAssertNil(store().take())
+        store().save(ResumableSession(duration: .custom(seconds: .greatestFiniteMagnitude), elapsed: 0))
+        XCTAssertNil(store().take())
+        let file = folder.appending(path: "x/resume.json")
+        try Data(repeating: 32, count: 4097).write(to: file)
+        XCTAssertNil(store().take())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     func testNothingToSaveOrRead() throws {
         store().save(nil)
         XCTAssertNil(store().take())

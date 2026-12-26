@@ -24,6 +24,8 @@ final class PanelClock: ObservableObject {
         self.now = currentDate()
     }
 
+    deinit { timer?.invalidate() }
+
     var isRunning: Bool { timer != nil }
 
     /// Starts ticking. Also refreshes `now` right away, so a panel that was hidden
@@ -52,6 +54,7 @@ final class PanelClock: ObservableObject {
     }
 
     func tick() {
-        now = currentDate()
+        let instant = currentDate()
+        if now != instant { now = instant }
     }
 }

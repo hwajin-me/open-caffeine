@@ -129,6 +129,7 @@ final class BrightnessAgentCore {
 
     /// A display may be back whose entry is still waiting.
     func displaysDidChange() {
+        guard !isTerminating else { return }
         restorer.displaysDidChange()
         if lease == nil, !isStarting { restore() }
     }

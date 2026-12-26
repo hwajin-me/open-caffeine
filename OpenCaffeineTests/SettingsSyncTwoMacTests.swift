@@ -185,6 +185,31 @@ final class SettingsSyncTwoMacTests: SimulatedMacTestCase {
         XCTAssertTrue(second.sync.cameFromAnotherMac(key))
         second.settings.sleepBelowBatteryPercent = 25
         XCTAssertFalse(second.sync.cameFromAnotherMac(key))
+        second.sync.refresh()
+        second.edit { $0.settings.sleepBelowBatteryPercent = 20 }
+        XCTAssertFalse(second.sync.cameFromAnotherMac(key), "Returning to a previous value is a local edit")
+    }
+
+    func testTwoRemoteLimitsInARowReplaceThePreviousOne() throws {
+        let (first, second) = try makeSyncedPair()
+        for limit in [15, 30] {
+            first.edit { $0.settings.sleepBelowBatteryPercent = limit }
+            try settle(first, second)
+            XCTAssertEqual(second.settings.sleepBelowBatteryPercent, limit)
+            XCTAssertTrue(second.sync.cameFromAnotherMac("sleepBelowBatteryPercent"))
+        }
+        second.edit { $0.settings.sleepBelowBatteryPercent = 15 }
+        XCTAssertFalse(second.sync.cameFromAnotherMac("sleepBelowBatteryPercent"))
+    }
+
+    func testTurningSyncOffForgetsRemoteBatteryLimit() throws {
+        let key = "sleepBelowBatteryPercent"
+        let (first, second) = try makeSyncedPair()
+        first.edit { $0.settings.sleepBelowBatteryPercent = 20 }
+        try settle(first, second)
+        XCTAssertTrue(second.sync.cameFromAnotherMac(key))
+        second.turnOff()
+        XCTAssertFalse(second.sync.cameFromAnotherMac(key))
     }
 
     func testSettingsThatBelongToOneMacStayThere() throws {

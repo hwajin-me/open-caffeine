@@ -11,10 +11,13 @@ struct SystemBatteryProvider: PowerStatusProviding {
         BatterySnapshotParser.parse(Self.descriptions(in: IOPSCopyPowerSourcesInfo()?.takeRetainedValue()))
     }
 
-    func currentPowerStatus() -> PowerStatus {
+    func currentPowerStatus() -> PowerStatus { snapshot().power }
+
+    /// Use the same IOKit sample for presence, charge and power source.
+    func snapshot() -> (power: PowerStatus, hasBattery: Bool) {
         let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue()
         let type = snapshot.flatMap { IOPSGetProvidingPowerSourceType($0)?.takeUnretainedValue() as String? }
-        return BatterySnapshotParser.powerStatus(providingType: type, descriptions: Self.descriptions(in: snapshot))
+        return BatterySnapshotParser.snapshot(providingType: type, descriptions: Self.descriptions(in: snapshot))
     }
 
     private static func descriptions(in snapshot: CFTypeRef?) -> [[String: AnyObject]] {

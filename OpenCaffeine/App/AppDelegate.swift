@@ -82,18 +82,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private var wakeObservers: Set<AnyCancellable> = []
     /// Read at launch, not assumed: the app may start in a session switched away from.
-    private var isConsoleUser = AppDelegate.sessionIsOnConsole()
+    private var isConsoleUser = PMSetDisplaySleeper.sessionIsOnConsole()
     private let resumeStore = SessionResumeStore.live()
     /// Sparkle is quitting the app to replace it; see `updateWillRelaunch()`.
     private var isRelaunching = false
     private lazy var approvalPoller = ApprovalPoller(
         isWaiting: { [unowned self] in self.lidSleep.state.needsRechecking },
         recheck: { [unowned self] in self.refreshLidMode() },
-        schedule: { delay, work in
-            let timer = Timer(timeInterval: delay, repeats: false) { _ in work() }
-            timer.tolerance = delay / 3
-            RunLoop.main.add(timer, forMode: .common)
-        }
+        schedule: scheduleOnMainRunLoop
     )
     private var lidObservers: Set<AnyCancellable> = []
     private var sessionObservers: Set<AnyCancellable> = []
@@ -115,7 +111,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var trashWatch = BundleTrashWatch(
         locate: { [trashedApp] in trashedApp.currentPath() },
         schedule: { delay, work in scheduleOnMainRunLoop(after: delay) { MainActor.assumeIsolated { work() } } },
-        canAsk: { NSApp.modalWindow == nil && RunLoop.current.currentMode != .eventTracking },
+        canAsk: { [weak self] in
+            self?.session.removalInProgress == false && self?.isRelaunching == false
+                && NSApp.modalWindow == nil && RunLoop.current.currentMode != .eventTracking
+        },
         launchFolderExists: { [trashedApp] in trashedApp.launchFolderExists },
         onTrashed: { [weak self] place in self?.appWasTrashed(place) }
     )
@@ -131,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyDockVisibility(settings.showIconInDock)
         session.observeDisplayPreference(settings)
         installMenuBar()
-        installHotKey()
+        hotKey = HotKeyService(session: session, settings: settings, starter: starter)
         installSessionClock()
         installBatteryMonitor()
         installLidMode()
@@ -195,10 +194,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar = controller
     }
 
-    private func installHotKey() {
-        hotKey = HotKeyService(session: session, settings: settings, starter: starter)
-    }
-
     private func startLaunchSession() {
         let resumed = resumeStore.take()
         let wanted = resumed != nil || settings.startSessionAtLaunch
@@ -206,24 +201,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .none: break
         case .start:
             let started = starter.start(resumed?.duration ?? settings.defaultDuration, elapsed: resumed?.elapsed ?? 0)
-            let displaysAsleep = PMSetDisplaySleeper.anyDisplayAsleep()
-            // A Mac left alone, or an app relaunched after a crash, may find the
-            // displays asleep already: the assertion only stops them going to sleep.
-            if AppLaunchLogic.wakesDisplays(
-                started: started,
-                keepsDisplayAwake: settings.requiresAwakeDisplay,
-                displaysAsleep: displaysAsleep,
-                // Read here: lid mode hasn't looked at the lid yet this early.
-                nobodySees: Clamshell.current()?.closed == true && !LidMonitor.externalDisplayInUse(),
-                idleSeconds: IdleTime.current().hardware
-            ) {
-                PMSetDisplaySleeper().wakeDisplays()
-            } else if displaysAsleep {
-                // Left asleep on purpose, say by an update installed while nobody was
-                // there: a notification may light them only for a moment, as after any
-                // other display sleep.
-                notificationWake.displaysDidSleep()
-            }
+            PMSetDisplaySleeper.handleLaunch(
+                started: started, keepsDisplayAwake: settings.requiresAwakeDisplay, guardWake: notificationWake
+            )
         case .batteryTooLow(let battery): lowBattery.launchSessionSkipped(battery)
         }
     }
@@ -315,13 +295,6 @@ extension AppDelegate {
             .store(in: &wakeObservers)
     }
 
-    /// Whether this login session owns the console. Unknown counts as not: the one
-    /// thing it gates (`keptUnlocked`, the notification wake guard) fails safe that way.
-    private static func sessionIsOnConsole() -> Bool {
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        return session[kCGSessionOnConsoleKey as String] as? Bool ?? false
-    }
-
     /// "Don't lock with the lid closed" holds only while this user is at the console.
     private func refreshShutLidDisplay() {
         guard hasLid else { return }
@@ -332,9 +305,7 @@ extension AppDelegate {
         guard hasLid else { return }
         // The switch is on but the helper isn't registered (a failed re-registration,
         // or a reinstall): register it again rather than wait for the user to notice.
-        if settings.stayAwakeWithLidClosed, lidHelper.isUnregistered {
-            lidHelper.registerInBackground()
-        }
+        lidHelper.registerIfNeeded(enabled: settings.stayAwakeWithLidClosed)
         lidHelper.onInterrupted = { [weak self] in
             self?.lidSleep.helperInterrupted()
             self?.loggedOutAwake.helperLost()
@@ -345,6 +316,11 @@ extension AppDelegate {
             self?.loggedOutAwake.helperLost()
             self?.noRelock.helperLost()
         }
+        observeLidSettings()
+        observeLidAndDisplays()
+    }
+
+    private func observeLidSettings() {
         // The main queue, not `RunLoop.main`: that waits while a dialog is open (e.g.
         // Custom Duration), and a session that ends meanwhile must give sleep back now.
         session.$state.receive(on: DispatchQueue.main)
@@ -371,6 +347,9 @@ extension AppDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshLidMode() }
             .store(in: &lidObservers)
+    }
+
+    private func observeLidAndDisplays() {
         lidSleep.$state.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.approvalPoller.restart()
@@ -396,6 +375,7 @@ extension AppDelegate {
             settings.stayAwakeWithLidClosed = false
             return
         }
+        guard !lidHelper.isRemoving, !lidHelper.isRegistering else { return }
         if !lidHelper.isApproved {
             menuBar?.closePanel()
             guard LidModePrompt.confirm() else { return }
@@ -442,8 +422,9 @@ extension AppDelegate {
     private func installUpdater() {
         let updater = UpdaterService.shared
         updater.onWillRelaunch = { [weak self] in self?.updateWillRelaunch() }
-        updater.mayInstallNow = {
-            UpdateInstallPolicy(idle: IdleTime.current(), dialogIsOpen: NSApp.modalWindow != nil).mayInstall
+        updater.mayInstallNow = { [weak self] in
+            guard self?.session.removalInProgress == false else { return false }
+            return UpdateInstallPolicy(idle: IdleTime.current(), dialogIsOpen: NSApp.modalWindow != nil).mayInstall
         }
         updater.start(automaticallyChecks: settings.autoCheckUpdates)
     }
@@ -463,7 +444,6 @@ extension AppDelegate {
     /// The app was dragged to the Trash while running. Deleting it that way would leave the
     /// root lid helper, the login item and the settings behind, so ask what was meant.
     private func appWasTrashed(_ place: BundlePlace) {
-        guard !isRelaunching else { return }  // an update moves the old copy away
         let choice = TrashPrompt.ask(canPutBack: place == .inTrash)
         if choice == .removeCompletely { removeApp(askFirst: false) } else if choice == .putBack { putBack() }
     }
@@ -476,7 +456,7 @@ extension AppDelegate {
         loginItem.sync(enabled: settings.startAtLogin)
     }
 
-    /// Settings › General: registers it anew from this copy; its settings are sent again.
+    /// Settings › Maintenance registers it anew from this copy.
     private func reinstallHelper() {
         lidHelper.recover(reregister: true)
         refreshLidMode()
@@ -484,14 +464,36 @@ extension AppDelegate {
 
     /// "Remove Open Caffeine…" in Settings, or after the app was dragged to the Trash.
     private func removeApp(askFirst: Bool = true) {
+        guard !session.removalInProgress, !isRelaunching else { return }
+        session.removalInProgress = true
+        defer { session.removalInProgress = false }
         if askFirst { guard RemovalPrompt.confirm() else { return } }
+        guard !lidHelper.isRegistering else { return RemovalPrompt.waitForHelper() }
+        lidHelper.isRemoving = true
         let actions = SystemRemoval()
         actions.beforeDeletingSettings = { [weak self] in self?.settingsSync?.detachForRemoval() }
         actions.endRunningSession = { [unowned self] in
             self.session.stop()
+            self.dimming.setRemoving(true)
+            if self.hasLid {
+                self.loggedOutAwake.setRemoving(true)
+                self.noRelock.setRemoving(true)
+            }
             self.refreshLidMode()
-            self.dimming.appWillTerminate()
         }
+        actions.resumeAfterFailure = { [unowned self] in self.resumeAfterFailedRemoval() }
         SystemRemoval.removeFromApp(actions, ownBundle: { [trashedApp] in trashedApp.inPlace() })
+        lidHelper.isRemoving = false
+    }
+
+    private func resumeAfterFailedRemoval() {
+        lidHelper.isRemoving = false
+        dimming.setRemoving(false, wantsGuard: settings.dimDisplaysWhenIdle)
+        loginItem.sync(enabled: settings.startAtLogin)
+        guard hasLid else { return }
+        lidHelper.registerIfNeeded(enabled: settings.stayAwakeWithLidClosed)
+        loggedOutAwake.setRemoving(false)
+        noRelock.setRemoving(false)
+        lidSleep.refresh()
     }
 }

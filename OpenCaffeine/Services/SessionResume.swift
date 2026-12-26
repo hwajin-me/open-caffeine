@@ -36,7 +36,11 @@ struct SessionResumeStore {
     }
 
     func save(_ session: ResumableSession?) {
-        guard let session else { return }
+        guard let session else {
+            // A later relaunch request can supersede one made while the session was active.
+            _ = unlink(url.path)
+            return
+        }
         do {
             let files = FileManager.default
             try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -49,18 +53,20 @@ struct SessionResumeStore {
 
     /// The session to go on with, if there is one and it hasn't run out meanwhile.
     func take() -> ResumableSession? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        do {
-            try FileManager.default.removeItem(at: url)
-        } catch {
-            return nil  // it would come back at every launch
-        }
-        guard let record = try? JSONDecoder().decode(Record.self, from: data), record.boot == boot else { return nil }
+        // Consume the single file before reading. Never recursively remove a directory here.
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard unlink(url.path) == 0,
+              let data = try? handle.read(upToCount: 4097), data.count <= 4096,
+              let record = try? JSONDecoder().decode(Record.self, from: data),
+              record.boot == boot, record.session.elapsed >= 0 else { return nil }
         let age = clock() - record.savedAt
         guard (0...Self.maxAge).contains(age) else { return nil }
         var session = record.session
         session.elapsed += age
-        if let length = session.duration.timeInterval, session.elapsed >= length { return nil }
+        if let length = session.duration.timeInterval, length > CaffeineSession.maxLength || session.elapsed >= length {
+            return nil
+        }
         return session
     }
 }

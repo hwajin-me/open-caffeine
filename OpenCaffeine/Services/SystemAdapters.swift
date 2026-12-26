@@ -56,6 +56,28 @@ struct IOKitPowerAssertionAPI: PowerAssertionAPI {
 /// running. Needs no admin rights. A failure only shows up as the exit status,
 /// which arrives after `run()` returns, so it is logged rather than thrown.
 struct PMSetDisplaySleeper: DisplaySleeping {
+    /// Whether this login session owns the console. Unknown counts as not: the one
+    /// thing it gates (`keptUnlocked`, the notification wake guard) fails safe that way.
+    static func sessionIsOnConsole() -> Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return session[kCGSessionOnConsoleKey as String] as? Bool ?? false
+    }
+
+    /// After a crash the new assertion cannot light a sleeping display by itself.
+    @MainActor
+    static func handleLaunch(started: Bool, keepsDisplayAwake: Bool, guardWake: NotificationWakeGuard) {
+        guard anyDisplayAsleep() else { return }
+        if AppLaunchLogic.wakesDisplays(
+            started: started, keepsDisplayAwake: keepsDisplayAwake, displaysAsleep: true,
+            nobodySees: Clamshell.current()?.closed == true && !LidMonitor.externalDisplayInUse(),
+            idleSeconds: IdleTime.current().hardware
+        ) {
+            PMSetDisplaySleeper().wakeDisplays()
+        } else {
+            guardWake.displaysDidSleep()
+        }
+    }
+
     private static let log = Logger(subsystem: "com.opencaffeine", category: "display")
 
     func wakeDisplays() {

@@ -40,9 +40,12 @@ struct PendingScreenshot: Identifiable, Equatable {
     /// never loaded into memory.
     static func load(from url: URL) -> PendingScreenshot? {
         guard let mimeType = imageMimeType(forPathExtension: url.pathExtension),
-              let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-              size <= maxFileSize,
-              let data = try? Data(contentsOf: url),
+              let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              info.isRegularFile == true, let size = info.fileSize, size <= maxFileSize,
+              let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        // The file can grow or be replaced between the size check and the read.
+        guard let data = try? file.read(upToCount: maxFileSize + 1), data.count <= maxFileSize,
               let thumbnail = thumbnail(of: data) else { return nil }
         return PendingScreenshot(
             data: data, fileName: url.lastPathComponent, mimeType: mimeType, thumbnail: thumbnail

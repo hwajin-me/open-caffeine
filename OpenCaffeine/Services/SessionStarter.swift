@@ -23,6 +23,7 @@ struct SessionStarter {
     /// - Returns: whether that worked. If not, the user has been told.
     @discardableResult
     func start(_ duration: CaffeineDuration, elapsed: TimeInterval = 0) -> Bool {
+        guard !session.removalInProgress else { return false }
         do {
             try session.start(duration, elapsed: elapsed)
             return true

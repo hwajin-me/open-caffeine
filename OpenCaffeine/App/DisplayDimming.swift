@@ -93,7 +93,21 @@ final class DisplayDimming {
         dimmer.shutLidChanged(to: mode)
     }
 
+    /// Removal may stop before the app exits. Keep the links and observers reusable.
+    func setRemoving(_ active: Bool, wantsGuard: Bool = false) {
+        if active {
+            dimmer.block(.removal)
+        } else {
+            if wantsGuard { registrar.sync(wanted: true) }
+            dimmer.unblock(.removal)
+        }
+    }
+
     func appWillTerminate() {
+        observers.removeAll()
+        linkedUse.reset()
+        link.close()
+        deviceInput.stop()
         dimmer.appWillTerminate()
     }
 
@@ -141,7 +155,7 @@ final class DisplayDimming {
     }
 
     private func observeLink(settings: AppSettings) {
-        link.onReceive = { [linkedUse] in linkedUse.received($0, from: $1) }
+        link.receiver = linkedUse
         linkedUse.onUse = { [weak dimmer] in dimmer?.linkedDeviceUsed() }
         dimmer.onDimmedWhenIdle = { [linkedUse] in linkedUse.watchPeers() }
         settings.objectWillChange.receive(on: DispatchQueue.main)
@@ -169,7 +183,7 @@ final class DisplayDimming {
                 // A linked Mac asking mustn't start the tap here: nothing would stop it.
                 guard settings.ignoreAutomationInput, deviceInput.isWatching,
                       let deviceIdle = deviceInput.deviceIdleTime(counters: IdleTime.current())
-                else { return IdleTime.current().hardware }
+                else { return IdleTime.hardwareIdle() }
                 return deviceIdle.hardware
             },
             clock: { ProcessInfo.processInfo.systemUptime },

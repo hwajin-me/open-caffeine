@@ -20,10 +20,17 @@ final class CoordinatedSettingsFile: SettingsFileSyncing {
         queue.qualityOfService = .utility
     }
 
+    deinit {
+        coordinator?.cancel()
+        identityObserver.map(NotificationCenter.default.removeObserver)
+        queue.addOperation { [watcher] in watcher.stop() }
+    }
+
     func start(
         onChange: @escaping @MainActor @Sendable () -> Void,
         onAccountChange: @escaping @MainActor @Sendable () -> Void
     ) {
+        if identityObserver != nil { stop() }
         queue.addOperation { [watcher] in
             watcher.start { DispatchQueue.main.async(execute: onChange) }
         }

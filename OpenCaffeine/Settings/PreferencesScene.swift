@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The tabs of the Settings window, in sidebar order.
 enum SettingsTab: CaseIterable, Identifiable {
-    case general, appearance, profiles, sessions, updates, feedback
+    case general, appearance, profiles, sessions, updates, maintenance, feedback
 
     var id: Self { self }
 
@@ -13,6 +13,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .profiles: return "Profiles"
         case .sessions: return "Sessions & Battery"
         case .updates: return "Updates"
+        case .maintenance: return "Maintenance"
         case .feedback: return "Feedback"
         }
     }
@@ -24,6 +25,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .profiles: return "person.crop.rectangle.stack"
         case .sessions: return "clock"
         case .updates: return "arrow.down.circle"
+        case .maintenance: return "wrench.and.screwdriver"
         case .feedback: return "text.bubble"
         }
     }
@@ -35,6 +37,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .profiles: return .orange
         case .sessions: return .indigo
         case .updates: return .green
+        case .maintenance: return .teal
         case .feedback: return .pink
         }
     }
@@ -48,6 +51,7 @@ struct PreferencesScene: View {
     private let loginItem = LoginItemManager()
     let onDockVisibilityChange: (Bool) -> Void
     let maintenance: MaintenanceActions
+    @ObservedObject var visibility: SettingsVisibility
 
     @State private var tab: SettingsTab = .general
 
@@ -59,7 +63,7 @@ struct PreferencesScene: View {
                     settings: settings,
                     loginItem: loginItem,
                     onDockVisibilityChange: onDockVisibilityChange,
-                    maintenance: maintenance
+                    isVisible: visibility.isVisible
                 )
             case .appearance:
                 AppearanceSettingsView(settings: settings)
@@ -68,9 +72,11 @@ struct PreferencesScene: View {
                     engine: ProfileEngine.shared, sync: SettingsSync.shared, sources: SystemConditionSources.shared
                 )
             case .sessions:
-                DurationSettingsView(settings: settings, tab: $tab)
+                DurationSettingsView(settings: settings, tab: $tab, isVisible: visibility.isVisible)
             case .updates:
                 UpdatesSettingsView(settings: settings, updater: UpdaterService.shared)
+            case .maintenance:
+                MaintenanceSettingsView(maintenance: maintenance, isVisible: visibility.isVisible)
             case .feedback:
                 FeedbackSettingsView(model: feedback)
             }
@@ -129,8 +135,7 @@ struct SettingsWindowLayout<Detail: View>: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            .scrollDisabled(true)
-            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
         }
         .frame(width: 216)
         .background(.regularMaterial)

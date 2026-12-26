@@ -33,6 +33,8 @@ final class LoggedOutAwakeController {
     private var generation = 0
     private var failures = 0
     private var retryPending = false
+    private var removing = false
+    private let retryTimer: Rescheduler
 
     init(
         wanted: @escaping () -> Bool,
@@ -48,14 +50,22 @@ final class LoggedOutAwakeController {
         self.mayBeSaved = mayBeSaved
         self.send = send
         self.schedule = schedule
+        retryTimer = Rescheduler(schedule)
     }
 
     /// Cheap when nothing changed.
     func refresh() {
+        guard !removing else { return }
         let value = wanted()
         if confirmed == nil, !value, !mayBeSaved() { confirmed = false }
         guard inFlight == nil, !retryPending || value != attempted, value != confirmed, helperIsApproved() else {
             return
+        }
+        if attempted != value {
+            // A fresh choice should not inherit the old choice's long backoff.
+            failures = 0
+            retryPending = false
+            retryTimer.cancel()
         }
         inFlight = value
         attempted = value
@@ -79,6 +89,7 @@ final class LoggedOutAwakeController {
     /// Only a request that got no answer counts as a failure: a helper that restarted
     /// while nothing was asked of it just needs to be told again.
     func helperLost() {
+        guard !removing else { return }
         let wasAsking = inFlight != nil
         generation += 1
         inFlight = nil
@@ -86,12 +97,24 @@ final class LoggedOutAwakeController {
         retry(counting: wasAsking)
     }
 
+    /// A retry or an old reply must not repopulate the helper's files during removal.
+    func setRemoving(_ active: Bool) {
+        removing = active
+        generation += 1
+        retryTimer.cancel()
+        retryPending = false
+        failures = 0
+        inFlight = nil
+        confirmed = nil
+        if !active { refresh() }
+    }
+
     private func retry(counting: Bool = true) {
         guard !retryPending else { return }
         if counting { failures += 1 }
         log.notice("\(self.name, privacy: .public) setting not confirmed (\(self.failures)x); trying again")
         retryPending = true
-        schedule(min(Self.longestDelay, pow(2, Double(max(failures, 1))))) { [weak self] in
+        retryTimer.after(min(Self.longestDelay, pow(2, Double(max(failures, 1))))) { [weak self] in
             guard let self else { return }
             retryPending = false
             refresh()

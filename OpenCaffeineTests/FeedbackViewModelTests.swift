@@ -91,6 +91,49 @@ final class FeedbackViewModelTests: XCTestCase {
         XCTAssertEqual(model.phase, .failed(FeedbackError.network.errorDescription ?? ""))
     }
 
+    func testRetryReusesUploadsUntilRemovedOrSubmitted() async {
+        let service = MockFeedbackService(submitResult: .failure(FeedbackError.server))
+        let first = shot("a.png")
+        let model = FeedbackViewModel(service: service, draft: FeedbackDraft(rating: 5, screenshots: [first]))
+        await model.send()
+        model.draft.comment = "retry"
+        await model.send()
+        XCTAssertEqual(service.uploadCount, 1)
+        XCTAssertEqual(service.submitCalls.count, 2)
+        model.removeScreenshot(first.id)
+        model.addScreenshots([first])
+        service.submitResult = .success("done")
+        await model.send()
+        XCTAssertEqual(service.uploadCount, 2)
+        XCTAssertEqual(model.phase, .success)
+        model.draft = FeedbackDraft(rating: 3, screenshots: [first])
+        await model.send()
+        XCTAssertEqual(service.uploadCount, 3)
+    }
+
+    func testRemovingOneAttachmentKeepsTheOtherUploadForRetry() async {
+        let service = MockFeedbackService(submitResult: .failure(FeedbackError.network))
+        let first = shot("a.png"), second = shot("b.png")
+        let model = FeedbackViewModel(service: service, draft: FeedbackDraft(rating: 3, screenshots: [first, second]))
+        await model.send()
+        model.removeScreenshot(first.id)
+        service.submitResult = .success("done")
+        await model.send()
+        XCTAssertEqual(service.uploadCount, 2)
+        XCTAssertEqual(service.submitCalls.last?.screenshots.count, 1)
+        XCTAssertEqual(model.phase, .success)
+    }
+
+    func testRejectedReferenceCanBeUploadedAgain() async {
+        let service = MockFeedbackService(submitResult: .failure(FeedbackError.validation("expired")))
+        let model = FeedbackViewModel(service: service, draft: FeedbackDraft(rating: 5, screenshots: [shot("a.png")]))
+        await model.send()
+        service.submitResult = .success("done")
+        await model.send()
+        XCTAssertEqual(service.uploadCount, 2)
+        XCTAssertEqual(model.phase, .success)
+    }
+
     func testAddScreenshotsCapsAtThree() {
         let model = FeedbackViewModel(service: MockFeedbackService())
         model.addScreenshots([shot("1.png"), shot("2.png")])

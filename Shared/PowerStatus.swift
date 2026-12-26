@@ -17,23 +17,25 @@ enum BatterySnapshotParser {
     /// else the first source with a capacity. Rounded like the menu bar shows it, and
     /// never 0 for a charge above it: 0 stands for "couldn't be read".
     static func parse(_ descriptions: [[String: AnyObject]]) -> (hasBattery: Bool, percent: Int) {
-        let isInternal = { (desc: [String: AnyObject]) in
-            desc[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
+        var fallback: Int?
+        for desc in descriptions {
+            guard let maxCap = desc[kIOPSMaxCapacityKey] as? Int,
+                  let current = desc[kIOPSCurrentCapacityKey] as? Int, maxCap > 0 else { continue }
+            let bounded = min(max(current, 0), maxCap)
+            let percent = bounded > 0 ? max(1, Int((Double(bounded) / Double(maxCap) * 100).rounded())) : 0
+            if desc[kIOPSTypeKey] as? String == kIOPSInternalBatteryType { return (true, percent) }
+            if fallback == nil { fallback = percent }
         }
-        for desc in descriptions.filter(isInternal) + descriptions.filter({ !isInternal($0) }) {
-            if let maxCap = desc[kIOPSMaxCapacityKey] as? Int,
-               let current = desc[kIOPSCurrentCapacityKey] as? Int,
-               maxCap > 0 {
-                let percent = Int((Double(current) / Double(maxCap) * 100).rounded())
-                return (true, current > 0 ? max(1, percent) : 0)
-            }
-        }
-        return (false, 0)
+        return (fallback != nil, fallback ?? 0)
     }
 
     /// - Parameter providingType: `IOPSGetProvidingPowerSourceType`, e.g. `kIOPSBatteryPowerValue`.
-    static func powerStatus(providingType: String?, descriptions: [[String: AnyObject]]) -> PowerStatus {
-        PowerStatus(onBattery: providingType == kIOPSBatteryPowerValue, batteryPercent: parse(descriptions).percent)
+    static func snapshot(
+        providingType: String?, descriptions: [[String: AnyObject]]
+    ) -> (power: PowerStatus, hasBattery: Bool) {
+        let battery = parse(descriptions)
+        let power = PowerStatus(onBattery: providingType == kIOPSBatteryPowerValue, batteryPercent: battery.percent)
+        return (power, battery.hasBattery)
     }
 }
 

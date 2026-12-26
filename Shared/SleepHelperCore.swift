@@ -55,7 +55,8 @@ final class SleepHelperCore {
     private var lidCheckGeneration = 0
     private var retryScheduled = false
     private var terminating = false
-    private var appIsGone = false
+    private(set) var appIsGone = false
+    private var cleanupPending = false
     private var relaunching: Set<Int> = []
     /// An update replaced the app and this helper on disk: the new app can't verify this
     /// process anymore, so leave when there is nothing left to do, resident or not.
@@ -111,14 +112,30 @@ final class SleepHelperCore {
 
     /// The app was deleted: let go of everything, whoever still asks for it. launchd
     /// can't start this helper again, so it must not leave sleep disabled behind.
-    func appWasDeleted() {
+    func appWasDeleted(cleanup: @escaping () -> Bool = { true }) {
+        guard !appIsGone else { return }
         appIsGone = true
+        cleanupPending = true
         if !holders.isEmpty {
             holders.removeAll()
             nextGrace = lidGrace
             restore(sleepingAShutLid: true)
         }
-        idleCheck()
+        finishDeletion(cleanup, delay: retryInterval)
+    }
+
+    /// Sleep can be restored independently of Screen Sharing or a failed file removal.
+    /// Only one retry is outstanding, with slower checks for a persistent disk error.
+    private func finishDeletion(_ cleanup: @escaping () -> Bool, delay: TimeInterval) {
+        if cleanup() {
+            cleanupPending = false
+            idleCheck()
+        } else {
+            schedule(delay) { [weak self] in
+                guard let self, !terminating else { return }
+                finishDeletion(cleanup, delay: min(delay * 2, 300))
+            }
+        }
     }
 
     /// - Returns: whether macOS now matches what this holder asked for.
@@ -138,6 +155,7 @@ final class SleepHelperCore {
     }
 
     func idleCheck() {
+        guard !cleanupPending else { return }
         guard openConnections <= 0 || appIsGone, holders.isEmpty, !restorePending, !sleepAfterRestore else { return }
         guard appIsGone || wasReplaced || !staysResident() else { return }
         onIdle()
@@ -232,7 +250,7 @@ final class SleepHelperCore {
         schedule(retryInterval) { [weak self] in
             guard let self else { return }
             retryScheduled = false
-            guard restorePending, holders.isEmpty else { return }
+            guard !terminating, restorePending, holders.isEmpty else { return }
             restore(sleepingAShutLid: false)
             idleCheck()
         }

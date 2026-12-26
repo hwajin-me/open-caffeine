@@ -240,6 +240,17 @@ final class LidSleepControllerTests: XCTestCase {
         XCTAssertEqual(controller.state, .active)
     }
 
+    func testImmediateConnectionInvalidationCountsATimeoutOnce() {
+        helper.defersReplies = true
+        helper.onRecovery = { [weak controller] in controller?.helperInvalidated() }
+        controller.refresh()
+        runScheduled()
+        XCTAssertEqual(scheduled.filter { $0.delay == 2 }.count, 1)
+        XCTAssertFalse(scheduled.contains { $0.delay == 4 })
+        runScheduled()
+        XCTAssertEqual(helper.requests, [true, true])
+    }
+
     func testRegistersTheHelperAgainOnceAfterRepeatedSilence() {
         helper.defersReplies = true
         controller.refresh()

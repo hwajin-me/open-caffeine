@@ -45,11 +45,81 @@ final class AppRemovalTests: XCTestCase {
         XCTAssertEqual(actions.log, ["quit"])
     }
 
-    func testOneFailureDoesNotStopTheRest() {
-        actions.failing = ["helper", "files"]
+    func testRegistrationFailureKeepsSettingsAndCanBeRetried() {
+        for item in ["helper", "login", "guard"] {
+            let actions = FakeRemoval()
+            actions.failing = [item]
+            let removal = AppRemoval(actions: actions) { _ in XCTFail("unexpected wait") }
+            if case .done = removal.run(.everything) { XCTFail("Reported success for \(item)") }
+            XCTAssertFalse(actions.log.contains("detach sync"))
+            XCTAssertFalse(actions.log.contains("settings"))
+            XCTAssertFalse(actions.log.contains("files"))
+            actions.failing = []
+            XCTAssertEqual(removal.run(.everything), .done(problems: []))
+            XCTAssertEqual(actions.log.filter { $0 == "settings" }.count, 1)
+        }
+    }
+
+    func testUnrestoredDisplayKeepsGuardAndJournalForRetry() {
+        actions.brightnessRestored = false
+        for scope in [AppRemoval.Scope.systemItems, .everything] {
+            if case .done = removal.run(scope) { XCTFail("Still waiting for a display") }
+            XCTAssertFalse(actions.log.contains("helper"))
+            XCTAssertFalse(actions.log.contains("guard"))
+            XCTAssertFalse(actions.log.contains("files"))
+        }
+        actions.brightnessRestored = true
+        XCTAssertEqual(removal.run(.everything), .done(problems: []))
+    }
+
+    func testFileFailureAfterDetachingSyncReportsTheLeftovers() {
+        actions.failing = ["files"]
         guard case .done(let problems) = removal.run(.everything) else { return XCTFail("not done") }
-        XCTAssertEqual(problems.count, 2)
+        XCTAssertEqual(problems.count, 1)
         XCTAssertTrue(actions.log.contains("settings"))
+    }
+
+    func testDiscardingOfflineBrightnessNeedsExplicitConsentAndAnUnchangedJournal() {
+        let journal = FakeJournal()
+        let displays = FakeDisplays(["a": 0.6])
+        let entry = DimmedDisplay(id: "a", hardware: "hw-a", level: 0.7)
+        let saved = BrightnessJournal(owner: "old", displays: [entry])
+        func canRemove(_ confirm: () -> Bool) -> Bool {
+            AppRemoval.canLeaveDisplays(journal: journal, control: displays, confirm: confirm)
+        }
+        XCTAssertTrue(canRemove { XCTFail("No journal"); return false })
+        journal.stored = saved
+        XCTAssertFalse(canRemove { XCTFail("Display is connected"); return true })
+        displays.screens["a"]?.isOnline = false
+        XCTAssertFalse(canRemove { false })
+        XCTAssertTrue(canRemove { true })
+        XCTAssertFalse(canRemove {
+            displays.screens["a"]?.isOnline = true
+            return true
+        })
+        displays.screens["a"]?.isOnline = false
+        XCTAssertFalse(canRemove {
+            journal.stored?.generation += 1
+            return true
+        })
+        journal.isUnreadable = true
+        XCTAssertFalse(canRemove { XCTFail("Unreadable"); return true })
+    }
+
+    func testReconnectedDisplayOnAnotherPortKeepsItsBrightnessRecord() {
+        let journal = FakeJournal()
+        let displays = FakeDisplays(["new-port": 0])
+        let entry = DimmedDisplay(id: "old-port", hardware: "hw-new-port", level: 0.75)
+        journal.stored = BrightnessJournal(owner: "old", displays: [entry])
+        XCTAssertFalse(AppRemoval.canLeaveDisplays(journal: journal, control: displays) {
+            XCTFail("A changed display UUID does not mean the display is gone")
+            return true
+        })
+        displays.screens["new-port"]?.hardware = "different-monitor"
+        XCTAssertTrue(AppRemoval.canLeaveDisplays(journal: journal, control: displays) {
+            journal.stored = nil  // the guard finished its restore while the dialog was open
+            return true
+        })
     }
 
     // MARK: Files
@@ -119,6 +189,7 @@ final class AppRemovalTests: XCTestCase {
 }
 
 private final class FakeRemoval: RemovalActions {
+    var brightnessRestored = true
     var log: [String] = []
     var othersQuit = true
     var failing: Set<String> = []
@@ -141,6 +212,7 @@ private final class FakeRemoval: RemovalActions {
 
     func endSession() { log.append("end") }
     func restoreBrightness() { log.append("brightness") }
+    func canFinishBrightnessRecovery() -> Bool { brightnessRestored }
     func askHelperToRestoreSleep() { log.append("ask for sleep") }
     func unregisterHelper() throws { try attempt("helper") }
     func unregisterLoginItem() throws { try attempt("login") }

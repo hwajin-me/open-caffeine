@@ -62,7 +62,8 @@ final class BrightnessRestorer {
         guard var current = journal.load() ?? (rebuildIfCorrupt() ? journal.load() : nil) else { return true }
         let left = BrightnessRestoration.pass(current.displays, on: control, attempt: attempt,
                                               keepConfirmed: isActive && isReconnecting)
-        if left != current.displays {
+        // A valid, empty journal left by an interrupted cleanup must not block removal.
+        if left.isEmpty || left != current.displays {
             current.displays = left
             // Failing here does no harm: an entry whose display is bright is ignored.
             try? journal.save(current)

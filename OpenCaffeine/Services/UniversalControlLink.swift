@@ -14,9 +14,12 @@ final class UniversalControlLink: DeviceLinking {
     private static let receiveOnAnyInterface: Int32 = 0x1104
     private static let log = Logger(subsystem: "com.opencaffeine", category: "link")
 
-    var onReceive: (Data, String) -> Void = { _, _ in }
+    // The monitor owns its link. Receiving must not keep either one alive.
+    weak var receiver: LinkedUseMonitor?
     private var source: DispatchSourceRead?
     private var descriptor: Int32 = -1
+
+    deinit { close() }
 
     func open() {
         guard source == nil else { return }
@@ -111,7 +114,8 @@ final class UniversalControlLink: DeviceLinking {
             }
             guard count >= 0 else { return }
             guard count == LinkMessage.size, address.sin6_port == Self.port.bigEndian else { continue }
-            onReceive(Data(buffer.prefix(count)), Self.name(address.sin6_addr, scope: address.sin6_scope_id))
+            let peer = Self.name(address.sin6_addr, scope: address.sin6_scope_id)
+            receiver?.received(Data(buffer.prefix(count)), from: peer)
         }
     }
 

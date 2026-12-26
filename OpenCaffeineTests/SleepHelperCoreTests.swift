@@ -302,6 +302,21 @@ extension SleepHelperCoreTests {
         XCTAssertTrue(control.hasMarker)
     }
 
+    func testPendingRestoreDoesNotStartAnotherRetryLoopDuringShutdown() {
+        core.connectionOpened()
+        XCTAssertTrue(core.request(true, by: 1))
+        control.restoreWorks = false
+        XCTAssertFalse(core.request(false, by: 1))
+        control.calls = []
+        var result: Bool?
+        core.terminate(attempts: 2, retryInterval: 1) { result = $0 }
+        runScheduled()
+        XCTAssertEqual(result, false)
+        XCTAssertEqual(control.calls, ["restore", "restore"])
+        XCTAssertTrue(scheduled.isEmpty)
+        XCTAssertTrue(control.hasMarker)
+    }
+
     func testTerminatingSucceedsOnARetry() {
         core.connectionOpened()
         _ = core.request(true, by: 1)

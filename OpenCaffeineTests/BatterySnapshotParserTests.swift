@@ -34,7 +34,7 @@ final class BatterySnapshotParserTests: XCTestCase {
 
     func testPowerStatusOnBatteryCarriesTheCharge() {
         XCTAssertEqual(
-            BatterySnapshotParser.powerStatus(providingType: kIOPSBatteryPowerValue, descriptions: halfFull),
+            BatterySnapshotParser.snapshot(providingType: kIOPSBatteryPowerValue, descriptions: halfFull).power,
             PowerStatus(onBattery: true, batteryPercent: 15)
         )
     }
@@ -42,14 +42,14 @@ final class BatterySnapshotParserTests: XCTestCase {
     /// Plugged in, a low charge is climbing — not a reason to let the Mac sleep.
     func testPowerStatusOnPowerAdapterIsNotOnBattery() {
         XCTAssertEqual(
-            BatterySnapshotParser.powerStatus(providingType: kIOPSACPowerValue, descriptions: halfFull),
+            BatterySnapshotParser.snapshot(providingType: kIOPSACPowerValue, descriptions: halfFull).power,
             PowerStatus(onBattery: false, batteryPercent: 15)
         )
     }
 
     func testPowerStatusWithUnknownSourceIsNotOnBattery() {
         XCTAssertEqual(
-            BatterySnapshotParser.powerStatus(providingType: nil, descriptions: []),
+            BatterySnapshotParser.snapshot(providingType: nil, descriptions: []).power,
             PowerStatus(onBattery: false, batteryPercent: 0)
         )
     }
@@ -64,6 +64,14 @@ final class BatterySnapshotParserTests: XCTestCase {
         XCTAssertEqual(percent(244, of: 1000), 24)
         XCTAssertEqual(percent(3, of: 1000), 1, "a real charge is never read as 'unknown'")
         XCTAssertEqual(percent(0, of: 1000), 0)
+    }
+
+    func testPowerSnapshotBoundsOutOfRangeChargeAndKeepsPresence() {
+        let source = [kIOPSCurrentCapacityKey: Int.max as AnyObject, kIOPSMaxCapacityKey: 1 as AnyObject]
+        let full = BatterySnapshotParser.snapshot(providingType: kIOPSACPowerValue, descriptions: [source])
+        XCTAssertTrue(full.hasBattery)
+        XCTAssertEqual(full.power.batteryPercent, 100)
+        XCTAssertFalse(BatterySnapshotParser.snapshot(providingType: nil, descriptions: []).hasBattery)
     }
 
     /// A UPS listed before the Mac's own battery is not the charge that counts.

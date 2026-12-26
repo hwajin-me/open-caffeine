@@ -113,6 +113,34 @@ final class SettingsSyncTests: XCTestCase {
         XCTAssertFalse(mac.file.isWatching)
     }
 
+    func testQueuedNotificationsCannotRestartASupersededSync() throws {
+        let mac = try mac()
+        mac.turnOn()
+        let stale = mac.file.queuedNotifications()
+        mac.turnOff()
+        stale()
+        XCTAssertEqual(mac.sync.status, .off)
+        mac.turnOn()
+        let count = mac.file.exchanges
+        stale()
+        XCTAssertEqual(mac.file.exchanges, count)
+        mac.file.fileChanged()
+        XCTAssertEqual(mac.file.exchanges, count + 1)
+    }
+
+    func testNoDiskGrowthAcrossRepeatedUnchangedExchanges() throws {
+        let mac = try mac()
+        mac.settings.appearanceMode = .dark
+        mac.turnOn()
+        let bytes = try XCTUnwrap(mac.fileText)
+        let writes = mac.file.writes
+        let folder = mac.file.file.folder
+        for _ in 0..<50 { mac.sync.refresh() }
+        XCTAssertEqual(mac.file.writes, writes)
+        XCTAssertEqual(mac.fileText, bytes)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [SettingsFile.fileName])
+    }
+
     func testPassingProblemsAreRetriedAFewTimes() throws {
         let mac = try mac()
         mac.file.problem = .failed("Disk full.")

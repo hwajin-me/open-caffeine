@@ -9,13 +9,14 @@ struct FeedbackSettingsView: View {
     @ObservedObject var model: FeedbackViewModel
 
     var body: some View {
-        SettingsForm {
-            Group {
+        VStack(spacing: 0) {
+            SettingsForm {
                 ratingSection
                 tellUsMoreSection
             }
             .disabled(!model.canEdit)
-            Section {} footer: { sendSection }
+            Divider()
+            sendSection.padding(.horizontal, 20).padding(.vertical, 12)
         }
     }
 

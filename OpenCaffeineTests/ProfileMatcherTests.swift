@@ -139,7 +139,7 @@ final class ProfileMatcherTests: XCTestCase {
             .wifi(networks: []), .location(office), .power(.onBattery), .process(names: []),
             .device(ids: []), .schedule(.workdays), .focus, .externalDisplay, .unknown(.null)
         ].map { ProfileCondition(rule: $0) }
-        XCTAssertEqual(ConditionNeeds([profile]), [.network, .location, .power, .processes, .displays])
+        XCTAssertEqual(ConditionNeeds([profile]), [.network, .location, .power, .processes, .displays, .schedule])
         profile.isEnabled = false
         XCTAssertEqual(ConditionNeeds([profile]), [])
     }

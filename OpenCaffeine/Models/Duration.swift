@@ -59,7 +59,8 @@ extension CaffeineDuration {
         } else if let preset = Self.standardPresets.first(where: { $0.timeInterval.map { Int($0) } == seconds }) {
             self = preset
         } else {
-            self = .custom(seconds: TimeInterval(seconds))
+            // A damaged preference must not overflow the countdown's integer conversions.
+            self = .custom(seconds: min(TimeInterval(seconds), CaffeineSession.maxLength))
         }
     }
 }

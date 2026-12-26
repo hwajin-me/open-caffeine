@@ -35,6 +35,24 @@ final class LoggedOutAwakeControllerTests: XCTestCase {
         XCTAssertEqual(sent, [])
     }
 
+    func testRemovalCancelsPendingRetriesAndIgnoresOldRepliesUntilItFails() {
+        wanted = true
+        controller.refresh()
+        replies[0](false)
+        controller.setRemoving(true)
+        controller.helperLost()
+        controller.refresh()
+        runScheduled()
+        XCTAssertEqual(sent, [true])
+        controller.setRemoving(false)
+        XCTAssertEqual(sent, [true, true])
+        controller.setRemoving(true)
+        replies[1](true)
+        runScheduled()
+        controller.setRemoving(false)
+        XCTAssertEqual(sent, [true, true, true])
+    }
+
     func testSendsOnceAndStaysQuietOnceConfirmed() {
         wanted = true
         controller.refresh()
@@ -73,6 +91,24 @@ final class LoggedOutAwakeControllerTests: XCTestCase {
         wanted = true
         controller.refresh()
         XCTAssertEqual(sent.last, true)
+    }
+
+    func testFailedNewChoiceGetsItsOwnShortRetry() {
+        saved = true
+        controller.refresh()
+        replies[0](false)
+        runScheduled()
+        replies[1](false)
+        let stale = scheduled
+        scheduled = []
+        wanted = true
+        controller.refresh()
+        replies[2](false)
+        XCTAssertEqual(scheduled.map(\.delay), [15, 2])
+        stale.forEach { $0.work() }
+        XCTAssertEqual(sent, [false, false, true])
+        runScheduled()
+        XCTAssertEqual(sent, [false, false, true, true])
     }
 
     func testAHelperRestartWithNothingAskedIsNoFailure() {

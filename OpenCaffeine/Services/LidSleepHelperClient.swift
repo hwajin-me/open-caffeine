@@ -24,12 +24,18 @@ final class LidSleepHelperClient: SleepDisabling {
 
     var isApproved: Bool { service.status == .enabled }
 
-    /// For Settings › General › Lid helper.
+    // Main-queue state. Do not launch overlapping uninstall/register/retry loops.
+    private(set) var isRegistering = false
+    private var registrationFailed = false
+    var isRemoving = false
+
+    /// For Settings › Maintenance › Lid helper.
     var state: LidHelperState {
-        switch service.status {
+        if isRegistering { return .installing }
+        return switch service.status {
         case .enabled: .installed
         case .requiresApproval: .needsApproval
-        default: .notInstalled
+        default: registrationFailed ? .failed : .notInstalled
         }
     }
 
@@ -82,13 +88,13 @@ final class LidSleepHelperClient: SleepDisabling {
     }
 
     /// Whether the helper saved it; see `LoggedOutKeeper`.
-    func setStaysAwakeLoggedOut(_ on: Bool, completion: @escaping (Bool) -> Void) {
-        request(isNew: true, completion) { $0.setStaysAwakeLoggedOut(on, withReply: $1) }
+    func setStaysAwakeLoggedOut(_ enabled: Bool, completion: @escaping (Bool) -> Void) {
+        request(isNew: true, completion) { $0.setStaysAwakeLoggedOut(enabled, withReply: $1) }
     }
 
     /// Whether the helper applied it; see `ScreenShareRelock`.
-    func setNoRelockAfterScreenSharing(_ on: Bool, completion: @escaping (Bool) -> Void) {
-        request(isNew: true, completion) { $0.setNoRelockAfterScreenSharing(on, withReply: $1) }
+    func setNoRelockAfterScreenSharing(_ enabled: Bool, completion: @escaping (Bool) -> Void) {
+        request(isNew: true, completion) { $0.setNoRelockAfterScreenSharing(enabled, withReply: $1) }
     }
 
     func forgetLoggedOutUsers(completion: @escaping (Bool) -> Void) {
@@ -96,8 +102,12 @@ final class LidSleepHelperClient: SleepDisabling {
     }
 
     func recover(reregister: Bool) {
-        // Invalidating reports through `onInvalidated`, like any lost connection.
-        connection?.invalidate()
+        // A refresh can immediately open a replacement. Retire the old connection first.
+        if let old = connection {
+            connection = nil
+            old.invalidate()
+            onInvalidated?()
+        }
         guard reregister else { return }
         // launchd keeps the program path from when the helper was registered;
         // registering from this copy of the app points it here again.
@@ -110,12 +120,15 @@ final class LidSleepHelperClient: SleepDisabling {
     /// so it is tried again for about half a minute. The approval poller notices once
     /// it went through.
     func registerInBackground(unregisteringFirst: Bool = false) {
+        guard !isRegistering, !isRemoving else { return }
+        isRegistering = true
         DispatchQueue.global(qos: .utility).async { [self] in
             if unregisteringFirst {
                 do {
                     try service.unregister()
                 } catch {
-                    log.error("Helper unregister before re-registering failed: \(String(describing: error), privacy: .public)")
+                    let message = String(describing: error)
+                    log.error("Helper unregister before re-registering failed: \(message, privacy: .public)")
                 }
             }
             var result = register()
@@ -124,7 +137,16 @@ final class LidSleepHelperClient: SleepDisabling {
                 result = register()
             }
             log.notice("Helper registered: \(String(describing: result), privacy: .public)")
+            let failed = result == .failed
+            DispatchQueue.main.async { [self] in
+                registrationFailed = failed
+                isRegistering = false
+            }
         }
+    }
+
+    func registerIfNeeded(enabled: Bool) {
+        if enabled, isUnregistered { registerInBackground() }
     }
 
     /// Whether the helper isn't registered at all (not merely awaiting approval).
@@ -163,13 +185,17 @@ final class LidSleepHelperClient: SleepDisabling {
         if let requirement = LidSleepHelper.requirement(forPeer: LidSleepHelper.label) {
             connection.setCodeSigningRequirement(requirement)
         }
-        connection.interruptionHandler = { [weak self] in
-            DispatchQueue.main.async { self?.onInterrupted?() }
-        }
-        connection.invalidationHandler = { [weak self] in
+        connection.interruptionHandler = { [weak self, weak connection] in
             DispatchQueue.main.async {
-                self?.connection = nil
-                self?.onInvalidated?()
+                guard let self, let connection, self.connection === connection else { return }
+                self.onInterrupted?()
+            }
+        }
+        connection.invalidationHandler = { [weak self, weak connection] in
+            DispatchQueue.main.async {
+                guard let self, let connection, self.connection === connection else { return }
+                self.connection = nil
+                self.onInvalidated?()
             }
         }
         connection.resume()

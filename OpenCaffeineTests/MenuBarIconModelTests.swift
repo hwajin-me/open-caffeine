@@ -138,6 +138,14 @@ final class MenuBarIconModelTests: XCTestCase {
         XCTAssertEqual(hiddenSecondsTitle(remaining: remaining - refresh.delay - refresh.interval), " 0:03")
     }
 
+    func testVoiceOverKeepsHiddenCountdownCurrentWithoutSecondTicks() throws {
+        let refresh = try XCTUnwrap(MenuBarIconModel.refreshSchedule(
+            isActive: true, showCountdown: false, hideSeconds: false, remaining: 150, voiceOver: true
+        ))
+        XCTAssertEqual(refresh.delay, 30 + MenuBarIconModel.boundaryLeeway)
+        XCTAssertEqual(refresh.interval, 60)
+    }
+
     private func schedule(
         isActive: Bool,
         showCountdown: Bool,

@@ -84,6 +84,13 @@ final class FolderSettingsFile: SettingsFileSyncing {
         due.forEach { $0() }
     }
 
+    func queuedNotifications() -> () -> Void {
+        { [onChange, onAccountChange] in
+            onChange?()
+            onAccountChange?()
+        }
+    }
+
     func fileChanged() { onChange?() }
     func accountChanged() { onAccountChange?() }
 

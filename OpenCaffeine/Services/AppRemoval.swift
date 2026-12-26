@@ -7,6 +7,8 @@ protocol RemovalActions: AnyObject {
     func endSession()
     /// Gives dimmed displays their brightness back.
     func restoreBrightness()
+    /// A missing display may still have a recovery record after the bounded wait.
+    func canFinishBrightnessRecovery() -> Bool
     /// The helper's marker exists: sleep is, or may be, disabled by Open Caffeine.
     var sleepMayBeDisabled: Bool { get }
     /// Starts the helper if necessary, which makes it undo what an earlier run left.
@@ -37,10 +39,12 @@ struct AppRemoval {
     }
 
     enum Outcome: Equatable {
-        /// With what couldn't be removed, if anything; none of it does any harm.
+        /// Only file cleanup can fail after local settings have been detached.
         case done(problems: [String])
         case appStillRunning
         case sleepStillDisabled
+        case brightnessPending
+        case incomplete([String])
     }
 
     /// A stopped app's helper restores sleep at once; a hanging `pmset` takes it 8 s.
@@ -56,14 +60,18 @@ struct AppRemoval {
         actions.endSession()
         actions.restoreBrightness()
         guard sleepIsBack() else { return .sleepStillDisabled }
+        guard actions.canFinishBrightnessRecovery() else { return .brightnessPending }
 
         var problems: [String] = []
         func attempt(_ what: String, _ work: () throws -> Void) {
             do { try work() } catch { problems.append("\(what): \(error.localizedDescription)") }
         }
         attempt("Lid helper", actions.unregisterHelper)
+        // Keep the guard, login item and settings intact if the helper still has work.
+        guard problems.isEmpty else { return .incomplete(problems) }
         attempt("Login item", actions.unregisterLoginItem)
         attempt("Brightness guard", actions.unregisterBrightnessGuard)
+        guard problems.isEmpty else { return .incomplete(problems) }
         if scope == .everything {
             actions.detachSyncedSettings()
             actions.removeNotifications()
@@ -71,6 +79,23 @@ struct AppRemoval {
             attempt("Files", actions.deleteFiles)
         }
         return .done(problems: problems)
+    }
+
+    /// Only the interactive remover can ask about a display the owner no longer
+    /// has. A new port can change its UUID, so also compare the hardware identity.
+    static func canLeaveDisplays(
+        journal: BrightnessJournalStoring, control: BrightnessControlling, confirm: () -> Bool
+    ) -> Bool {
+        guard journal.exists else { return true }
+        guard let saved = journal.load(), !saved.displays.isEmpty else { return false }
+        func allUnavailable() -> Bool {
+            !control.displays().contains { online in
+                saved.displays.contains { $0.id == online.id || $0.hardware == online.hardware }
+            }
+        }
+        guard allUnavailable(), confirm() else { return false }
+        // A monitor may have appeared while the alert was open.
+        return !journal.exists || (journal.load() == saved && allUnavailable())
     }
 
     private func sleepIsBack() -> Bool {

@@ -35,9 +35,9 @@ final class ScreenShareRelock {
     var isOn: Bool { !users.isEmpty }
 
     /// - Returns: whether it was saved and applied.
-    func set(_ on: Bool, for user: UInt32) -> Bool {
+    func set(_ enabled: Bool, for user: UInt32) -> Bool {
         var changed = users
-        if on { changed.insert(user) } else { changed.remove(user) }
+        if enabled { changed.insert(user) } else { changed.remove(user) }
         if changed != users {
             do {
                 try store.save(changed)
@@ -104,7 +104,9 @@ final class ScreenShareRelock {
             }
             log.notice("Screen Sharing locks the Mac again when the viewer leaves, as before")
         }
-        try? files.removeItem(at: ownedMarker)
+        // A stale ownership marker could undo a later change by the user. Keep the
+        // cleanup pending until the marker has actually gone.
+        guard unlink(ownedMarker.path) == 0 || errno == ENOENT else { return false }
         rmdir(ownedMarker.deletingLastPathComponent().path)  // stays if it isn't empty
         return true
     }

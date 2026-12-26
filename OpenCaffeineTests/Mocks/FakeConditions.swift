@@ -18,8 +18,8 @@ final class FakeConditions: ConditionReading {
 
     var changes: AnyPublisher<Void, Never> { subject.eraseToAnyPublisher() }
 
-    func prepare(_ needs: ConditionNeeds) {
-        prepared.append(needs)
+    func prepare(_ needs: ConditionNeeds, preview: ConditionNeeds) {
+        prepared.append(needs.union(preview))
     }
 
     /// Like the real one, reads only what is needed.

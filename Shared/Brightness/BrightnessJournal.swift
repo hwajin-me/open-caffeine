@@ -84,12 +84,13 @@ struct BrightnessJournalFile: BrightnessJournalStoring {
         // Written in full next to the old one and then swapped in, so there is never half a journal.
         let draft = url.appendingPathExtension(String(getpid()))
         defer { try? files.removeItem(at: draft) }  // gone already once renamed
-        try JSONEncoder().encode(journal).write(to: draft)
+        let data = try JSONEncoder().encode(journal)
+        try data.write(to: draft)
         try Self.flush(draft)
         guard rename(draft.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
         try Self.flush(url.deletingLastPathComponent())  // the rename itself
         // Best effort: the journal itself is safe already.
-        try? JSONEncoder().encode(journal).write(to: backupURL, options: .atomic)
+        try? data.write(to: backupURL, options: .atomic)
     }
 
     /// To the disk itself, not its cache. A journal that might not survive a power cut
