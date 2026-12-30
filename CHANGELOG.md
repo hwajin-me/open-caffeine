@@ -535,8 +535,8 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.11...HEAD
-[1.8.11]: https://github.com/hwajin-me/open-caffeine/compare/9243243...v1.8.11
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/80888b5...HEAD
+[1.8.11]: https://github.com/hwajin-me/open-caffeine/compare/9243243...80888b5
 [1.8.10]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.9...9243243
 [1.8.9]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.8...v1.8.9
 [1.8.8]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.7...v1.8.8
