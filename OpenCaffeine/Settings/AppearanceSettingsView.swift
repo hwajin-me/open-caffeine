@@ -30,3 +30,7 @@ struct AppearanceSettingsView: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Appearance") { SettingsCanvas(.appearance) }
+#endif

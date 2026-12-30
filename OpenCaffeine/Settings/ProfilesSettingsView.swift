@@ -170,3 +170,8 @@ private struct ProfileListRow<Actions: View>: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Profiles") { SettingsCanvas(.profiles) }
+#Preview("No profiles") { SettingsCanvas(.profiles, populated: false) }
+#endif

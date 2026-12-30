@@ -78,3 +78,14 @@ extension SettingsNotice where Action == EmptyView {
         self.init(text: text, isProblem: isProblem) { EmptyView() }
     }
 }
+
+#if DEBUG
+#Preview("Form controls") {
+    @Previewable @State var enabled = true
+    SettingsForm {
+        SettingsToggle("Keep display awake", isOn: $enabled)
+        SettingsNotice(text: "Waiting for approval.")
+        SettingsNotice(text: "Synced just now.", isProblem: false)
+    }.frame(width: 460, height: 220)
+}
+#endif

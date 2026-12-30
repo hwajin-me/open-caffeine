@@ -54,7 +54,7 @@ struct ConditionEditor: View {
             })
             HStack {
                 Button("Add Current Network") {
-                    if let network = SystemConditionSources.currentNetwork(), !networks.contains(network) {
+                    if let network = sources.currentNetwork(), !networks.contains(network) {
                         condition.rule = .wifi(networks: networks + [network])
                     }
                 }
@@ -345,3 +345,22 @@ private struct DayButton: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
+
+#if DEBUG
+#Preview("Matching and inactive rules") {
+    @Previewable @State var rules = SettingsSamples.conditions
+    @Previewable @StateObject var sources = SystemConditionSources(
+        sampleCoordinate: .init(latitude: 37.5665, longitude: 126.978)
+    )
+    Form {
+        ForEach($rules) { $rule in
+            ConditionEditor(condition: $rule, holdsNow: rule.rule.kind == .wifi,
+                            profile: "Studio", thisMac: "studio",
+                            otherMacs: [SyncDevice(id: "travel", name: "Travel Mac", profile: "Travel")],
+                            sources: sources) { rules.removeAll { $0.id == rule.id } }
+        }
+    }
+    .formStyle(.grouped)
+    .frame(width: 520, height: 640)
+}
+#endif

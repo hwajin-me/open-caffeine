@@ -337,3 +337,7 @@ extension PanelSwitchRow where Note == EmptyView {
         self.init(title: title, isOn: isOn, focus: focus) { EmptyView() }
     }
 }
+
+#if DEBUG
+#Preview("Panel controls") { PanelCanvas(.minutes(30)) }
+#endif

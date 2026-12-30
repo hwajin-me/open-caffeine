@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.11] - 2026-12-30
+
+- Added 26 SwiftUI previews for the menu, settings, profiles, conditions and About panel.
+- Isolated preview controls from live services and added layout and interaction tests for sample data.
+
 ## [1.8.10] - 2026-12-26
 
 - Added Settings › Maintenance for helper repair and uninstall.
@@ -530,7 +535,9 @@ First public release.
 - Start screensaver action.
 - Automatic updates via Sparkle, served from an EdDSA-signed appcast.
 
-[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.9...HEAD
+[Unreleased]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.11...HEAD
+[1.8.11]: https://github.com/hwajin-me/open-caffeine/compare/9243243...v1.8.11
+[1.8.10]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.9...9243243
 [1.8.9]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.8...v1.8.9
 [1.8.8]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.7...v1.8.8
 [1.8.6]: https://github.com/hwajin-me/open-caffeine/compare/v1.8.5...v1.8.6

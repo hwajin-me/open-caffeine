@@ -219,3 +219,11 @@ private final class MenuPanelWindow: NSPanel {
         onResignKey?()
     }
 }
+
+#if DEBUG
+#Preview("Short display") {
+    @Previewable @StateObject var limit = PanelHeightLimit()
+    PanelHeightLimiter(limit: limit, content: PanelCanvas(.minutes(30)))
+        .onAppear { limit.height = 330 }
+}
+#endif

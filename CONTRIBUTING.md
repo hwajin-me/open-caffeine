@@ -30,6 +30,19 @@ xcodebuild -project OpenCaffeine.xcodeproj -scheme OpenCaffeine -configuration D
 
 Or open `OpenCaffeine.xcodeproj` in Xcode and run the `OpenCaffeine` scheme.
 
+### SwiftUI previews
+
+Select the OpenCaffeine scheme and My Mac, then open a view file and show
+Canvas (⌥⌘Return). Pick a named preview and use Live mode to interact with it.
+Start in `PreferencesScene.swift` for the whole settings window, or open an
+individual tab file to edit just its content. `ConditionEditor.swift` shows
+every rule and `MenuPanelView.swift` includes idle, timed and indefinite sessions.
+
+Edit `Settings/CanvasSamples.swift` for sample profiles, feedback and update
+states. Use `populated: false` for empty or alternate cases. The menu clock is
+fixed for repeatable layouts. Preview controls use local sample services, so
+system actions and uploads must be checked separately in the running app.
+
 ## Tests & the coverage gate
 
 ```bash

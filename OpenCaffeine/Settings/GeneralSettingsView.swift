@@ -7,14 +7,15 @@ struct GeneralSettingsView: View {
     let loginItem: LoginItemManager
     let onDockVisibilityChange: (Bool) -> Void
     let isVisible: Bool
-    @ObservedObject var sync: SettingsSync = .shared
+    @ObservedObject var sync: SettingsSync
+    var sampleShortcut: String?
     @State private var loginItemNotice: LoginItemNotice?
 
     var body: some View {
         SettingsForm {
             Section {
                 LabeledContent {
-                    KeyboardShortcuts.Recorder(for: .toggleCaffeine).accessibilityLabel("Hot key")
+                    if let sampleShortcut { Text(sampleShortcut) } else { recorder }
                 } label: {
                     SettingsLabel("Hot key", subtitle: "Starts or stops a session from any app.")
                 }
@@ -51,6 +52,10 @@ struct GeneralSettingsView: View {
         .onChange(of: isVisible, initial: true) { _, visible in
             if visible { loginItemNotice = actions.loginItemNotice() }
         }
+    }
+
+    private var recorder: some View {
+        KeyboardShortcuts.Recorder(for: .toggleCaffeine).accessibilityLabel("Hot key")
     }
 
     private func notice(_ notice: LoginItemNotice) -> some View {
@@ -138,3 +143,9 @@ struct MaintenanceSettingsView: View {
         if helperState != latest { helperState = latest }
     }
 }
+
+#if DEBUG
+#Preview("General") { SettingsCanvas(.general) }
+#Preview("Helper failed") { SettingsCanvas(.maintenance, populated: false) }
+#Preview("Helper installed") { SettingsCanvas(.maintenance) }
+#endif

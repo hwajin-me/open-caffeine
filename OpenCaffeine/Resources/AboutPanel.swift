@@ -73,3 +73,7 @@ struct AboutView: View {
         .frame(width: 340)
     }
 }
+
+#if DEBUG
+#Preview("About") { AboutView() }
+#endif

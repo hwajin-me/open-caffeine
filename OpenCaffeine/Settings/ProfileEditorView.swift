@@ -46,7 +46,7 @@ struct ProfileEditorView: View {
                         )
                     }
                 }
-                ProfileSettingsSection(settings: $profile.settings)
+                ProfileSettingsSection(settings: $profile.settings, preferences: engine.settings)
                 if !isDefault { conditions }
             }
             Divider()
@@ -110,7 +110,7 @@ struct ProfileEditorView: View {
             Menu("Add Condition") {
                 ForEach(ProfileRuleKind.allCases) { kind in
                     Button {
-                        let rule = kind.newRule(device: engine.device, network: SystemConditionSources.currentNetwork())
+                        let rule = kind.newRule(device: engine.device, network: sources.currentNetwork())
                         profile.conditions.append(ProfileCondition(rule: rule))
                     } label: {
                         Label(kind.title, systemImage: kind.systemImage)
@@ -147,7 +147,7 @@ struct ProfileEditorView: View {
 /// The settings a profile changes.
 struct ProfileSettingsSection: View {
     @Binding var settings: ProfileSettings
-    @ObservedObject private var preferences = AppSettings.shared
+    @ObservedObject var preferences: AppSettings
 
     var body: some View {
         Section("Settings") {
@@ -222,3 +222,15 @@ struct ProfileSettingsSection: View {
         )
     }
 }
+
+#if DEBUG
+#Preview("All conditions") {
+    @Previewable @StateObject var data = SettingsSamples()
+    ProfileEditorView(target: .profile(data.profile), engine: data.engine, sync: data.sync, sources: data.sources) {}
+}
+#Preview("Default profile") {
+    @Previewable @StateObject var data = SettingsSamples(populated: false)
+    ProfileEditorView(target: .defaults(data.settings.profileSettings), engine: data.engine,
+                      sync: data.sync, sources: data.sources) {}
+}
+#endif

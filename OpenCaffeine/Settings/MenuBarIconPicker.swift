@@ -67,3 +67,10 @@ private struct MenuBarIconOption: View {
         Image(nsImage: MenuBarGlyphRenderer.image(MenuBarIcon(style: style, isAwake: isAwake), side: 22))
     }
 }
+
+#if DEBUG
+#Preview("All icons") {
+    @Previewable @State var icon = MenuBarIconStyle.outlineMug
+    MenuBarIconPicker(selection: $icon).padding().frame(width: 470)
+}
+#endif

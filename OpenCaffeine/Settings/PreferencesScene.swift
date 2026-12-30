@@ -45,41 +45,73 @@ enum SettingsTab: CaseIterable, Identifiable {
 
 /// The Settings window's content: picks the tab and owns what must outlive it.
 struct PreferencesScene: View {
-    @StateObject private var settings = AppSettings.shared
+    @StateObject private var settings: AppSettings
     /// Owned here, not by the Feedback tab, so an unsent draft survives switching tabs.
-    @StateObject private var feedback = FeedbackViewModel(service: FeedbackService())
-    private let loginItem = LoginItemManager()
+    @StateObject private var feedback: FeedbackViewModel
+    private let loginItem: LoginItemManager
     let onDockVisibilityChange: (Bool) -> Void
     let maintenance: MaintenanceActions
     @ObservedObject var visibility: SettingsVisibility
 
     @State private var tab: SettingsTab = .general
 
+    init(onDockVisibilityChange: @escaping (Bool) -> Void, maintenance: MaintenanceActions,
+         visibility: SettingsVisibility) {
+        self.onDockVisibilityChange = onDockVisibilityChange
+        self.maintenance = maintenance
+        self.visibility = visibility
+        loginItem = LoginItemManager()
+        _settings = StateObject(wrappedValue: AppSettings.shared)
+        _feedback = StateObject(wrappedValue: FeedbackViewModel(service: FeedbackService()))
+    }
+
+    #if DEBUG
+    private var samples: SettingsSamples?
+
+    init(samples: SettingsSamples) {
+        self.samples = samples
+        onDockVisibilityChange = { _ in }
+        maintenance = MaintenanceActions()
+        visibility = SettingsVisibility()
+        loginItem = samples.login
+        _settings = StateObject(wrappedValue: samples.settings)
+        _feedback = StateObject(wrappedValue: samples.feedback)
+    }
+    #endif
+
     var body: some View {
         SettingsWindowLayout(tab: $tab) {
-            switch tab {
-            case .general:
-                GeneralSettingsView(
-                    settings: settings,
-                    loginItem: loginItem,
-                    onDockVisibilityChange: onDockVisibilityChange,
-                    isVisible: visibility.isVisible
-                )
-            case .appearance:
-                AppearanceSettingsView(settings: settings)
-            case .profiles:
-                ProfilesSettingsView(
-                    engine: ProfileEngine.shared, sync: SettingsSync.shared, sources: SystemConditionSources.shared
-                )
-            case .sessions:
-                DurationSettingsView(settings: settings, tab: $tab, isVisible: visibility.isVisible)
-            case .updates:
-                UpdatesSettingsView(settings: settings, updater: UpdaterService.shared)
-            case .maintenance:
-                MaintenanceSettingsView(maintenance: maintenance, isVisible: visibility.isVisible)
-            case .feedback:
-                FeedbackSettingsView(model: feedback)
-            }
+            #if DEBUG
+            if let samples { samples.detail($tab) } else { liveDetail }
+            #else
+            liveDetail
+            #endif
+        }
+    }
+
+    @ViewBuilder private var liveDetail: some View {
+        switch tab {
+        case .general:
+            GeneralSettingsView(
+                settings: settings,
+                loginItem: loginItem,
+                onDockVisibilityChange: onDockVisibilityChange,
+                isVisible: visibility.isVisible, sync: .shared
+            )
+        case .appearance:
+            AppearanceSettingsView(settings: settings)
+        case .profiles:
+            ProfilesSettingsView(
+                engine: ProfileEngine.shared, sync: SettingsSync.shared, sources: SystemConditionSources.shared
+            )
+        case .sessions:
+            DurationSettingsView(settings: settings, tab: $tab, isVisible: visibility.isVisible)
+        case .updates:
+            UpdatesSettingsView(settings: settings, updater: UpdaterService.shared)
+        case .maintenance:
+            MaintenanceSettingsView(maintenance: maintenance, isVisible: visibility.isVisible)
+        case .feedback:
+            FeedbackSettingsView(model: feedback)
         }
     }
 }
@@ -168,3 +200,10 @@ private struct SidebarRow: View {
         .frame(height: 26)
     }
 }
+
+#if DEBUG
+#Preview("All tabs") { SettingsCanvas(.general, window: true) }
+#Preview("Dark · Empty") {
+    SettingsCanvas(.general, populated: false, window: true).preferredColorScheme(.dark)
+}
+#endif

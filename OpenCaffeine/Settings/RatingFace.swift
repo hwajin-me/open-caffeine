@@ -107,3 +107,10 @@ struct FaceRatingRow: View {
         .accessibilityLabel("Rating")
     }
 }
+
+#if DEBUG
+#Preview("Interactive rating") {
+    @Previewable @State var rating: Int? = 3
+    FaceRatingRow(selection: rating) { rating = $0 }.padding()
+}
+#endif

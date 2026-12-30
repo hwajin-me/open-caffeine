@@ -285,3 +285,73 @@ private struct SessionReadout: View {
             .foregroundStyle(Color.panelSecondary)
     }
 }
+
+#if DEBUG
+@MainActor
+private final class PanelSamples: ObservableObject {
+    let session: CaffeineSession
+    let settings: AppSettings
+    let lid: LidSleepController
+    let focus: MenuPanelFocus
+    let clock: PanelClock
+    let hasLid: Bool
+    private let suite = "Canvas." + UUID().uuidString
+
+    init(_ duration: CaffeineDuration?, hasLid: Bool) {
+        self.hasLid = hasLid
+        let hardware = SampleHardware()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        clock = PanelClock(currentDate: { now })
+        session = CaffeineSession(assertion: hardware, clock: { now }, elapsedClock: { 0 }, schedule: { _, _ in })
+        guard let store = UserDefaults(suiteName: suite) else { preconditionFailure("Canvas defaults") }
+        settings = AppSettings(defaults: store)
+        settings.defaultDuration = duration ?? .minutes(15)
+        settings.showCountdown = true
+        lid = LidSleepController(
+            conditions: {
+                LidSleepConditions(enabled: false, sessionActive: false, helperApproved: true,
+                                   power: PowerStatus(onBattery: false, batteryPercent: 85), thermal: .nominal)
+            },
+            helperIsApproved: { true }, helper: hardware, system: hardware,
+            closedLidShouldSleep: { false }, sleepDisabledNow: { false }
+        )
+        focus = MenuPanelFocus {
+            MenuPanelControl.rows(canExtend: duration?.timeInterval != nil, hasLid: hasLid, needsLidApproval: false)
+        }
+        if let duration { try? session.start(duration, elapsed: duration.timeInterval.map { $0 * 0.4 } ?? 0) }
+    }
+
+    deinit { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+}
+
+private final class SampleHardware: SleepAssertionProviding, SleepDisabling, SystemSleeping, UserAlerting {
+    var isActive = false
+    func acquire() { isActive = true }
+    func release() { isActive = false }
+    func setSleepDisabled(_ disabled: Bool, completion: @escaping (Bool) -> Void) { completion(true) }
+    func recover(reregister: Bool) {}
+    func sleepNow() {}
+    func showAlert(title: String, message: String) {}
+}
+
+struct PanelCanvas: View {
+    @StateObject private var data: PanelSamples
+
+    init(_ duration: CaffeineDuration? = nil, hasLid: Bool = true) {
+        _data = StateObject(wrappedValue: PanelSamples(duration, hasLid: hasLid))
+    }
+
+    var body: some View {
+        MenuPanelView(
+            session: data.session, starter: SessionStarter(session: data.session, alert: SampleHardware()),
+            settings: data.settings, clock: data.clock, focus: data.focus, lidSleep: data.lid, hasLid: data.hasLid,
+            onLidModeChange: { data.settings.stayAwakeWithLidClosed = $0 }
+        )
+        .padding()
+    }
+}
+
+#Preview("Idle · MacBook") { PanelCanvas() }
+#Preview("Countdown") { PanelCanvas(.minutes(45)) }
+#Preview("Forever · Desktop") { PanelCanvas(.forever, hasLid: false).preferredColorScheme(.dark) }
+#endif

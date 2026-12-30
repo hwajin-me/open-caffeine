@@ -5,6 +5,79 @@ import XCTest
 
 @MainActor
 final class SettingsLayoutTests: XCTestCase {
+    #if DEBUG
+    func testCanvasServicesStayLocal() async {
+        let empty = SettingsSamples(populated: false)
+        XCTAssertEqual(empty.maintenance.helperState(), .failed)
+        empty.maintenance.reinstallHelper?()
+        XCTAssertEqual(empty.maintenance.helperState(), .installed)
+        empty.showDock(true)
+        XCTAssertTrue(empty.dockVisible)
+
+        let samples = SettingsSamples()
+        XCTAssertFalse(samples.dockVisible)
+        samples.settings.syncWithICloud = true
+        samples.sync.start()
+        samples.sync.settingsDidChange()
+        samples.settings.syncWithICloud = false
+        samples.sync.settingsDidChange()
+        XCTAssertTrue(samples.login.sync(enabled: true))
+        XCTAssertTrue(samples.login.sync(enabled: false))
+        samples.updater.updateChannelDidChange()
+        samples.updater.checkForUpdates()
+        XCTAssertNotNil(samples.updater.lastUpdateCheckDate)
+        samples.updater.installReadyUpdate()
+        XCTAssertNil(samples.updater.readyVersion)
+
+        let file = SampleFile()
+        file.start(onChange: { XCTFail("Unexpected change") }, onAccountChange: { XCTFail("Unexpected account") })
+        var received: SyncDocument?
+        file.exchange(SyncDocument()) { received = try? $0.get() }
+        XCTAssertEqual(received, SyncDocument())
+        file.stop()
+
+        let feedback = samples.feedback
+        await feedback.attachScreenshots(from: [URL(fileURLWithPath: "/sample.png")])
+        XCTAssertTrue(feedback.draft.screenshots.isEmpty)
+        let image = PendingScreenshot(data: Data([1]), fileName: "sample.png", mimeType: "image/png")
+        feedback.addScreenshots([image])
+        await feedback.send()
+        guard case .failed = feedback.phase else { return XCTFail("Preview must reject uploads") }
+        feedback.removeScreenshot(image.id)
+        await feedback.send()
+        XCTAssertEqual(feedback.phase, .success)
+    }
+
+    func testCanvasPresetsRenderInIsolation() {
+        for window in [true, false] {
+            let canvas = NSHostingView(rootView: SettingsCanvas(.general, window: window))
+            XCTAssertEqual(canvas.fittingSize.width, window ? SettingsWindowSize.width : 510, accuracy: 1)
+        }
+        let empty = SettingsSamples(populated: false)
+        let filled = SettingsSamples()
+        XCTAssertTrue(empty.engine.library.profiles.isEmpty)
+        XCTAssertEqual(filled.engine.library.profiles.count, 3)
+        XCTAssertEqual(filled.profile.conditions.count, ProfileRuleKind.allCases.count)
+        XCTAssertEqual(filled.sources.currentNetwork(), "Studio")
+        for samples in [empty, filled] {
+            let window = NSHostingView(rootView: PreferencesScene(samples: samples))
+            XCTAssertGreaterThan(window.fittingSize.width, 0)
+            let editor = ProfileEditorView(target: .profile(samples.profile), engine: samples.engine,
+                                           sync: samples.sync, sources: samples.sources) {}
+            XCTAssertGreaterThan(NSHostingView(rootView: editor).fittingSize.height, 0)
+            for tab in SettingsTab.allCases {
+                let view = NSHostingView(rootView: samples.detail(.constant(tab)).frame(width: 510, height: 620))
+                XCTAssertEqual(view.fittingSize.width, 510, accuracy: 1)
+                view.layoutSubtreeIfNeeded()
+            }
+        }
+        for duration in [nil, CaffeineDuration.minutes(45), .forever] {
+            let panel = NSHostingView(rootView: PanelCanvas(duration, hasLid: duration != .forever))
+            XCTAssertGreaterThan(panel.fittingSize.height, 0)
+        }
+    }
+    #endif
+
     func testRemovalIsNeverTheDefaultOrEscapeAction() {
         let prompts = [
             RemovalPrompt.confirmation(), TrashPrompt.confirmation(canPutBack: true),

@@ -80,3 +80,8 @@ struct UpdatesSettingsView<Updater: SoftwareUpdating>: View {
         return "\(short) (\(build))"
     }
 }
+
+#if DEBUG
+#Preview("Updates") { SettingsCanvas(.updates) }
+#Preview("No update") { SettingsCanvas(.updates, populated: false) }
+#endif

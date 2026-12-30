@@ -207,3 +207,8 @@ private struct InputBackground: ViewModifier {
                 ))
     }
 }
+
+#if DEBUG
+#Preview("Feedback") { SettingsCanvas(.feedback) }
+#Preview("Empty draft") { SettingsCanvas(.feedback, populated: false) }
+#endif

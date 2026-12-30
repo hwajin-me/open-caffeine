@@ -28,7 +28,7 @@ final class ProfileEngine: ObservableObject {
     @Published private(set) var selection: ProfileSelection
 
     let device: String
-    private let settings: AppSettings
+    let settings: AppSettings
     private let sources: ConditionReading
     private let tick: (TimeInterval, @escaping @MainActor () -> Void) -> AnyCancellable
     private var observers = Set<AnyCancellable>()

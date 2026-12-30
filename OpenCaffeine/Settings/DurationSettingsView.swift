@@ -150,3 +150,8 @@ private struct BatteryThresholdRow: View {
         )
     }
 }
+
+#if DEBUG
+#Preview("Duration") { SettingsCanvas(.sessions) }
+#Preview("Desktop") { SettingsCanvas(.sessions, populated: false) }
+#endif

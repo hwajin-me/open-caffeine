@@ -3,12 +3,12 @@
     <channel>
         <title>Open Caffeine</title>
         <item>
-            <title>1.8.10</title>
-            <pubDate>Sat, 26 Dec 2026 14:21:25 +0900</pubDate>
-            <sparkle:version>38</sparkle:version>
-            <sparkle:shortVersionString>1.8.10</sparkle:shortVersionString>
+            <title>1.8.11</title>
+            <pubDate>Wed, 30 Dec 2026 17:58:25 +0900</pubDate>
+            <sparkle:version>39</sparkle:version>
+            <sparkle:shortVersionString>1.8.11</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/hwajin-me/homebrew-tap/releases/download/open-caffeine-v1.8.10/Open-Caffeine-1.8.10.zip" length="5888615" type="application/octet-stream" sparkle:edSignature="Pf9KVylYvD/k9b8lq7i6qiFQrgcZyxC3gfAnHMlsnVsh/JtLcP42Ht+1zQ68Ba+vz7+F3ydynearNTkcj0WsBw=="/>
+            <enclosure url="https://github.com/hwajin-me/homebrew-tap/releases/download/open-caffeine-v1.8.11/Open-Caffeine-1.8.11.zip" length="5890715" type="application/octet-stream" sparkle:edSignature="ZqgOIUJhgZT3i9/1tibu3+ggsJsxb70sC15rtq5Pex1cwj5WseEVyEmFVD4lB39d/D9SuPEAyJee9vPhzkPgAQ=="/>
         </item>
     </channel>
 </rss>

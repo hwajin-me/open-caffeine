@@ -13,7 +13,7 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
     @Published private(set) var lastCoordinate: ConditionContext.Coordinate?
 
     private let subject = PassthroughSubject<Void, Never>()
-    private let manager = CLLocationManager()
+    private lazy var manager = CLLocationManager()
     private var followsLocation = false
     private var wantsLocation = false
     private var watchesDisplays = false
@@ -21,9 +21,21 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
     /// "Use Current Location" was asked for: the next fix, or `nil` on failure, goes there.
     private var pendingFix: [(ConditionContext.Coordinate?) -> Void] = []
 
-    override init() {
-        locationAccess = manager.authorizationStatus
+    #if DEBUG
+    private var isSample = false
+
+    init(sampleCoordinate: ConditionContext.Coordinate) {
+        isSample = true
+        locationAccess = .authorizedAlways
+        lastCoordinate = sampleCoordinate
         super.init()
+    }
+    #endif
+
+    override init() {
+        locationAccess = .notDetermined
+        super.init()
+        locationAccess = manager.authorizationStatus
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -39,6 +51,9 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
     var changes: AnyPublisher<Void, Never> { subject.eraseToAnyPublisher() }
 
     func prepare(_ needs: ConditionNeeds, preview: ConditionNeeds) {
+        #if DEBUG
+        if isSample { return }
+        #endif
         // The Wi-Fi name also needs Location access since macOS 14; only a location
         // condition needs the location itself.
         if !needs.isDisjoint(with: [.location, .network]), manager.authorizationStatus == .notDetermined {
@@ -65,8 +80,13 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
     }
 
     func read(_ needs: ConditionNeeds, device: String) -> ConditionContext {
+        #if DEBUG
+        if isSample {
+            return ConditionContext(device: device, network: "Studio", coordinate: lastCoordinate, date: Date())
+        }
+        #endif
         var context = ConditionContext(device: device, date: Date(), focusProfile: FocusFilterState.profile)
-        if needs.contains(.network) { context.network = Self.currentNetwork() }
+        if needs.contains(.network) { context.network = currentNetwork() }
         if needs.contains(.location) { context.coordinate = lastCoordinate }
         if needs.contains(.power) {
             let snapshot = SystemBatteryProvider().snapshot()
@@ -78,16 +98,25 @@ final class SystemConditionSources: NSObject, ConditionReading, ObservableObject
     }
 
     /// For the editor: the network this Mac is on, if macOS tells.
-    static func currentNetwork() -> String? {
-        CWWiFiClient.shared().interface()?.ssid()
+    func currentNetwork() -> String? {
+        #if DEBUG
+        if isSample { return "Studio" }
+        #endif
+        return CWWiFiClient.shared().interface()?.ssid()
     }
 
     func requestAccess() {
+        #if DEBUG
+        if isSample { return }
+        #endif
         manager.requestWhenInUseAuthorization()
     }
 
     /// Asks for one fix, for "Use Current Location".
     func locate(_ done: @escaping (ConditionContext.Coordinate?) -> Void) {
+        #if DEBUG
+        if isSample { done(lastCoordinate); return }
+        #endif
         pendingFix.append(done)
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
         manager.requestLocation()
