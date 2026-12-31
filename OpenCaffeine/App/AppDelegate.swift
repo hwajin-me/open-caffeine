@@ -59,10 +59,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 keepsMacAwake: self.lidSleep.state.keepsMacAwake,
                 isLit: LidMonitor.isAnyDisplayLit(),
                 // Only for this user's own session: not while another user is at the Mac.
-                staysUnlocked: self.settings.keepUnlockedWithLidClosed && self.isConsoleUser
+                staysUnlocked: self.settings.keepUnlockedWithLidClosed && self.isConsoleUser,
+                onConsole: self.isConsoleUser
             )
         },
         display: WakeReportingDisplay { [unowned self] in self.notificationWake.userIsBack() },
+        panel: LidMonitor.panelController(),
         clock: { ProcessInfo.processInfo.systemUptime },
         schedule: scheduleOnMainRunLoop,
         onChange: { [unowned self] mode in
@@ -295,7 +297,6 @@ extension AppDelegate {
             .store(in: &wakeObservers)
     }
 
-    /// "Don't lock with the lid closed" holds only while this user is at the console.
     private func refreshShutLidDisplay() {
         guard hasLid else { return }
         shutLidDisplay.refresh()

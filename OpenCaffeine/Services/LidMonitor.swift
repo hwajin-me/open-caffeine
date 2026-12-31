@@ -103,3 +103,39 @@ private func lidInterestCallback(
     guard let context else { return }
     Unmanaged<LidMonitor>.fromOpaque(context).takeUnretainedValue().handle(message: message, argument: argument)
 }
+
+extension LidMonitor {
+    // The public display sleep operation would also blank the external monitors.
+    private typealias SetEnabled = @convention(c) (CGDisplayConfigRef, CGDirectDisplayID, Int32) -> Int32
+    private static let setEnabled: SetEnabled? = dlopen(
+        "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY
+    ).flatMap { dlsym($0, "CGSConfigureDisplayEnabled") }.map { unsafeBitCast($0, to: SetEnabled.self) }
+
+    static func panelController() -> ClosedLidPanel {
+        ClosedLidPanel(candidate: removablePanel, configure: configurePanel)
+    }
+
+    private static func removablePanel() -> CGDirectDisplayID? {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 1 else { return nil }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return nil }
+        let active = ids.prefix(Int(count))
+        guard active.contains(where: { CGDisplayIsBuiltin($0) == 0 && CGDisplayIsAsleep($0) == 0 })
+        else { return nil }
+        return active.first { CGDisplayIsBuiltin($0) != 0 }
+    }
+
+    private static func configurePanel(_ id: CGDirectDisplayID, enabled: Bool) -> Bool {
+        guard let setEnabled else { return false }
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success, let config else { return false }
+        guard enabled || (Clamshell.isShut && removablePanel() == id),
+              setEnabled(config, id, enabled ? 1 : 0) == 0 else {
+            CGCancelDisplayConfiguration(config)
+            return false
+        }
+        // App lifetime only, so WindowServer can undo the change even after a crash.
+        return CGCompleteDisplayConfiguration(config, []) == .success
+    }
+}

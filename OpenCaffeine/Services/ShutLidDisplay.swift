@@ -10,6 +10,7 @@ struct ShutLidConditions: Equatable {
     var isLit: Bool
     /// "Don't lock with the lid closed": the display is darkened, not turned off.
     var staysUnlocked = false
+    var onConsole = true
 
     var isAlone: Bool { lidIsShut && !externalDisplayInUse && keepsMacAwake }
 
@@ -52,6 +53,7 @@ final class ShutLidDisplay {
 
     private let conditions: () -> ShutLidConditions
     private let display: DisplaySleeping
+    private let panel: ClosedLidPanel?
     private let clock: () -> TimeInterval
     private let onChange: (ShutLidMode) -> Void
     private let settle: Rescheduler
@@ -67,11 +69,13 @@ final class ShutLidDisplay {
     init(
         conditions: @escaping () -> ShutLidConditions,
         display: DisplaySleeping,
+        panel: ClosedLidPanel? = nil,
         clock: @escaping () -> TimeInterval,
         schedule: @escaping Rescheduler.Scheduler,
         onChange: @escaping (ShutLidMode) -> Void
     ) {
         self.conditions = conditions
+        self.panel = panel
         self.display = display
         self.clock = clock
         self.onChange = onChange
@@ -82,6 +86,8 @@ final class ShutLidDisplay {
     /// Call when the lid moved, or lid mode started or ended.
     func refresh() {
         let conditions = conditions()
+        panel?.update(disable: conditions.lidIsShut && conditions.externalDisplayInUse
+            && conditions.keepsMacAwake && conditions.onConsole)
         if conditions.mode != mode {
             let wasAlone = isAlone
             mode = conditions.mode
@@ -121,5 +127,30 @@ final class ShutLidDisplay {
         }
         // Looks whether it worked. Once the display is off nothing is scheduled.
         check.after(nextTry - clock()) { [weak self] in self?.refresh() }
+    }
+}
+
+/// Only restore a panel we disabled. An offline panel can disappear from the display list.
+final class ClosedLidPanel {
+    private let candidate: () -> UInt32?
+    private let configure: (UInt32, Bool) -> Bool
+    private var disabled: UInt32?
+    private var changing = false
+
+    init(candidate: @escaping () -> UInt32?, configure: @escaping (UInt32, Bool) -> Bool) {
+        self.candidate = candidate
+        self.configure = configure
+    }
+
+    func update(disable: Bool) {
+        guard !changing else { return }
+        changing = true
+        defer { changing = false }
+        if disable {
+            guard let id = candidate(), configure(id, false) else { return }
+            disabled = id
+        } else if let id = disabled, configure(id, true) {
+            disabled = nil
+        }
     }
 }

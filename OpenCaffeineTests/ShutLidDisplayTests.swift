@@ -8,13 +8,71 @@ final class ShutLidDisplayTests: XCTestCase {
         lidIsShut: false, externalDisplayInUse: false, keepsMacAwake: true, isLit: true
     )
     private var changes: [ShutLidMode] = []
+    private var panelID: UInt32? = 42
+    private var requests: [Bool] = []
+    private var succeeds = true
+    private lazy var panel = ClosedLidPanel(
+        candidate: { [unowned self] in panelID },
+        configure: { [unowned self] id, enabled in
+            XCTAssertEqual(id, 42)
+            requests.append(enabled)
+            return succeeds
+        }
+    )
     private lazy var shutLid = ShutLidDisplay(
         conditions: { [unowned self] in conditions },
         display: display,
+        panel: panel,
         clock: { [unowned self] in time.now },
         schedule: time.schedule,
         onChange: { [unowned self] in changes.append($0) }
     )
+
+    func testExternalMonitorKeepsWorkingAndOpeningRestoresOnlyOurPanel() {
+        conditions.externalDisplayInUse = true
+        conditions.staysUnlocked = true
+        shutTheLid()
+        panelID = nil
+        shutLid.refresh()
+        XCTAssertEqual(requests, [false])
+        XCTAssertEqual(display.sleepCount, 0)
+        XCTAssertTrue(changes.isEmpty)
+        conditions.lidIsShut = false
+        shutLid.refresh()
+        shutLid.refresh()
+        XCTAssertEqual(requests, [false, true])
+    }
+
+    func testNoRestoreAfterFailedDisableAndRetryFailedRestoreOnUnplug() {
+        conditions.externalDisplayInUse = true
+        succeeds = false
+        shutTheLid()
+        conditions.onConsole = false
+        shutLid.refresh()
+        XCTAssertEqual(requests, [false])
+        conditions.onConsole = true
+        succeeds = true
+        shutLid.refresh()
+        conditions.externalDisplayInUse = false
+        succeeds = false
+        shutLid.refresh()
+        succeeds = true
+        shutLid.refresh()
+        XCTAssertEqual(requests, [false, false, true, true])
+        XCTAssertEqual(display.sleepCount, 1)
+    }
+
+    func testPanelLeftAloneWithoutLidModeOrActiveCandidate() {
+        conditions.externalDisplayInUse = true
+        conditions.keepsMacAwake = false
+        shutTheLid()
+        conditions.keepsMacAwake = true
+        panelID = nil
+        shutLid.refresh()
+        conditions.lidIsShut = false
+        shutLid.refresh()
+        XCTAssertTrue(requests.isEmpty)
+    }
 
     private func shutTheLid() {
         conditions.lidIsShut = true
