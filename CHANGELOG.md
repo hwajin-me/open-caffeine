@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 1.8.12 - 2026-12-31
+
+- In lid mode, Open Caffeine turns off the MacBook display when an external monitor is awake. A virtual screen alone cannot trigger this change.
+- If macOS cannot restore the built-in display when you open the lid or unplug the monitor, Open Caffeine retries automatically.
+
 ## [1.8.11] - 2026-12-30
 
 - Added 26 SwiftUI previews for the menu, settings, profiles, conditions and About panel.

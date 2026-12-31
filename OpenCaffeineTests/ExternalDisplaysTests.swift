@@ -6,6 +6,17 @@ final class ExternalDisplaysTests: XCTestCase {
     private let other = OnlineDisplay(isBuiltIn: false)
     private let airPlay = OnlineDisplay(isBuiltIn: false, isAirPlay: true)
 
+    func testSleepingMonitorAndAwakeVirtualScreenCannotReplacePanel() {
+        let hardware = "IOService:/monitor"
+        let eligible = ExternalDisplays.canReplacePanel
+        XCTAssertFalse(eligible(true, false, false, hardware))
+        XCTAssertFalse(eligible(false, true, false, hardware))
+        XCTAssertFalse(eligible(false, nil, false, hardware))
+        XCTAssertFalse(eligible(false, false, true, hardware))
+        XCTAssertFalse(eligible(false, false, false, nil))
+        XCTAssertTrue(eligible(false, false, false, hardware))
+    }
+
     func testWhatCountsAsAScreenSomeoneUses() {
         struct Case {
             let name: String, online: [OnlineDisplay], monitor: Bool?, expected: Bool

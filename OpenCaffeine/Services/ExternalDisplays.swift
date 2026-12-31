@@ -16,6 +16,11 @@ struct OnlineDisplay: Equatable {
 ///   glowing under a shut lid is worse than an iPad that has to be woken.
 /// - Where the hardware can't be read (Intel), everything not built in counts.
 enum ExternalDisplays {
+    /// An attached monitor elsewhere cannot make a virtual screen a safe replacement.
+    static func canReplacePanel(asleep: Bool, virtual: Bool?, airPlay: Bool?, location: String?) -> Bool {
+        !asleep && virtual == false && airPlay != true && location?.hasPrefix("IOService:/") == true
+    }
+
     /// - Parameter monitorAttached: `nil` when the hardware can't be read.
     static func inUse(online: [OnlineDisplay], monitorAttached: Bool?) -> Bool {
         let others = online.filter { !$0.isBuiltIn }

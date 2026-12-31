@@ -57,6 +57,8 @@ final class ShutLidDisplay {
     private let clock: () -> TimeInterval
     private let onChange: (ShutLidMode) -> Void
     private let settle: Rescheduler
+    private let panelRetry: Rescheduler
+    private var retryDelay: TimeInterval = 0.5
     private let check: Rescheduler
     private let log = Logger(subsystem: "com.opencaffeine", category: "lid")
 
@@ -80,14 +82,22 @@ final class ShutLidDisplay {
         self.clock = clock
         self.onChange = onChange
         settle = Rescheduler(schedule)
+        panelRetry = Rescheduler(schedule)
         check = Rescheduler(schedule)
     }
 
     /// Call when the lid moved, or lid mode started or ended.
     func refresh() {
         let conditions = conditions()
-        panel?.update(disable: conditions.lidIsShut && conditions.externalDisplayInUse
-            && conditions.keepsMacAwake && conditions.onConsole)
+        let disable = conditions.lidIsShut && conditions.externalDisplayInUse
+            && conditions.keepsMacAwake && conditions.onConsole
+        if panel?.update(disable: disable) == false {
+            panelRetry.after(retryDelay) { [weak self] in self?.refresh() }
+            retryDelay = min(30, retryDelay * 2)
+        } else {
+            panelRetry.cancel()
+            retryDelay = 0.5
+        }
         if conditions.mode != mode {
             let wasAlone = isAlone
             mode = conditions.mode
@@ -142,15 +152,18 @@ final class ClosedLidPanel {
         self.configure = configure
     }
 
-    func update(disable: Bool) {
-        guard !changing else { return }
+    func update(disable: Bool) -> Bool {
+        guard !changing else { return false }
         changing = true
         defer { changing = false }
         if disable {
-            guard let id = candidate(), configure(id, false) else { return }
+            guard let id = candidate() else { return true }
+            guard configure(id, false) else { return false }
             disabled = id
-        } else if let id = disabled, configure(id, true) {
+        } else if let id = disabled {
+            guard configure(id, true) else { return false }
             disabled = nil
         }
+        return true
     }
 }

@@ -28,6 +28,33 @@ final class ShutLidDisplayTests: XCTestCase {
         onChange: { [unowned self] in changes.append($0) }
     )
 
+    func testRestoreRetriesWithoutDisplayEventsAndStopsAfterSuccess() {
+        conditions.externalDisplayInUse = true
+        shutTheLid()
+        panelID = nil
+        conditions.lidIsShut = false
+        succeeds = false
+        shutLid.refresh()
+        time.advance(by: 0.5)
+        XCTAssertEqual(requests, [false, true, true])
+        succeeds = true
+        time.advance(by: 60)
+        XCTAssertEqual(requests, [false, true, true, true])
+        XCTAssertNil(time.nextDelay)
+    }
+
+    func testClosingAgainCancelsRestore() {
+        conditions.externalDisplayInUse = true
+        shutTheLid()
+        panelID = nil
+        conditions.lidIsShut = false
+        succeeds = false
+        shutLid.refresh()
+        shutTheLid()
+        time.advance(by: 60)
+        XCTAssertEqual(requests, [false, true])
+    }
+
     func testExternalMonitorKeepsWorkingAndOpeningRestoresOnlyOurPanel() {
         conditions.externalDisplayInUse = true
         conditions.staysUnlocked = true

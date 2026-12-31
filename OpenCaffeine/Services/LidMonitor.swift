@@ -121,9 +121,19 @@ extension LidMonitor {
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
         guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return nil }
         let active = ids.prefix(Int(count))
-        guard active.contains(where: { CGDisplayIsBuiltin($0) == 0 && CGDisplayIsAsleep($0) == 0 })
-        else { return nil }
+        guard active.contains(where: isAwakeMonitor) else { return nil }
         return active.first { CGDisplayIsBuiltin($0) != 0 }
+    }
+
+    private static func isAwakeMonitor(_ id: CGDirectDisplayID) -> Bool {
+        guard CGDisplayIsBuiltin(id) == 0,
+              let info = displayInfo?(id)?.takeRetainedValue() as? [String: Any] else { return false }
+        return ExternalDisplays.canReplacePanel(
+            asleep: CGDisplayIsAsleep(id) != 0,
+            virtual: info["kCGDisplayIsVirtualDevice"] as? Bool,
+            airPlay: info["kCGDisplayIsAirPlay"] as? Bool,
+            location: info["IODisplayLocation"] as? String
+        )
     }
 
     private static func configurePanel(_ id: CGDirectDisplayID, enabled: Bool) -> Bool {
