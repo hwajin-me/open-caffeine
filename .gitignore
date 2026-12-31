@@ -7,6 +7,15 @@ xcuserdata/
 OpenCaffeine.xcodeproj/
 *.xcworkspace/
 
+# Others
+.openidea
+.vscode
+.idea
+
+# AI
+.claude
+.serena
+
 # SPM
 .swiftpm/
 .build/
