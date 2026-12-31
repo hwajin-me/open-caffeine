@@ -1,14 +1,15 @@
-<img src="OpenCaffeine/Resources/Assets.xcassets/AppGlyph.imageset/app-glyph@2x.png" width="96" height="96" align="right" alt="Open silver MacBook with a glowing blue display">
-
 # Open Caffeine
 
-Open Caffeine is a macOS menu bar app that keeps your Mac awake during downloads, renders, and presentations. Choose a duration or keep it awake until you stop the session.
+Keep your Mac awake from the menu bar. Pick a duration and click the cup to start or stop.
 
-**Requires macOS 26 (Tahoe) or later** on Apple silicon or Intel.
+<p>
+  <img src=".github/assets/idle.png" width="310" alt="Open Caffeine menu with timer presets, display actions, and lid controls">
+  <img src=".github/assets/timed.png" width="310" alt="An active session showing time remaining and the +15 min button">
+</p>
 
 ## Install
 
-**Homebrew**
+Requires macOS 26 or later on Apple silicon or Intel.
 
 ```sh
 brew tap hwajin-me/tap
@@ -16,39 +17,57 @@ brew trust --cask hwajin-me/tap/open-caffeine
 brew install --cask hwajin-me/tap/open-caffeine
 ```
 
-**Manual download**
-
-Download the latest Open Caffeine ZIP from [GitHub Releases](https://github.com/hwajin-me/homebrew-tap/releases?q=open-caffeine-v), unzip it, and move **Open Caffeine.app** to **Applications**.
-
-Open the app, click its menu bar icon, choose a duration under **Keep awake for**, then click the cup. Click it again to stop.
+For a manual install, download the ZIP from [GitHub Releases](https://github.com/hwajin-me/homebrew-tap/releases?q=open-caffeine-v) and move **Open Caffeine.app** to **Applications**.
 
 ## Features
 
-- Pick a preset from 5 minutes to 12 hours, set a custom timer up to 7 days, or run indefinitely.
-- Check the countdown in the menu bar and add **+15 min** without restarting.
-- Keep the display awake for a presentation, or use **Display Off** while a download continues.
-- Use **Dim Now** to darken all displays without locking your Mac.
-- Stop automatically when the battery drops below a level you choose.
-- Keep a MacBook awake with the lid closed after approving the helper.
-- Set a global shortcut, launch at login, and sync settings through iCloud Drive.
+### Timers and display controls
 
-## Screenshots
+Choose a preset, enter a custom duration up to seven days, or stay awake indefinitely. Use **+15 min** to extend a running timer. **Dim Now** and **Display Off** let a session continue with a dark screen. Keeping a MacBook awake with the lid closed requires helper approval.
 
-<p align="center">
-  <img src="github/assets/idle.png" width="42%" alt="Open Caffeine idle with duration presets and display controls">
-  <img src="github/assets/timed.png" width="42%" alt="A running 15-minute session with a countdown and the +15 min button">
-</p>
+### Sessions & Battery
 
-## Uninstall
+Set a battery cutoff, prevent the automatic screen saver during a session, or dim linked Macs together over Universal Control.
 
-**Homebrew** — Run `brew uninstall --cask open-caffeine` to keep your settings. Add `--zap` to remove local settings too.
+<img src=".github/assets/sessions-battery.png" width="720" alt="Sessions & Battery settings for display behavior and low-battery protection">
 
-**Manual install** — Choose **Settings › Maintenance › Remove Open Caffeine…**. This ends the session, removes background helpers and local settings, and moves the app to the Trash. Shared settings stay in iCloud Drive.
+### Profiles
 
-## License
+Save different timer, display, and lid settings. Switch profiles manually or match rules such as a Wi-Fi network, a connected display, or a time of day.
 
-[MIT](LICENSE) © Open Caffeine contributors.
+<img src=".github/assets/profiles.png" width="720" alt="Profiles settings showing saved profiles and their priority">
 
-## Related project
+<img src=".github/assets/profile-rules.png" width="560" alt="Profile editor showing session settings and rules for Wi-Fi and an external display">
 
-[Caffeine for Mac](https://intelliscapesolutions.com/apps/caffeine) was originally developed by Lighthead Software.
+### General
+
+Set a global shortcut, launch at login, or share settings through iCloud Drive.
+
+<img src=".github/assets/general.png" width="720" alt="General settings showing the keyboard shortcut, startup options, and iCloud sync">
+
+### Appearance
+
+Choose a menu bar icon and decide whether the countdown appears beside it.
+
+<img src=".github/assets/appearance.png" width="720" alt="Appearance settings with menu bar icon choices and countdown controls">
+
+<details>
+<summary>Updates, maintenance, and feedback</summary>
+
+**Updates** controls automatic checks and downloads.
+
+<img src=".github/assets/updates.png" width="720" alt="Updates settings showing automatic checks and a ready-to-install update">
+
+**Maintenance** shows helper status and lets you remove a manually installed copy of the app. For Homebrew, run `brew uninstall --cask open-caffeine`. Add `--zap` to remove local settings too.
+
+<img src=".github/assets/maintenance.png" width="720" alt="Maintenance settings showing helper status and the Remove Open Caffeine button">
+
+**Feedback** accepts comments and screenshot attachments.
+
+<img src=".github/assets/feedback.png" width="720" alt="Feedback form showing a sample rating and comment with an option to attach screenshots">
+
+</details>
+
+## Credits
+
+Based on [sapsaldog/open-caffeine](https://github.com/sapsaldog/open-caffeine). Released under the [MIT License](LICENSE).
