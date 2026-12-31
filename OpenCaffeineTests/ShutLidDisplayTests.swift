@@ -11,11 +11,15 @@ final class ShutLidDisplayTests: XCTestCase {
     private var panelID: UInt32? = 42
     private var requests: [Bool] = []
     private var succeeds = true
+    private var monitor = true
+    private var duringChange: ((Bool) -> Void)?
     private lazy var panel = ClosedLidPanel(
+        hasMonitor: { [unowned self] in monitor },
         candidate: { [unowned self] in panelID },
         configure: { [unowned self] id, enabled in
             XCTAssertEqual(id, 42)
             requests.append(enabled)
+            duringChange?(enabled)
             return succeeds
         }
     )
@@ -27,6 +31,38 @@ final class ShutLidDisplayTests: XCTestCase {
         schedule: time.schedule,
         onChange: { [unowned self] in changes.append($0) }
     )
+
+    func testOpeningDuringDisableRechecksAfterCommit() {
+        conditions.externalDisplayInUse = true
+        duringChange = { [unowned self] enabled in
+            if !enabled {
+                conditions.lidIsShut = false
+                shutLid.refresh()
+            }
+        }
+        shutTheLid()
+        time.advance(by: 1)
+        XCTAssertEqual(requests, [false, true])
+    }
+
+    func testVirtualScreenRemainingAfterUnplugRestoresPanel() {
+        conditions.externalDisplayInUse = true
+        shutTheLid()
+        monitor = false
+        panelID = nil
+        shutLid.refresh()
+        XCTAssertEqual(requests, [false, true])
+    }
+
+    func testRestoreLightsPanelBeforeSleepDecision() {
+        conditions.externalDisplayInUse = true
+        shutTheLid()
+        conditions.externalDisplayInUse = false
+        conditions.isLit = false
+        duringChange = { [unowned self] enabled in conditions.isLit = enabled }
+        shutLid.refresh()
+        XCTAssertEqual(display.sleepCount, 1)
+    }
 
     func testRestoreRetriesWithoutDisplayEventsAndStopsAfterSuccess() {
         conditions.externalDisplayInUse = true

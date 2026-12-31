@@ -158,8 +158,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isRelaunching { resumeStore.save(session.resumable) }
         session.stop()
         settingsSync?.appWillTerminate()
-        // Lid mode needs nothing here: when this process's connection closes, the
-        // helper puts sleep back (and sleeps a Mac whose lid is shut).
     }
 
     func applyDockVisibility(_ visible: Bool) {
@@ -359,6 +357,7 @@ extension AppDelegate {
             .store(in: &lidObservers)
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidWakeNotification))
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification))
             .sink { [weak self] _ in self?.shutLidDisplay.displaysDidChange() }
             .store(in: &lidObservers)
         let monitor = LidMonitor { [weak self] closed in

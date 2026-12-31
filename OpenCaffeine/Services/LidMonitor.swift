@@ -28,11 +28,7 @@ final class LidMonitor {
     ).flatMap { dlsym($0, "CoreDisplay_DisplayCreateInfoDictionary") }.map { unsafeBitCast($0, to: DisplayInfo.self) }
 
     private static func onlineDisplays() -> [OnlineDisplay] {
-        var count: UInt32 = 0
-        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
-        var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetOnlineDisplayList(count, &displays, &count) == .success else { return [] }
-        return displays.prefix(Int(count)).map { display in
+        onlineIDs().map { display in
             let info = displayInfo?(display)?.takeRetainedValue() as? [String: Any]
             return OnlineDisplay(
                 isBuiltIn: CGDisplayIsBuiltin(display) != 0,
@@ -112,24 +108,33 @@ extension LidMonitor {
     ).flatMap { dlsym($0, "CGSConfigureDisplayEnabled") }.map { unsafeBitCast($0, to: SetEnabled.self) }
 
     static func panelController() -> ClosedLidPanel {
-        ClosedLidPanel(candidate: removablePanel, configure: configurePanel)
+        ClosedLidPanel(hasMonitor: hasMonitor, candidate: removablePanel, configure: configurePanel)
+    }
+
+    private static func onlineIDs() -> [CGDirectDisplayID] {
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return [] }
+        return Array(ids.prefix(Int(count)))
+    }
+
+    private static func hasMonitor() -> Bool {
+        onlineIDs().contains { isMonitor($0, requireAwake: false) }
     }
 
     private static func removablePanel() -> CGDirectDisplayID? {
-        var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 1 else { return nil }
-        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return nil }
-        let active = ids.prefix(Int(count))
-        guard active.contains(where: isAwakeMonitor) else { return nil }
-        return active.first { CGDisplayIsBuiltin($0) != 0 }
+        let online = onlineIDs()
+        guard online.contains(where: { isMonitor($0, requireAwake: true) }) else { return nil }
+        return online.first { CGDisplayIsBuiltin($0) != 0 && CGDisplayIsAsleep($0) == 0 }
     }
 
-    private static func isAwakeMonitor(_ id: CGDirectDisplayID) -> Bool {
+    private static func isMonitor(_ id: CGDirectDisplayID, requireAwake: Bool) -> Bool {
         guard CGDisplayIsBuiltin(id) == 0,
               let info = displayInfo?(id)?.takeRetainedValue() as? [String: Any] else { return false }
+        if requireAwake && CGDisplayIsActive(id) == 0 && CGDisplayIsInMirrorSet(id) == 0 { return false }
         return ExternalDisplays.canReplacePanel(
-            asleep: CGDisplayIsAsleep(id) != 0,
+            asleep: requireAwake && CGDisplayIsAsleep(id) != 0,
             virtual: info["kCGDisplayIsVirtualDevice"] as? Bool,
             airPlay: info["kCGDisplayIsAirPlay"] as? Bool,
             location: info["IODisplayLocation"] as? String

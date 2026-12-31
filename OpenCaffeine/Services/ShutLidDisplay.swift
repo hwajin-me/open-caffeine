@@ -57,6 +57,8 @@ final class ShutLidDisplay {
     private let clock: () -> TimeInterval
     private let onChange: (ShutLidMode) -> Void
     private let settle: Rescheduler
+    private var refreshing = false
+    private var refreshAgain = false
     private let panelRetry: Rescheduler
     private var retryDelay: TimeInterval = 0.5
     private let check: Rescheduler
@@ -88,7 +90,13 @@ final class ShutLidDisplay {
 
     /// Call when the lid moved, or lid mode started or ended.
     func refresh() {
-        let conditions = conditions()
+        guard !refreshing else {
+            refreshAgain = true
+            return
+        }
+        refreshing = true
+        defer { refreshing = false }
+        var conditions = conditions()
         let disable = conditions.lidIsShut && conditions.externalDisplayInUse
             && conditions.keepsMacAwake && conditions.onConsole
         if panel?.update(disable: disable) == false {
@@ -98,6 +106,12 @@ final class ShutLidDisplay {
             panelRetry.cancel()
             retryDelay = 0.5
         }
+        if refreshAgain {
+            refreshAgain = false
+            settle.after(0) { [weak self] in self?.refresh() }
+            return
+        }
+        if panel?.changed == true { conditions = self.conditions() }
         if conditions.mode != mode {
             let wasAlone = isAlone
             mode = conditions.mode
@@ -142,26 +156,29 @@ final class ShutLidDisplay {
 
 /// Only restore a panel we disabled. An offline panel can disappear from the display list.
 final class ClosedLidPanel {
+    private let hasMonitor: () -> Bool
+    private(set) var changed = false
     private let candidate: () -> UInt32?
     private let configure: (UInt32, Bool) -> Bool
     private var disabled: UInt32?
-    private var changing = false
 
-    init(candidate: @escaping () -> UInt32?, configure: @escaping (UInt32, Bool) -> Bool) {
+    init(hasMonitor: @escaping () -> Bool, candidate: @escaping () -> UInt32?,
+         configure: @escaping (UInt32, Bool) -> Bool) {
+        self.hasMonitor = hasMonitor
         self.candidate = candidate
         self.configure = configure
     }
 
     func update(disable: Bool) -> Bool {
-        guard !changing else { return false }
-        changing = true
-        defer { changing = false }
-        if disable {
+        changed = false
+        if disable && hasMonitor() {
             guard let id = candidate() else { return true }
             guard configure(id, false) else { return false }
+            changed = true
             disabled = id
         } else if let id = disabled {
             guard configure(id, true) else { return false }
+            changed = true
             disabled = nil
         }
         return true
